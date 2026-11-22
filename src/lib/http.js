@@ -21,7 +21,11 @@ axios.interceptors.response.use(
     return res
   },
   (error) => {
-    if (error.response.data.code == 'Auth.000001') {
+    //后端不可达、超时、跨域时 error.response 为 undefined，
+    //此时直接取 .data.code 会在拦截器内部再抛一次 TypeError，下面的"访问服务器失败"兜底永远走不到
+    const resData = error.response ? error.response.data : null
+    const bizCode = resData ? resData.code : null
+    if (bizCode == 'Auth.000001') {
       if (isRedirecting) {
         return
       }
@@ -47,9 +51,9 @@ axios.interceptors.response.use(
       }, 1000)
       return
     }
-    if (error.response.data.code) {
+    if (bizCode) {
       Notification.error({
-        message: `[${error.response.data.code}] ${error.response.data.message}`,
+        message: `[${bizCode}] ${resData.message}`,
       })
     } else {
       Notification.error({
