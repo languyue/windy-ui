@@ -1,0 +1,70 @@
+/*
+ * 侧边栏菜单配置。
+ * auth 与 router/index.js 中的 auth 码保持一致；权限的最终裁决仍在后端，
+ * 这里只负责渲染，避免 17 个菜单项在模板里重复手写。
+ */
+export default [
+  {
+    key: 'workspace',
+    title: '工作空间',
+    auth: 'm10015',
+    items: [
+      { key: 'workbench', label: '个人工作台', icon: 'el-icon-s-home', path: '/workbench', auth: 'm10000' },
+      { key: 'space', label: '空间', icon: 'el-icon-suitcase', path: '/space', auth: 'm10001' },
+      {
+        key: 'plugin',
+        label: 'IDEA 插件',
+        icon: 'el-icon-download',
+        external: 'https://plugins.jetbrains.com/plugin/25539-windy/versions?noRedirect=true',
+      },
+    ],
+  },
+  {
+    key: 'service',
+    title: '服务管理',
+    auth: 'm10016',
+    items: [
+      { key: 'service-list', label: '服务列表', icon: 'el-icon-s-platform', path: '/', auth: 'm10002' },
+      { key: 'service-api', label: 'API 管理', icon: 'el-icon-connection', path: '/service/resource', auth: 'm10003' },
+    ],
+  },
+  {
+    key: 'pipeline',
+    title: '流水线管理',
+    auth: 'm10017',
+    items: [
+      { key: 'code-change', label: '变更列表', icon: 'el-icon-s-order', path: '/code/change', auth: 'm10004' },
+      { key: 'pipeline-list', label: '流水线', icon: 'el-icon-share', path: '/pipeline', auth: 'm10005' },
+      { key: 'pipe-action', label: '流水线节点', icon: 'el-icon-coin', path: '/pipe/action', auth: 'm10006' },
+    ],
+  },
+  {
+    key: 'case',
+    title: '用例管理',
+    auth: 'm10018',
+    items: [
+      { key: 'case', label: '功能用例', icon: 'el-icon-document-checked', path: '/case', auth: 'm10007' },
+      { key: 'e2e', label: 'E2E 测试', icon: 'el-icon-guide', path: '/e2e', auth: 'm10008' },
+      { key: 'template', label: '模版管理', icon: 'el-icon-tickets', path: '/template', auth: 'm10009' },
+      { key: 'task', label: '任务管理', icon: 'el-icon-s-order', path: '/task', auth: 'm10010' },
+    ],
+  },
+  {
+    key: 'system',
+    title: '系统管理',
+    auth: 'm10019',
+    items: [
+      { key: 'system', label: '系统配置', icon: 'el-icon-s-tools', path: '/system', auth: 'm10011' },
+      { key: 'rbac', label: '组织权限管理', icon: 'el-icon-s-check', path: '/rbac', auth: 'm10012' },
+      { key: 'env', label: '环境管理', icon: 'el-icon-place', path: '/env', auth: 'm10013' },
+      { key: 'monitor', label: '监控', icon: 'el-icon-monitor', path: '/monitor', auth: 'm10014', drawer: 'monitor' },
+    ],
+  },
+  {
+    key: 'metrics',
+    title: '',
+    items: [
+      { key: 'metrics-demand', label: '效能', icon: 'el-icon-data-line', path: '/metrics/demand', auth: 'm10011' },
+    ],
+  },
+]

@@ -1,189 +1,111 @@
 <template>
-  <el-container>
-    <!-- 侧边栏 -->
-    <el-header class="header">
-      <div class="logo-box">
-        <img class="logo-image" :src="logoUrl" s />
+  <div class="app-shell" :class="{ 'is-collapsed': collapsed }">
+    <!-- 左侧导航 -->
+    <aside class="app-aside">
+      <div class="app-brand">
+        <img class="app-brand__logo" :src="logoUrl" alt="Windy" />
+        <span v-show="!collapsed" class="app-brand__text"
+          >Windy<span class="app-brand__dot">.</span></span
+        >
       </div>
-      <!-- 侧边导航 -->
-      <el-menu
-        mode="horizontal"
-        class="title-menu"
-        v-if="$store.state.rbacList.length > 0"
-        :default-active="$route.path"
-        background-color="#545c64"
-        text-color="#fff"
-        @select="handleSelect"
-        active-text-color="#ffd04b"
-      >
-        <el-submenu index="" v-auth="'m10015'">
-          <template slot="title">
-            <i class="el-icon-s-marketing"></i>
-            <span slot="title">工作空间</span>
-          </template>
-          <el-menu-item index="/workbench" v-auth="'m10000'">
-            <i class="el-icon-s-platform"></i>
-            个人工作台</el-menu-item
-          >
-          <el-menu-item index="/space" v-auth="'m10001'">
-            <i class="el-icon-box"></i>
-            空间</el-menu-item
-          >
-          <el-menu-item index="plugin">
-            <div>
-              <i class="el-icon-download"></i>
-              Intellij IDEA 插件
-              <el-popover
-                title="Windy插件"
-                placement="right"
-                width="400"
-                trigger="hover"
-              >
-                <div>
-                  <p>
-                    下载Windy插件并安装,支持在Intellij
-                    IDEA工具栏管理需求与缺陷状态以及生成git提交信息
-                  </p>
-                  <el-image
-                    style="width: 300px; height: 354px"
-                    :src="imageUrl"
-                    :preview-src-list="[imageUrl]"
-                  >
-                  </el-image>
-                </div>
 
-                <i slot="reference" class="el-icon-question" />
-              </el-popover>
-            </div>
-          </el-menu-item>
-        </el-submenu>
-        <el-submenu index="/" v-auth="'m10016'">
-          <template slot="title">
-            <i class="el-icon-s-help"></i>
-            <span slot="title">服务管理</span>
-          </template>
-          <el-menu-item index="/" v-auth="'m10002'">
-            <i class="el-icon-s-opportunity"></i>
-            服务列表</el-menu-item
+      <nav class="app-nav">
+        <div v-for="group in menuGroups" :key="group.key" class="app-nav__group">
+          <p v-if="group.title && !collapsed" class="app-nav__caption">
+            {{ group.title }}
+          </p>
+          <span v-else-if="!group.title && !collapsed" class="app-nav__gap"></span>
+          <el-tooltip
+            v-for="item in group.items"
+            :key="item.key"
+            :content="item.label"
+            placement="right"
+            :disabled="!collapsed"
           >
-          <el-menu-item index="/service/resource" v-auth="'m10003'">
-            <i class="el-icon-location"></i>
-            api管理</el-menu-item
-          >
-        </el-submenu>
-        <el-submenu index="/code/change" v-auth="'m10017'">
-          <template slot="title">
-            <i class="el-icon-share"></i>
-            <span slot="title">流水线管理</span>
-          </template>
-          <el-menu-item index="/code/change" v-auth="'m10004'">
-            <i class="el-icon-s-unfold"></i>
-            变更列表</el-menu-item
-          >
-          <el-menu-item index="/pipeline" v-auth="'m10005'">
-            <i class="el-icon-share"></i>
-            流水线</el-menu-item
-          >
-          <el-menu-item index="/pipe/action" v-auth="'m10006'">
-            <i class="el-icon-coin"></i>
-            流水线节点</el-menu-item
-          >
-        </el-submenu>
-        <el-submenu index="/case" v-auth="'m10018'">
-          <template slot="title">
-            <i class="el-icon-s-promotion"></i>
-            <span slot="title">用例管理</span>
-          </template>
-          <el-menu-item index="/case" v-auth="'m10007'">
-            <i class="el-icon-cpu"></i>
-            功能用例</el-menu-item
-          >
-          <el-menu-item index="/e2e" v-auth="'m10008'">
-            <i class="el-icon-cpu"></i>
-            e2e测试</el-menu-item
-          >
-          <el-menu-item index="/template" v-auth="'m10009'">
-            <i class="el-icon-s-platform"></i>
-            模版管理</el-menu-item
-          >
-          <el-menu-item index="/task" v-auth="'m10010'">
-            <i class="el-icon-s-order"></i>
-            任务管理</el-menu-item
-          >
-        </el-submenu>
-        <el-submenu index="/system" v-auth="'m10019'">
-          <template slot="title">
-            <i class="el-icon-s-promotion"></i>
-            <span slot="title">系统管理</span>
-          </template>
-          <el-menu-item index="/system" v-auth="'m10011'">
-            <i class="el-icon-s-tools"></i>
-            系统配置</el-menu-item
-          >
-          <el-menu-item index="/rbac" v-auth="'m10012'">
-            <i class="el-icon-s-tools"></i>
-            组织权限管理</el-menu-item
-          >
-          <el-menu-item index="/env" v-auth="'m10013'">
-            <i class="el-icon-place"></i>
-            环境管理</el-menu-item
-          >
-          <el-menu-item index="/monitor" v-auth="'m10014'">
-            <i class="el-icon-s-platform"></i>
-            监控</el-menu-item
-          >
-        </el-submenu>
-        <el-menu-item index="/metrics/demand" v-auth="'m10011'">
-          <i class="el-icon-pie-chart"></i>
-          效能</el-menu-item
-        >
-      </el-menu>
-      <div class="github-icon">
-        <a
-          href="https://github.com/languyue/Windy"
-          rel="noopener"
-          target="_blank"
-        >
-          <img
-            src="../assets/github-mark.svg"
-            width="25px"
-            height="25px"
-            alt="跳转github"
-          />
-        </a>
+            <a
+              class="app-nav__item"
+              :class="{ 'is-active': isActive(item) }"
+              @click="handleSelect(item)"
+            >
+              <i class="app-nav__icon" :class="item.icon"></i>
+              <span v-show="!collapsed" class="app-nav__label">{{ item.label }}</span>
+            </a>
+          </el-tooltip>
+        </div>
+      </nav>
+
+      <div class="app-aside__footer" @click="collapsed = !collapsed">
+        <i :class="collapsed ? 'el-icon-s-unfold' : 'el-icon-s-fold'"></i>
+        <span v-show="!collapsed">收起菜单</span>
       </div>
-      <div class="user-icon">
-        <el-dropdown szie="mini" @command="handleClick">
-          <span class="user-div">
-            <i class="el-icon-user-solid" />
-            <span>{{ user.nickName ? user.nickName : user.userName }}</span>
-          </span>
-          <el-dropdown-menu slot="dropdown">
-            <el-dropdown-item command="profile">个人信息</el-dropdown-item>
-            <el-dropdown-item command="logout">退出登录</el-dropdown-item>
-          </el-dropdown-menu>
-        </el-dropdown>
-      </div>
-    </el-header>
-    <el-main class="main-bg">
-      <router-view></router-view>
-    </el-main>
+    </aside>
+
+    <!-- 主区域 -->
+    <div class="app-body">
+      <header class="app-topbar">
+        <el-breadcrumb separator="/" class="app-breadcrumb">
+          <el-breadcrumb-item :to="{ path: '/' }">
+            <i class="el-icon-s-home"></i>
+          </el-breadcrumb-item>
+          <el-breadcrumb-item v-for="(crumb, i) in breadcrumb" :key="i">{{
+            crumb
+          }}</el-breadcrumb-item>
+        </el-breadcrumb>
+
+        <div class="app-topbar__actions">
+          <a
+            class="app-topbar__link"
+            href="https://github.com/languyue/Windy"
+            target="_blank"
+            rel="noopener"
+          >
+            <img src="../assets/github-mark.svg" width="18" height="18" alt="GitHub" />
+          </a>
+          <el-divider direction="vertical"></el-divider>
+          <el-dropdown trigger="click" @command="handleClick">
+            <span class="app-user">
+              <span class="app-user__avatar">{{ avatarText }}</span>
+              <span class="app-user__name">{{
+                user.nickName || user.userName || '未登录'
+              }}</span>
+              <i class="el-icon-arrow-down app-user__caret"></i>
+            </span>
+            <el-dropdown-menu slot="dropdown">
+              <el-dropdown-item command="profile" icon="el-icon-user"
+                >个人信息</el-dropdown-item
+              >
+              <el-dropdown-item command="logout" icon="el-icon-switch-button" divided
+                >退出登录</el-dropdown-item
+              >
+            </el-dropdown-menu>
+          </el-dropdown>
+        </div>
+      </header>
+
+      <main class="app-main">
+        <transition name="page-fade" mode="out-in">
+          <router-view></router-view>
+        </transition>
+      </main>
+    </div>
+
     <el-drawer
       title="节点监控"
       :visible.sync="showDrawer"
       direction="rtl"
-      size="70%"
+      size="72%"
+      custom-class="app-drawer"
     >
       <monitor />
     </el-drawer>
-  </el-container>
+  </div>
 </template>
 <script>
 import resourceApi from '../http/Resource'
-import windyTool from '../assets/windy-tool.png'
 import userApi from '../http/User'
 import cookies from 'js-cookie'
 import imageLogo from '../assets/windy-white.png'
+import menuList from '../lib/menu'
 import monitor from './service/monitor.vue'
 export default {
   components: {
@@ -192,10 +114,36 @@ export default {
   data() {
     return {
       user: {},
-      imageUrl: windyTool,
       logoUrl: imageLogo,
       showDrawer: false,
+      collapsed: false,
     }
+  },
+  computed: {
+    menuGroups() {
+      const rbac = this.$store.state.rbacList || []
+      // rbac 为空（尚未加载）时全部展示，与 v-auth 指令的既有行为保持一致
+      const allow = (code) => rbac.length === 0 || !code || rbac.includes(code)
+      return menuList
+        .filter((g) => allow(g.auth))
+        .map((g) => ({ ...g, items: g.items.filter((i) => allow(i.auth)) }))
+        .filter((g) => g.items.length > 0)
+    },
+    breadcrumb() {
+      const hit = menuList
+        .flatMap((g) =>
+          g.title
+            ? g.items.map((i) => ({ ...i, group: g.title }))
+            : g.items.map((i) => ({ ...i, group: '' }))
+        )
+        .find((i) => i.path === this.$route.path)
+      if (!hit) return this.$route.name ? [this.$route.name] : []
+      return hit.group ? [hit.group, hit.label] : [hit.label]
+    },
+    avatarText() {
+      const name = this.user.nickName || this.user.userName || ''
+      return name ? name.charAt(0).toUpperCase() : 'U'
+    },
   },
   methods: {
     getUserMenus() {
@@ -208,20 +156,20 @@ export default {
         this.$store.commit('UPDATE_RBAC_LIST', array)
       })
     },
-    handleSelect(index) {
-      if (index == 'plugin') {
-        window.open(
-          'https://plugins.jetbrains.com/plugin/25539-windy/versions?noRedirect=true',
-          '_blank'
-        )
+    isActive(item) {
+      return item.path === this.$route.path
+    },
+    handleSelect(item) {
+      if (item.external) {
+        window.open(item.external, '_blank')
         return
       }
-
-      if (index == '/monitor') {
+      if (item.drawer === 'monitor') {
         this.showDrawer = true
         return
       }
-      this.$router.push({ path: index })
+      if (item.path === this.$route.path) return // 避免重复导航报错
+      this.$router.push({ path: item.path })
     },
     handleClick(command) {
       if (command == 'logout') {
@@ -244,76 +192,255 @@ export default {
   },
 }
 </script>
-<style>
-body {
-  padding: 0px;
-  margin: 0px;
-  color: #303133;
-  font-family: 'Helvetica Neue', Helvetica, 'PingFang SC', 'Hiragino Sans GB',
-    'Microsoft YaHei', '微软雅黑', Arial, sans-serif;
-}
-html,
-body {
-  margin: 0;
-  height: 100%;
-}
-#app,
-.el-container {
-  height: 100%;
-}
-.header {
-  padding: 0 !important;
-  background-color: #545c64;
-  height: 50px !important;
-  position: relative;
+<style lang="less" scoped>
+.app-shell {
+  display: flex;
+  height: 100vh;
+  overflow: hidden;
 }
 
-.el-main {
-  padding: 0px !important;
+/* ------------------------------------------------------------- 左侧导航 */
+.app-aside {
+  width: var(--wd-aside-width);
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(180deg, #0b1322, #080e19);
+  border-right: 1px solid var(--wd-border);
+  transition: width 0.22s ease;
 }
-.title-menu {
-  width: 900px;
-  left: 50%;
-  transform: translate(-50%);
+
+.is-collapsed .app-aside {
+  width: var(--wd-aside-width-collapsed);
 }
-.el-submenu__title {
-  height: 50px !important;
-  line-height: 50px !important;
+
+.app-brand {
+  height: var(--wd-topbar-height);
+  padding: 0 var(--wd-s4);
+  display: flex;
+  align-items: center;
+  gap: var(--wd-s2);
+  flex-shrink: 0;
+  overflow: hidden;
 }
-.el-menu-item {
-  height: 50px !important;
-  line-height: 50px !important;
+
+.app-brand__logo {
+  height: 26px;
+  flex-shrink: 0;
 }
-.user-icon {
-  position: absolute;
-  right: 20px;
-  top: 10px;
-  cursor: pointer;
+
+.is-collapsed .app-brand {
+  justify-content: center;
+  padding: 0;
 }
-.github-icon {
-  position: absolute;
-  right: 150px;
-  top: 10px;
-  cursor: pointer;
-}
-.user-div {
-  color: #fff;
+
+.app-brand__text {
   font-size: 16px;
-}
-.user-div span {
-  font-size: 14px;
-  margin-left: 5px;
-}
-.logo-box {
-  position: absolute;
-  top: 50%;
-  left: 20px;
-  transform: translateY(-50%);
-  margin-left: 20px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  color: var(--wd-text-1);
+  white-space: nowrap;
 }
 
-.logo-image {
-  width: 57px;
-  height: 50px;
+.app-brand__dot {
+  color: var(--wd-brand-cyan);
+}
+
+.app-nav {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 0;
+}
+
+.app-nav__group {
+  padding-bottom: var(--wd-s2);
+}
+
+.app-nav__caption {
+  margin: 0;
+  padding: 12px 20px 6px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--wd-text-3);
+  white-space: nowrap;
+}
+
+.app-nav__gap {
+  display: block;
+  height: 1px;
+  margin: 8px 16px;
+  background: var(--wd-border);
+}
+
+.app-nav__item {
+  position: relative;
+  height: 38px;
+  margin: 2px 10px;
+  padding: 0 var(--wd-s3);
+  border-radius: var(--wd-radius-sm);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13.5px;
+  color: var(--wd-text-2);
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+  text-decoration: none;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.app-nav__item:hover {
+  background: rgba(255, 255, 255, 0.045);
+  color: var(--wd-text-1);
+}
+
+/* 折叠后只剩图标，水平居中 */
+.is-collapsed .app-nav__item {
+  justify-content: center;
+  padding: 0;
+}
+
+.app-nav__item.is-active {
+  color: #fff;
+  background: linear-gradient(90deg, rgba(59, 130, 246, 0.24), rgba(34, 211, 238, 0.08));
+  box-shadow: inset 0 0 0 1px rgba(59, 130, 246, 0.28);
+}
+
+.is-active::before {
+  content: '';
+  position: absolute;
+  left: -10px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 3px;
+  height: 18px;
+  border-radius: 0 3px 3px 0;
+  background: linear-gradient(180deg, var(--wd-brand), var(--wd-brand-cyan));
+  box-shadow: 0 0 12px var(--wd-brand-glow);
+}
+
+.app-nav__icon {
+  font-size: 16px;
+  color: var(--wd-text-3);
+  flex-shrink: 0;
+}
+
+.app-nav__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-nav__item.is-active .app-nav__icon {
+  color: var(--wd-brand-hover);
+}
+
+.app-aside__footer {
+  height: 44px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--wd-s2);
+  border-top: 1px solid var(--wd-border);
+  color: var(--wd-text-3);
+  font-size: 12px;
+  cursor: pointer;
+  user-select: none;
+  transition: color 0.16s ease;
+}
+
+.app-aside__footer:hover {
+  color: var(--wd-text-1);
+}
+
+/* --------------------------------------------------------------- 主区域 */
+.app-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.app-topbar {
+  height: var(--wd-topbar-height);
+  padding: 0 var(--wd-s5);
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--wd-s4);
+  background: rgba(10, 16, 28, 0.72);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--wd-border);
+}
+
+.app-breadcrumb {
+  font-size: 13px;
+  min-width: 0;
+}
+
+.app-topbar__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--wd-s3);
+  flex-shrink: 0;
+}
+
+.app-topbar__link {
+  display: flex;
+  align-items: center;
+  opacity: 0.75;
+  text-decoration: none;
+  transition: opacity 0.16s ease;
+}
+
+.app-topbar__link:hover {
+  opacity: 1;
+}
+
+.app-user {
+  display: flex;
+  align-items: center;
+  gap: var(--wd-s2);
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--wd-text-2);
+  transition: color 0.16s ease;
+}
+
+.app-user:hover {
+  color: var(--wd-text-1);
+}
+
+.app-user__avatar {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  color: #fff;
+  background: linear-gradient(135deg, var(--wd-brand), var(--wd-brand-cyan));
+}
+
+.app-user__name {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-user__caret {
+  font-size: 12px;
+  color: var(--wd-text-3);
+}
+
+.app-main {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
 }
 </style>
