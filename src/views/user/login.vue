@@ -1,47 +1,71 @@
 <template>
-  <div class="content">
-    <div class="background">
-      <div class="login-div">
-        <div class="title">
-          <img class="image" :src="windyImage" fit="contain" />
-        </div>
+  <div class="login-page">
+    <!-- 左栏：品牌区 -->
+    <div class="login-brand">
+      <div class="login-brand__logo"></div>
+      <h1 class="login-brand__title">Windy</h1>
+      <p class="login-brand__subtitle">一站式 DevOps 平台</p>
+      <ul class="login-brand__points">
+        <li>需求 · 流水线 · 用例 一体化</li>
+        <li>多环境部署与监控</li>
+        <li>效能度量</li>
+      </ul>
+    </div>
 
-        <el-form
-          size="small"
-          class="form-div"
-          :model="loginForm"
-          label-width="40px"
-        >
-          <el-form-item
-            label="用户"
-            prop="userName"
-            class="form-line"
-            size="mini"
+    <!-- 右栏：玻璃拟态卡片 -->
+    <div class="login-card">
+      <div class="login-card__logo"></div>
+      <h2 class="login-card__title">登录 Windy</h2>
+      <p class="login-card__subtitle">使用你的账号继续</p>
+
+      <el-form
+        size="large"
+        class="login-form"
+        :model="loginForm"
+        @submit.native.prevent
+      >
+        <el-form-item prop="userName">
+          <el-input
+            v-model="loginForm.userName"
+            placeholder="请输入用户名"
+            prefix-icon="el-icon-user"
+          ></el-input>
+        </el-form-item>
+        <el-form-item prop="password">
+          <el-input
+            v-model="loginForm.password"
+            show-password
+            @keyup.enter.native="login" 
+            placeholder="请输入密码"
+            prefix-icon="el-icon-lock"
+          ></el-input>
+        </el-form-item>
+      </el-form>
+
+      <el-button
+        class="login-btn"
+        @click="login"
+        :loading="isLoading"
+        type="primary"
+        >登录</el-button
+      >
+
+      <div class="sso-div" v-if="ssoProviders.length > 0">
+        <el-divider>其他登录方式</el-divider>
+        <div class="sso-div__list">
+          <el-button
+            v-for="provider in ssoProviders"
+            :key="provider.providerId"
+            class="sso-btn"
+            plain
+            @click="ssoLogin(provider)"
+            >{{ provider.providerName || provider.providerId }}</el-button
           >
-            <el-input
-              v-model="loginForm.userName"
-              placeholder="请输入用户名"
-            ></el-input>
-          </el-form-item>
-          <el-form-item label="密码" prop="password" class="form-line">
-            <el-input
-              v-model="loginForm.password"
-              show-password
-              @keyup.enter.native="login" 
-              placeholder="请输入密码"
-            ></el-input>
-          </el-form-item>
-        </el-form>
-        <el-button
-          class="login-btn"
-          @click="login"
-          :loading="isLoading"
-          type="primary"
-          >登录</el-button
-        >
-        <div class="bottom-line">
-          版本:{{ consoleVersion }} -便捷一站式Devops平台-
         </div>
+      </div>
+
+      <div class="login-card__version">
+        版本:{{ consoleVersion }} · 便捷一站式 Devops 平台
       </div>
     </div>
   </div>
@@ -50,6 +74,8 @@
 import userApi from '../../http/User'
 import systemApi from '../../http/System'
 import resourceApi from '../../http/Resource'
+import ssoApi from '../../http/Sso'
+import { resetAuthRedirect, apiBase } from '../../lib/http'
 import imageLogo from '../../assets/windy.png'
 import cookies from 'js-cookie'
 export default {
@@ -58,7 +84,8 @@ export default {
       loginForm: {},
       windyImage: imageLogo,
       consoleVersion: '',
-      isLoading: false
+      isLoading: false,
+      ssoProviders: []
     }
   },
   methods: {
@@ -66,6 +93,21 @@ export default {
       systemApi.getSystemVersion().then((res) => {
         this.consoleVersion = res.data.consoleVersion
       })
+    },
+    getSsoProviders() {
+      ssoApi
+        .getProviders()
+        .then((res) => {
+          this.ssoProviders = res.data || []
+        })
+        .catch(() => {
+          this.ssoProviders = []
+        })
+    },
+    ssoLogin(provider) {
+      // 直接跳后端授权接口，由后端生成 state 并 302 到认证中心
+      window.location.href =
+        apiBase() + '/v1/devops/sso/' + provider.providerId + '/authorize'
     },
     getUserMenus(callback) {
       resourceApi.getUserMenuList().then((res) => {
@@ -86,6 +128,12 @@ export default {
             path: '/',
             expires: 1 / 24,
           })
+          if (res.data.passwordResetRequired) {
+            // 密码由管理员重置或从明文升级，必须先改密
+            this.isLoading = false
+            this.$router.replace('/password-reset')
+            return
+          }
           this.redirectPage()
         }
         this.isLoading = false
@@ -94,83 +142,199 @@ export default {
       })
     },
     redirectPage() {
-      let pathUri = '/#/'
-      if (this.$route.query.redirect) {
-        pathUri += this.$route.query.redirect
+      let redirect = this.$route.query.redirect
+      let path = '/'
+      if (
+        typeof redirect == 'string' &&
+        redirect.startsWith('/') &&
+        !redirect.startsWith('//')
+      ) {
+        path = redirect
       }
       this.$store.commit('UPDATE_SERVICE_ID', '')
       this.getUserMenus(() => {
-        window.location.href = window.location.origin + pathUri
+        this.$router.replace(path)
       })
     },
   },
   created() {
+    resetAuthRedirect()
     let cookie = cookies.get('token')
     if (cookie) {
       this.redirectPage()
     }
     this.getSystemVersion()
+    this.getSsoProviders()
   },
 }
 </script>
 <style lang="less" scoped>
-.content {
+.login-page {
   position: relative;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  gap: 64px;
+  padding: 48px 64px;
+  overflow: hidden;
+  background-color: var(--wd-bg);
+  /* 极光渐变与 body 一致，再叠一层 44px 细网格 */
+  background-image: linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    radial-gradient(1100px 520px at 12% -8%, rgba(59, 130, 246, 0.16), transparent 62%),
+    radial-gradient(900px 480px at 88% -6%, rgba(34, 211, 238, 0.1), transparent 58%),
+    radial-gradient(700px 420px at 50% 110%, rgba(99, 102, 241, 0.1), transparent 60%);
+  background-size: 44px 44px, 44px 44px, auto, auto, auto;
+  background-repeat: repeat, repeat, no-repeat, no-repeat, no-repeat;
+}
 
-  .login-div {
-    position: absolute;
-    top: 10%;
-    left: 10%;
-    height: 60%;
-    min-height: 400px;
-    width: 400px;
-    border-radius: 20px;
-    background-color: #fff;
+/* ------------------------------------------------------------ 左栏品牌区 */
+.login-brand {
+  flex: 1;
+  min-width: 0;
+  padding-left: var(--wd-s5);
+}
 
-    .bottom-line {
+.login-brand__logo {
+  width: 120px;
+  height: 120px;
+  background: url('../../assets/windy-white.png') no-repeat center center / contain;
+}
+
+.login-brand__title {
+  margin: var(--wd-s5) 0 0;
+  font-size: 32px;
+  font-weight: 600;
+  letter-spacing: 1px;
+  color: var(--wd-text-1);
+}
+
+.login-brand__subtitle {
+  margin: var(--wd-s2) 0 0;
+  font-size: 15px;
+  color: var(--wd-text-2);
+}
+
+.login-brand__points {
+  margin: var(--wd-s6) 0 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    position: relative;
+    padding-left: 18px;
+    margin-bottom: var(--wd-s3);
+    font-size: 14px;
+    color: var(--wd-text-2);
+
+    &::before {
+      content: '';
       position: absolute;
-      bottom: 10px;
-      width: 100%;
-      text-align: center;
-      color: #c0c4cc;
-      font-size: 12px;
-    }
-
-    .title {
-      margin-top: 40px;
-      margin-bottom: 30px;
-      text-align: center;
-      vertical-align: middle;
-
-      .image {
-        width: 90px;
-        height: 80px;
-      }
-    }
-    .form-div {
-      margin: 10% 20px;
-    }
-
-    .form-line {
-      margin: 20px 0;
-    }
-
-    .login-btn {
-      width: 80%;
-      margin-left: 60px;
+      left: 0;
+      top: 9px;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--wd-brand-cyan);
+      box-shadow: 0 0 10px var(--wd-brand-glow);
     }
   }
+}
 
-  .background {
-    position: relative;
+/* ---------------------------------------------------------- 右栏玻璃卡片 */
+.login-card {
+  position: relative;
+  flex-shrink: 0;
+  width: 420px;
+  margin: auto;
+  padding: 40px 36px 56px;
+  border-radius: 20px;
+  background: rgba(17, 26, 44, 0.72);
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 24px 64px -24px rgba(0, 0, 0, 0.9);
+}
+
+.login-card__logo {
+  width: 72px;
+  height: 72px;
+  margin: 0 auto var(--wd-s4);
+  background: url('../../assets/windy-white.png') no-repeat center center / contain;
+}
+
+.login-card__title {
+  margin: 0;
+  text-align: center;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--wd-text-1);
+}
+
+.login-card__subtitle {
+  margin: 6px 0 0;
+  text-align: center;
+  font-size: 12px;
+  color: var(--wd-text-3);
+}
+
+.login-form {
+  margin-top: var(--wd-s5);
+
+  ::v-deep .el-form-item {
+    margin-bottom: 18px;
+  }
+}
+
+.login-btn {
+  width: 100%;
+  height: 42px;
+  letter-spacing: 0.05em;
+  font-size: 14px;
+}
+
+.sso-div {
+  margin-top: var(--wd-s1);
+  text-align: center;
+
+  ::v-deep .el-divider--horizontal {
+    margin: var(--wd-s5) 0 var(--wd-s4);
+  }
+}
+
+.sso-div__list {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--wd-s2);
+}
+
+.sso-btn {
+  margin: 0;
+}
+
+.login-card__version {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: var(--wd-s4);
+  text-align: center;
+  font-size: 11px;
+  color: var(--wd-text-3);
+}
+
+@media (max-width: 1100px) {
+  .login-page {
+    padding: 32px 0;
+  }
+
+  .login-brand {
+    display: none;
+  }
+
+  .login-card {
     width: 100%;
-    height: 100vh;
-    overflow: hidden;
-    background-image: url('../../assets/background.jpeg');
-    background-size: cover;
-    background-repeat: no-repeat;
-    background-position: center;
-    background-color: #d8dae3;
+    max-width: 420px;
+    margin: auto var(--wd-s5);
   }
 }
 </style>

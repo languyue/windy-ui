@@ -16,6 +16,11 @@ axios.interceptors.request.use(
 )
 
 let isRedirecting = false
+
+export function resetAuthRedirect() {
+  isRedirecting = false
+}
+
 axios.interceptors.response.use(
   (res) => {
     return res
@@ -26,30 +31,31 @@ axios.interceptors.response.use(
     const resData = error.response ? error.response.data : null
     const bizCode = resData ? resData.code : null
     if (bizCode == 'Auth.000001') {
-      if (isRedirecting) {
-        return
-      }
-      isRedirecting = true
       cookies.remove('token')
-      let path = window.location.hash.replace('#/', '')
-      var gitWinLocHref = function () {
-        var location = window.location.href.split('/')
-        var basePath = location[0] + '//' + location[2]
-        return basePath
+      if (isRedirecting) {
+        return Promise.reject(error)
       }
-      if (window.location.href.indexOf('/feature') != -1) {
-        //如果正在用例编辑那么就保存当前页面，在新的标签页进行登录
-        window.open(gitWinLocHref() + '/#/login?redirect=' + path, '_blank')
-        setTimeout(() => {
-          isRedirecting = false
-        }, 1000)
-        return
+
+      let path = window.location.hash.replace(/^#/, '') || '/'
+      if (path.split('?')[0] == '/login') {
+        return Promise.reject(error)
       }
-      window.location.href = gitWinLocHref() + '/#/login?redirect=' + path
-      setTimeout(() => {
-        isRedirecting = false
-      }, 1000)
-      return
+
+      // 登录失效后只允许当前页跳转一次，避免并发请求重复触发。
+      isRedirecting = true
+      let loginUrl =
+        window.location.origin +
+        '/#/login?redirect=' +
+        encodeURIComponent(path)
+      window.location.replace(loginUrl)
+      return Promise.reject(error)
+    }
+    // 密码被重置后，服务端只放行改密与登出接口，其余请求统一引导到改密页
+    if (bizCode == 'Auth.000009') {
+      if (window.location.hash.indexOf('/password-reset') == -1) {
+        window.location.replace(window.location.origin + '/#/password-reset')
+      }
+      return Promise.reject(error)
     }
     if (bizCode) {
       Notification.error({
@@ -68,11 +74,16 @@ let base = ''
 if (process.env.NODE_ENV != 'production') {
   base = '/api'
 }
+
+// 需要浏览器直接跳转（而不是 ajax）的后端接口，用同一个 base 前缀
+export function apiBase() {
+  return base
+}
 export default {
-  get(url) {
+  get(url, config) {
     return new Promise((resolve, reject) => {
       axios
-        .get(base + url)
+        .get(base + url, config)
         .then((res) => {
           if (res && res.status && res.status == 200) {
             resolve(res.data)
