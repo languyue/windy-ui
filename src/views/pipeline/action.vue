@@ -31,7 +31,13 @@
         <!-- 表单查询结束 -->
         <!-- 节点表格显示开始 -->
         <div>
-          <el-table :data="nodeList" stripe size="mini" style="width: 100%">
+          <el-table
+            :data="nodeList"
+            :height="$tableHeight"
+            stripe
+            size="mini"
+            style="width: 100%"
+          >
             <el-table-column prop="nodeName" label="节点名称">
             </el-table-column>
             <el-table-column prop="description" label="描述"> </el-table-column>
@@ -99,7 +105,13 @@
         <!-- 表单查询结束 -->
         <!-- Action表格显示开始 -->
         <div>
-          <el-table :data="actionList" stripe size="mini" style="width: 100%">
+          <el-table
+            :data="actionList"
+            :height="$tableHeight"
+            stripe
+            size="mini"
+            style="width: 100%"
+          >
             <el-table-column prop="actionName" label="Action名称">
             </el-table-column>
             <el-table-column prop="description" label="描述"> </el-table-column>

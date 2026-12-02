@@ -57,7 +57,7 @@
             "
             size="mini"
             stripe
-            height="400"
+            :height="$tableHeight"
             style="width: 100%"
           >
             <el-table-column prop="changeName" label="变更"> </el-table-column>
@@ -208,7 +208,12 @@
       @close="closeRelationView"
     >
       <demandView v-if="showDetailType == 1" :demand="demandId"></demandView>
-      <bugView v-else :edit="false" :bug="bugId"></bugView>
+      <bugView
+        v-else
+        :edit="false"
+        :bug="bugId"
+        @cancel="showRelation = false"
+      ></bugView>
     </el-dialog>
   </div>
 </template>

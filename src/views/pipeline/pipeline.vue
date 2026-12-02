@@ -253,7 +253,12 @@
           <!-- 发布流水线关联分支开始 -->
           <div v-if="currentPipeline.pipelineType == 1">
             <h4 class="republis-info">待发布分支</h4>
-            <el-table :data="publishData" style="width: 100%">
+            <el-table
+              :data="publishData"
+              :height="$tableHeight"
+              size="mini"
+              style="width: 100%"
+            >
               <el-table-column prop="branch" label="分支"> </el-table-column>
               <el-table-column prop="message" label="发布内容">
                 <template slot-scope="scope">
@@ -333,7 +338,7 @@
         <el-button type="primary" size="mini" @click="openTaskDetail"
           >查看任务详情</el-button
         >
-        <el-table :data="recordList" size="mini" height="400px">
+        <el-table :data="recordList" size="mini" :height="$tableHeight">
           <el-table-column prop="featureName" label="用例名称">
           </el-table-column>
           <el-table-column
@@ -449,7 +454,12 @@
           />
         </el-form-item>
       </el-form>
-      <el-table :data="publishData" style="width: 100%" size="mini">
+      <el-table
+        :data="publishData"
+        :height="$tableHeight"
+        style="width: 100%"
+        size="mini"
+      >
         <el-table-column prop="branch" label="分支" width="200px">
         </el-table-column>
         <el-table-column prop="message" label="发布内容">

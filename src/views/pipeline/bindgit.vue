@@ -44,7 +44,13 @@
       </div>
       <div>
         <div class="bind-title">已绑定分支：</div>
-        <el-table :data="tableData" stripe style="width: 100%">
+        <el-table
+          :data="tableData"
+          :height="$tableHeight"
+          stripe
+          size="mini"
+          style="width: 100%"
+        >
           <el-table-column prop="gitBranch" label="分支名" width="180">
           </el-table-column>
           <el-table-column prop="createTime" label="绑定时间" width="180">
