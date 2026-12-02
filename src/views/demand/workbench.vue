@@ -244,15 +244,32 @@
       </el-tabs>
     </div>
     <el-dialog
-      title="需求详情"
       :visible.sync="showDemandDetail"
       width="90%"
+      top="5vh"
+      class="wd-dialog-plain"
+      @open="reloadDemandDetail"
       @close="closeDemand"
     >
-      <detail :demand="demandId"></detail>
+      <detail
+        v-if="showDemandDetail"
+        ref="demandDetailRef"
+        :demand="demandId"
+        @close="showDemandDetail = false"
+      ></detail>
     </el-dialog>
-    <el-dialog title="缺陷详情" :visible.sync="showBugDialog" width="90%">
-      <bugDetail :bug="bugId" :edit="true" @cancel="closeBug"></bugDetail>
+    <el-dialog
+      :visible.sync="showBugDialog"
+      width="90%"
+      top="5vh"
+      class="wd-dialog-plain wd-dialog-bug"
+    >
+      <bugDetail
+        v-if="showBugDialog"
+        :bug="bugId"
+        :edit="true"
+        @cancel="closeBug"
+      ></bugDetail>
     </el-dialog>
     <el-dialog
       :title="workTitle"
@@ -458,8 +475,8 @@ export default {
       }
 
       if (item.relationType == 2) {
-        this.showBugDialog = true
         this.bugId = item.relationId
+        this.showBugDialog = true
       }
 
       if (item.relationType == 3) {
@@ -562,6 +579,13 @@ export default {
     showDemand(row) {
       this.demandId = row.demandId
       this.showDemandDetail = true
+    },
+    // 弹窗打开后兜底：内容实例没拿到数据时重新拉一次
+    reloadDemandDetail() {
+      this.$nextTick(() => {
+        const detail = this.$refs.demandDetailRef
+        if (detail && detail.reloadIfNeeded) detail.reloadIfNeeded()
+      })
     },
     handleSizeChange(size, type) {
       if (type == 'demand') {
