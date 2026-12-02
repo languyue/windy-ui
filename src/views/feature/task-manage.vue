@@ -47,7 +47,12 @@
     <el-tabs v-model="activeName" @tab-click="selectTab">
       <el-tab-pane label="任务管理" name="first">
         <!-- 任务列表开始 -->
-        <el-table :data="taskData" size="mini" style="width: 100%">
+        <el-table
+          :data="taskData"
+          :height="$tableHeight"
+          size="mini"
+          style="width: 100%"
+        >
           <el-table-column prop="taskId" label="任务Id"> </el-table-column>
           <el-table-column prop="taskName" label="任务名称"> </el-table-column>
           <el-table-column prop="description" label="任务状态">
@@ -101,7 +106,12 @@
       </el-tab-pane>
       <el-tab-pane label="任务记录" name="second">
         <!-- 执行记录表格开始 -->
-        <el-table :data="recordData" size="mini" style="width: 100%">
+        <el-table
+          :data="recordData"
+          :height="$tableHeight"
+          size="mini"
+          style="width: 100%"
+        >
           <el-table-column prop="taskName" label="任务名称"> </el-table-column>
           <el-table-column prop="statusName" label="状态">
             <template slot-scope="scope">

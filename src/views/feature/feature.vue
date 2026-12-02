@@ -223,6 +223,7 @@
               v-if="infoForm.featureType == 1"
             >
               <FeatureConfig
+                ref="featureConfig"
                 :feature="selectFeatureId"
                 :service="serviceId"
                 :case="caseId"
@@ -498,7 +499,7 @@
       width="60%"
       title="批量执行任务"
     >
-      <el-table :data="taskRecordList" height="600px">
+      <el-table :data="taskRecordList" :height="$tableHeight" size="mini">
         <el-table-column label="执行名称" prop="taskName"></el-table-column>
         <el-table-column label="执行状态" prop="status">
           <template slot-scope="scope">
@@ -557,6 +558,7 @@ import textview from '../../components/text-view.vue'
 import featureApi from '../../http/Feature'
 import taskApi from '../../http/Task'
 import testCaseApi from '../../http/TestCase'
+import { resetAuthRedirect } from '../../lib/http'
 export default {
   components: {
     history,
@@ -566,6 +568,39 @@ export default {
   watch: {
     filterText(val) {
       this.$refs.tree.filter(val)
+    },
+  },
+  computed: {
+    isFeatureDialogDirty() {
+      if (!this.showFeatureDialog) {
+        return false
+      }
+      if (!this.featureFormSnapshot) {
+        return true
+      }
+      let current = JSON.stringify({
+        featureForm: this.featureForm,
+        dynamicTags: this.dynamicTags,
+        stepList: this.stepList,
+        stepContent: this.stepContent,
+        inputValue: this.inputValue,
+      })
+      return current != this.featureFormSnapshot
+    },
+    isCaseDialogDirty() {
+      if (!this.showCaseDialog) {
+        return false
+      }
+      if (!this.caseDetailSnapshot) {
+        return true
+      }
+      return JSON.stringify(this.caseDetail) != this.caseDetailSnapshot
+    },
+    isGlobalConfigDirty() {
+      if (!this.showDebugDialog || !this.configSnapshot) {
+        return false
+      }
+      return JSON.stringify(this.configData) != this.configSnapshot
     },
   },
   data() {
@@ -628,9 +663,171 @@ export default {
       historyList: [],
       historyVisiable: false,
       selectRecordId: '',
+      featureFormSnapshot: '',
+      caseDetailSnapshot: '',
+      configSnapshot: '',
+      pageDraftRestored: false,
     }
   },
   methods: {
+    hasUnsavedChanges() {
+      let featureConfig = this.$refs.featureConfig
+      if (featureConfig && featureConfig.hasUnsavedChanges()) {
+        return true
+      }
+      return (
+        this.isFeatureDialogDirty ||
+        this.isCaseDialogDirty ||
+        this.isGlobalConfigDirty
+      )
+    },
+    getPageDraftKey() {
+      return `windy:feature-page-draft:${this.caseId}`
+    },
+    saveDraft() {
+      let hasDraftContent = false
+      let saveFailed = false
+      let featureConfig = this.$refs.featureConfig
+      if (featureConfig && featureConfig.hasUnsavedChanges()) {
+        hasDraftContent = true
+        if (!featureConfig.saveDraft()) {
+          saveFailed = true
+        }
+      }
+
+      let draft = {}
+      if (this.isFeatureDialogDirty) {
+        hasDraftContent = true
+        draft.featureDialog = {
+          featureForm: this.featureForm,
+          dynamicTags: this.dynamicTags,
+          stepList: this.stepList,
+          stepContent: this.stepContent,
+          inputVisible: this.inputVisible,
+          inputValue: this.inputValue,
+          createData: this.createData,
+          isEditFeature: this.isEditFeature,
+          featureTitle: this.featureTitle,
+        }
+      }
+      if (this.isCaseDialogDirty) {
+        hasDraftContent = true
+        draft.caseDialog = this.caseDetail
+      }
+      if (this.isGlobalConfigDirty) {
+        hasDraftContent = true
+        draft.globalConfig = this.configData
+      }
+
+      if (hasDraftContent) {
+        if (this.selectFeatureId) {
+          draft.featureId = this.selectFeatureId
+        }
+        try {
+          sessionStorage.setItem(this.getPageDraftKey(), JSON.stringify(draft))
+        } catch (e) {
+          saveFailed = true
+        }
+      }
+      return hasDraftContent && !saveFailed
+    },
+    restorePageDraft() {
+      if (this.pageDraftRestored) {
+        return
+      }
+      this.pageDraftRestored = true
+
+      let draft = null
+      try {
+        let draftString = sessionStorage.getItem(this.getPageDraftKey())
+        draft = draftString ? JSON.parse(draftString) : null
+      } catch (e) {
+        draft = null
+      }
+
+      if (!draft) {
+        return
+      }
+      if (
+        draft.featureId &&
+        this.$route.query.featureId &&
+        draft.featureId != this.$route.query.featureId
+      ) {
+        sessionStorage.removeItem(this.getPageDraftKey())
+        return
+      }
+
+      if (draft.featureId && this.selectFeatureId != draft.featureId) {
+        let feature = this.findFeatureById(this.caseFeatures, draft.featureId)
+        if (feature) {
+          this.selectFeature(feature, false)
+        }
+      }
+      if (draft.featureId && !this.$route.query.featureId) {
+        this.$router.replace({
+          query: {
+            ...this.$route.query,
+            featureId: draft.featureId,
+          },
+        })
+      }
+
+      if (draft.featureDialog) {
+        this.featureForm = draft.featureDialog.featureForm || {}
+        this.dynamicTags = draft.featureDialog.dynamicTags || []
+        this.stepList = draft.featureDialog.stepList || []
+        this.stepContent = draft.featureDialog.stepContent || ''
+        this.inputVisible = !!draft.featureDialog.inputVisible
+        this.inputValue = draft.featureDialog.inputValue || ''
+        this.createData = draft.featureDialog.createData || {}
+        this.isEditFeature = !!draft.featureDialog.isEditFeature
+        this.featureTitle =
+          draft.featureDialog.featureTitle || '修改用例'
+        this.featureFormSnapshot = '{}'
+        this.showFeatureDialog = true
+      }
+      if (draft.caseDialog) {
+        this.caseDetail = draft.caseDialog
+        this.caseDetailSnapshot = '{}'
+        this.showCaseDialog = true
+      }
+      if (draft.globalConfig) {
+        this.configData = draft.globalConfig
+        this.configSnapshot = '{}'
+        this.showDebugDialog = true
+      }
+      sessionStorage.removeItem(this.getPageDraftKey())
+    },
+    updateFeatureFormSnapshot() {
+      this.featureFormSnapshot = JSON.stringify({
+        featureForm: this.featureForm,
+        dynamicTags: this.dynamicTags,
+        stepList: this.stepList,
+        stepContent: this.stepContent,
+        inputValue: this.inputValue,
+      })
+    },
+    handleBeforeUnload(event) {
+      if (!this.hasUnsavedChanges()) {
+        return
+      }
+      event.preventDefault()
+      event.returnValue = ''
+    },
+    findFeatureById(list, featureId) {
+      for (let item of list) {
+        if (item.featureId == featureId) {
+          return item
+        }
+        if (item.children && item.children.length > 0) {
+          let result = this.findFeatureById(item.children, featureId)
+          if (result) {
+            return result
+          }
+        }
+      }
+      return null
+    },
     handleRecordSizeChange(size) {
       this.recordSize = size
       this.getCaseBatchHistories()
@@ -675,6 +872,7 @@ export default {
             this.$notify.success('修改测试集成功')
             this.getCaseDetail()
             this.showCaseDialog = false
+            this.caseDetailSnapshot = ''
             return
           }
           this.$notify.error('修改测试集失败')
@@ -682,6 +880,8 @@ export default {
       })
     },
     startEditCase() {
+      this.caseDetail = JSON.parse(JSON.stringify(this.caseDetail))
+      this.caseDetailSnapshot = JSON.stringify(this.caseDetail)
       this.showCaseDialog = true
     },
     allowDrop(draggingNode, dropEndNode, type) {
@@ -897,10 +1097,11 @@ export default {
     },
     getTestCaseConfigs() {
       this.configData = []
-      testCaseApi.getTestCaseConfigs(this.caseId).then((res) => {
+      return testCaseApi.getTestCaseConfigs(this.caseId).then((res) => {
         let array = res.data
         array.push({ paramType: 'String' })
         this.configData = array
+        this.configSnapshot = JSON.stringify(this.configData)
         let contextKeys = []
         array.forEach((e) => {
           if (e && e.paramKey) {
@@ -914,12 +1115,18 @@ export default {
       })
     },
     startEditParam(row) {
+      row._original = JSON.stringify(row)
       this.$set(row, 'isEdit', true)
     },
     cancelEditParam(row) {
+      if (row._original) {
+        Object.assign(row, JSON.parse(row._original))
+      }
+      delete row._original
       this.$set(row, 'isEdit', false)
     },
     handleSave(row) {
+      delete row._original
       if (row.configId) {
         testCaseApi.updateConfig(row).then(() => {
           this.$notify.success('修改配置成功')
@@ -952,6 +1159,7 @@ export default {
     },
     closeFeatureDialog() {
       this.showFeatureDialog = false
+      this.featureFormSnapshot = ''
       this.featureForm = {}
       this.dynamicTags = []
       this.createData = {}
@@ -972,16 +1180,18 @@ export default {
       this.featureForm = {}
       this.featureTitle = '添加用例'
       this.stepList = []
+      this.updateFeatureFormSnapshot()
     },
     startEditFeature() {
       this.showFeatureDialog = !this.showFeatureDialog
       this.isEditFeature = true
       this.featureTitle = '修改用例'
-      this.featureForm = this.infoForm
+      this.featureForm = JSON.parse(JSON.stringify(this.infoForm))
       this.stepList = []
       this.infoForm.testStep.split('|').forEach((e) => {
         this.stepList.push({ hover: false, content: e })
       })
+      this.updateFeatureFormSnapshot()
     },
     deleteFeature() {
       this.$confirm('用例删除后所有执行点数据都会删除, 是否继续?', '提示', {
@@ -1016,6 +1226,7 @@ export default {
           featureApi.updateFeature(request).then(() => {
             this.$notify.success(`修改成功`)
             this.showFeatureDialog = !this.showFeatureDialog
+            this.featureFormSnapshot = ''
             this.requestCaseFeatures(this.caseId)
           })
           return
@@ -1024,6 +1235,7 @@ export default {
         featureApi.createFeature(request).then(() => {
           this.$notify.success(`添加成功`)
           this.showFeatureDialog = !this.showFeatureDialog
+          this.featureFormSnapshot = ''
           this.requestCaseFeatures(this.caseId)
         })
       })
@@ -1064,12 +1276,45 @@ export default {
       }
     },
     treeNodeClick(data) {
+      if (this.selectFeatureId == data.featureId) {
+        return
+      }
+      if (this.hasUnsavedChanges()) {
+        this.$confirm(
+          '当前用例编辑内容尚未保存，切换后将丢失，是否继续？',
+          '提示',
+          {
+            confirmButtonText: '切换用例',
+            cancelButtonText: '继续编辑',
+            type: 'warning',
+          }
+        )
+          .then(() => {
+            if (this.$refs.featureConfig) {
+              this.$refs.featureConfig.clearDraft()
+            }
+            this.selectFeature(data)
+          })
+          .catch(() => {})
+        return
+      }
+      this.selectFeature(data)
+    },
+    selectFeature(data, updateRoute = true) {
       this.activeName = 'desc'
       this.infoForm = data
       this.dynamicTags = []
       this.formStepList = data.testStep.split('|')
       this.selectFeatureId = data.featureId
       this.expendList = [data.featureId]
+      if (updateRoute && this.$route.query.featureId != data.featureId) {
+        this.$router.replace({
+          query: {
+            ...this.$route.query,
+            featureId: data.featureId,
+          },
+        })
+      }
       featureApi.getFeatureDetail(data.featureId).then((res) => {
         this.dynamicTags = res.data.tags
         this.uuid = this.$utils.randomString(20)
@@ -1081,29 +1326,86 @@ export default {
     },
     showGlobalEnv() {
       this.showDebugDialog = !this.showDebugDialog
+      this.configSnapshot = ''
       this.getTestCaseConfigs()
     },
     goBack() {
       this.$router.push('/case')
     },
     requestCaseFeatures(caseId) {
-      featureApi.getFeatureTree(caseId).then((res) => {
+      return featureApi.getFeatureTree(caseId).then((res) => {
         this.caseFeatures = res.data
+        let featureId = this.$route.query.featureId
+        if (featureId) {
+          let feature = this.findFeatureById(this.caseFeatures, featureId)
+          if (feature) {
+            this.selectFeature(feature, false)
+            this.$nextTick(() => {
+              if (this.$refs.tree) {
+                this.$refs.tree.setCurrentKey(featureId)
+              }
+            })
+          }
+        }
       })
     },
     getCaseDetail() {
-      testCaseApi.getTestCaseDetail(this.caseId).then((res) => {
+      return testCaseApi.getTestCaseDetail(this.caseId).then((res) => {
         this.caseName = res.data.testCaseName
         this.serviceId = res.data.serviceId
         this.caseDetail = res.data
       })
     },
   },
+  beforeRouteLeave(to, from, next) {
+    if (!this.hasUnsavedChanges()) {
+      next()
+      return
+    }
+
+    let isLoginRedirect = to.path == '/login'
+    this.$confirm(
+      isLoginRedirect
+        ? '登录已失效，当前用例编辑内容尚未保存。是否临时保存编辑内容并前往登录？'
+        : '当前用例编辑内容尚未保存，确认离开页面？',
+      '提示',
+      {
+        confirmButtonText: isLoginRedirect ? '保存并登录' : '离开页面',
+        cancelButtonText: '继续编辑',
+        type: 'warning',
+      }
+    )
+      .then(() => {
+        if (isLoginRedirect && !this.saveDraft()) {
+          this.$message.error('临时保存编辑内容失败，请清理浏览器存储后重试')
+          resetAuthRedirect()
+          next(false)
+          return
+        }
+        next()
+      })
+      .catch(() => {
+        if (isLoginRedirect) {
+          resetAuthRedirect()
+        }
+        next(false)
+      })
+  },
+  mounted() {
+    window.addEventListener('beforeunload', this.handleBeforeUnload)
+  },
+  beforeDestroy() {
+    window.removeEventListener('beforeunload', this.handleBeforeUnload)
+  },
   created() {
     this.caseId = this.$route.query.caseId
-    this.getTestCaseConfigs()
-    this.getCaseDetail()
-    this.requestCaseFeatures(this.caseId)
+    Promise.all([
+      this.getTestCaseConfigs(),
+      this.getCaseDetail(),
+      this.requestCaseFeatures(this.caseId),
+    ]).then(() => {
+      this.restorePageDraft()
+    })
   },
 }
 </script>

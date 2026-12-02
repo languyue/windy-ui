@@ -498,6 +498,8 @@ export default {
     feature: {
       handler(val) {
         if (val != this.featureId) {
+          this.featureInfoLoaded = false
+          this.executePointsLoaded = false
           this.featureId = val
           this.getFeatureInfo()
         }
@@ -605,9 +607,78 @@ export default {
       showRelatedTemplate: false,
       filterText: '',
       relatedServices: [],
+      featureInfoLoaded: false,
+      executePointsLoaded: false,
     }
   },
   methods: {
+    hasUnsavedChanges() {
+      return this.isEdit
+    },
+    getDraftKey() {
+      return `windy:feature-config-draft:${this.featureId}`
+    },
+    saveDraft() {
+      if (!this.isEdit || !this.featureId) {
+        return false
+      }
+      try {
+        sessionStorage.setItem(
+          this.getDraftKey(),
+          JSON.stringify({
+            featureId: this.featureId,
+            caseId: this.caseId,
+            allPoints: this.allPoints,
+            menuType: this.menuType,
+          })
+        )
+        return true
+      } catch (e) {
+        return false
+      }
+    },
+    clearDraft() {
+      try {
+        sessionStorage.removeItem(this.getDraftKey())
+      } catch (e) {
+        // sessionStorage 不可用时不影响正常编辑。
+      }
+    },
+    restoreDraft() {
+      let draft = null
+      try {
+        let draftString = sessionStorage.getItem(this.getDraftKey())
+        draft = draftString ? JSON.parse(draftString) : null
+      } catch (e) {
+        draft = null
+      }
+
+      if (
+        !draft ||
+        draft.featureId != this.featureId ||
+        draft.caseId != this.caseId ||
+        !Array.isArray(draft.allPoints)
+      ) {
+        this.clearDraft()
+        return
+      }
+
+      this.allPoints = draft.allPoints
+      this.menuType = draft.menuType || '2'
+      this.isEdit = true
+      this.displayExepoints()
+      this.clearDraft()
+      this.$notify.success('已恢复登录前未保存的用例编辑内容')
+    },
+    tryRestoreDraft() {
+      if (
+        this.featureId &&
+        this.featureInfoLoaded &&
+        this.executePointsLoaded
+      ) {
+        this.restoreDraft()
+      }
+    },
     selectServices(array) {
       this.relatedServices = []
       array.forEach((e) => {
@@ -643,6 +714,8 @@ export default {
     getFeatureInfo() {
       featureApi.getFeatureDetail(this.featureId).then((res) => {
         this.featureInfo = res.data
+        this.featureInfoLoaded = true
+        this.tryRestoreDraft()
       })
     },
     isShowTemplate(point) {
@@ -776,6 +849,7 @@ export default {
       featureApi.updateFeature(data).then(() => {
         this.$notify.success('保存成功')
         this.isEdit = false
+        this.clearDraft()
         this.getExecutePoint()
       })
     },
@@ -830,6 +904,7 @@ export default {
     cancelEdit() {
       this.getExecutePoint()
       this.isEdit = false
+      this.clearDraft()
     },
     clickEdit() {
       this.isEdit = !this.isEdit
@@ -962,6 +1037,8 @@ export default {
         })
         this.menuType = '2'
         this.displayExepoints()
+        this.executePointsLoaded = true
+        this.tryRestoreDraft()
       })
       this.getTemplates()
     },

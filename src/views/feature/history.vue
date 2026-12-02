@@ -5,7 +5,7 @@
         :data="historyData"
         size="mini"
         style="width: 100%"
-        height="600"
+        :height="$tableHeight"
       >
         <el-table-column prop="featureName" label="用例">
           <template slot-scope="scope">

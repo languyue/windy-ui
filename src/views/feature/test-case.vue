@@ -96,7 +96,7 @@
                     size="mini"
                     :row-style="{ cursor: 'pointer' }"
                     :data="statics.notCoveredApi"
-                    height="400"
+                    :height="$tableHeight"
                     @row-click="clickApiRow"
                   >
                     <el-table-column
@@ -146,7 +146,7 @@
     <!-- 服务统计结束 -->
     <!-- 测试集表格开始 -->
     <div class="content">
-      <el-table :data="featureData" size="mini">
+      <el-table :data="featureData" :height="$tableHeight" size="mini">
         <el-table-column prop="testCaseName" label="测试集"> </el-table-column>
         <!-- <el-table-column prop="author" label="创建人"> </el-table-column> -->
         <el-table-column prop="description" label="描述"> </el-table-column>

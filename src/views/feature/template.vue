@@ -52,7 +52,12 @@
     </el-form>
     <el-tabs v-model="activeTemplate" @tab-click="handleTabClick">
       <el-tab-pane label="模版列表" name="template">
-        <el-table :data="templateData" size="mini" style="width: 100%">
+        <el-table
+          :data="templateData"
+          :height="$tableHeight"
+          size="mini"
+          style="width: 100%"
+        >
           <el-table-column prop="name" label="模版名称"> </el-table-column>
           <el-table-column prop="service" label="请求信息"> </el-table-column>
           <el-table-column prop="method" width="100px" label="方法">
@@ -113,7 +118,7 @@
           :data="pluginData"
           size="mini"
           style="width: 100%"
-          max-height="600"
+          :height="$tableHeight"
         >
           <el-table-column prop="name" label="模版名称"> </el-table-column>
           <el-table-column prop="service" label="请求信息"> </el-table-column>
@@ -363,7 +368,12 @@
         <el-button type="primary" @click="showBatchOperate" size="mini"
           >批量操作</el-button
         >
-        <el-table :data="previewData" size="mini" style="width: 100%">
+        <el-table
+          :data="previewData"
+          :height="$tableHeight"
+          size="mini"
+          style="width: 100%"
+        >
           <el-table-column prop="name" label="模版名称"> </el-table-column>
           <el-table-column prop="description" label="模版描述">
           </el-table-column>

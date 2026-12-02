@@ -19,7 +19,7 @@
     </div>
     <!-- 测试集表格开始 -->
     <div class="content">
-      <el-table :data="featureData" size="mini">
+      <el-table :data="featureData" :height="$tableHeight" size="mini">
         <el-table-column prop="testCaseName" label="e2e用例">
           <template slot-scope="scope">
             <testview :text="scope.row.testCaseName" :len="40"></testview>
