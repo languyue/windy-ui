@@ -1,32 +1,45 @@
 <template>
-  <div class="all">
-    <!-- 查询条件开始 -->
-    <div>
-      <el-form :inline="true" size="mini" @submit.native.prevent>
-        <el-form-item label="服务名称">
-          <el-input
-            @input="startQuery"
-            v-model="queryName"
-            placeholder="请输入服务名称"
-            clearable
-          ></el-input>
-        </el-form-item>
-        <el-form-item>
-          <el-button type="primary" icon="el-icon-search" @click="startQuery"
-            >查询</el-button
-          >
-          <el-button
-            type="primary"
-            icon="el-icon-circle-plus-outline"
-            @click="startCreate"
-            >新增服务</el-button
-          >
-        </el-form-item>
-      </el-form>
-    </div>
-    <!-- 查询条件结束 -->
-    <div class="content">
-      <el-table :data="serviceData" size="mini">
+  <div class="page">
+    <page-header
+      title="服务列表"
+      description="管理平台纳管的服务、部署配置与成员关系"
+    >
+      <template #actions>
+        <el-button
+          type="primary"
+          icon="el-icon-circle-plus-outline"
+          @click="startCreate"
+          >新增服务</el-button
+        >
+      </template>
+    </page-header>
+
+    <data-card flush>
+      <div class="toolbar">
+        <el-form
+          :inline="true"
+          size="small"
+          class="toolbar__form"
+          @submit.native.prevent
+        >
+          <el-form-item label="服务名称">
+            <el-input
+              v-model="queryName"
+              @input="startQuery"
+              placeholder="请输入服务名称"
+              prefix-icon="el-icon-search"
+              clearable
+            ></el-input>
+          </el-form-item>
+          <el-form-item>
+            <el-button type="primary" icon="el-icon-search" @click="startQuery"
+              >查询</el-button
+            >
+          </el-form-item>
+        </el-form>
+      </div>
+
+      <el-table :data="serviceData" :height="$tableHeight" size="mini">
         <el-table-column prop="serviceName" label="服务名称"> </el-table-column>
         <el-table-column prop="description" label="服务描述">
           <template slot-scope="scope">
@@ -65,17 +78,19 @@
           </template>
         </el-table-column>
       </el-table>
-      <div>
+
+      <div class="pager">
         <el-pagination
+          background
+          layout="total, prev, pager, next"
           :page-size="10"
           :current-page="currentPage"
-          @current-change="pageChange"
-          layout="prev, pager, next"
           :total="totalSize"
+          @current-change="pageChange"
         >
         </el-pagination>
       </div>
-    </div>
+    </data-card>
     <!-- 创建服务开始 -->
     <el-dialog
       :title="dialogTitle"
@@ -448,7 +463,12 @@
         >
         </el-option>
       </el-select>
-      <el-table :data="nodeList" @row-click="clickNode">
+      <el-table
+        :data="nodeList"
+        :height="$tableHeight"
+        size="mini"
+        @row-click="clickNode"
+      >
         <el-table-column label="节点名" prop="nodeName"></el-table-column>
         <el-table-column label="节点IP" prop="nodeIp"></el-table-column>
       </el-table>
@@ -463,10 +483,14 @@ import systemApi from "../../http/System";
 import userApi from "../../http/User";
 import userSearch from "../../components/user-search.vue";
 import textView from "../../components/text-view.vue";
+import PageHeader from "../../components/page-header.vue";
+import DataCard from "../../components/data-card.vue";
 export default {
   components: {
     userSearch,
     textView,
+    PageHeader,
+    DataCard,
   },
   data() {
     return {
@@ -834,9 +858,6 @@ export default {
 };
 </script>
 <style scoped>
-.all {
-  margin: 10px;
-}
 .page-title {
   margin: 10px 0;
   font-size: 15px;
@@ -846,7 +867,8 @@ export default {
   text-align: center;
 }
 .btn-add {
-  border: 1px dashed #ccc;
+  border: 1px dashed var(--wd-border-strong);
+  color: var(--wd-text-2);
   width: 200px;
   height: 30px;
   line-height: 30px;
@@ -855,11 +877,11 @@ export default {
   cursor: pointer;
 }
 .del {
-  color: #f56c6c;
+  color: var(--wd-danger);
   margin-left: 10px;
 }
 .add {
-  color: #409eff;
+  color: var(--wd-brand-hover);
 }
 .op-icon {
   font-size: 20px;

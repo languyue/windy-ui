@@ -18,7 +18,7 @@
               <el-radio-group v-model="systemForm.gitType" @change="changeGit">
                 <el-radio label="Gitea">Gitea</el-radio>
                 <el-radio label="Gitlab">Gitlab</el-radio>
-                <el-radio label="GitHub">GitHub</el-radio>
+                <el-radio label="Github">Github</el-radio>
               </el-radio-group>
             </el-form-item>
             <el-form-item label="Git域名" prop="gitDomain">
@@ -190,7 +190,7 @@
                       .includes(searchVersion.toLowerCase())
                 )
               "
-              height="500"
+              :height="$tableHeight"
               size="mini"
             >
               <el-table-column label="工具名称" prop="name"> </el-table-column>
@@ -478,6 +478,10 @@ export default {
     getGitConfig() {
       systemApi.requestGitConfig().then((res) => {
         this.systemForm = res.data
+        // 兼容历史数据中类型值大小写不一致（GitHub）的配置
+        if (this.systemForm.gitType == 'GitHub') {
+          this.systemForm.gitType = 'Github'
+        }
         if (!this.systemForm.secrets) {
           this.systemForm.secrets = []
         }

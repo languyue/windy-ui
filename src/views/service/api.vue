@@ -1,729 +1,908 @@
 <template>
-  <div>
-    <div>
-      <el-row :gutter="10">
-        <el-col :span="5">
-          <div class="api-list">
-            <!-- 服务列表开始 -->
-            <el-form inline size="mini">
-              <el-form-item label="服务列表">
-                <el-select
-                  v-model="serviceId"
-                  filterable
-                  size="mini"
-                  @change="selectService"
-                  placeholder="选择服务"
+  <div class="page api-page">
+    <page-header
+      title="API 管理"
+      description="维护服务接口契约，并据此生成 Maven 二方包约束实现"
+    >
+      <template #title-extra>
+        <el-select
+          v-model="serviceId"
+          filterable
+          size="small"
+          class="api-service"
+          placeholder="选择服务"
+          @change="selectService"
+        >
+          <el-option
+            v-for="item in serviceList"
+            :key="item.serviceId"
+            :label="item.serviceName"
+            :value="item.serviceId"
+          ></el-option>
+        </el-select>
+      </template>
+      <template #actions>
+        <el-button size="small" icon="el-icon-receiving" @click="queryHistory"
+          >构建记录</el-button
+        >
+        <el-button size="small" icon="el-icon-upload2" @click="openImport"
+          >API 导入</el-button
+        >
+        <el-button
+          size="small"
+          type="primary"
+          plain
+          icon="el-icon-box"
+          v-clickOnce
+          @click="startGenerate"
+          >构建二方包</el-button
+        >
+        <el-button
+          size="small"
+          type="primary"
+          icon="el-icon-plus"
+          @click="startCreateApi"
+          >新增接口</el-button
+        >
+      </template>
+    </page-header>
+
+    <div class="api-workbench">
+      <!-- ------------------------------------------------ 左侧：接口目录 -->
+      <aside class="api-nav">
+        <div class="api-nav__head">
+          <el-input
+            v-model="filterText"
+            size="small"
+            clearable
+            placeholder="搜索接口名称或路径"
+            prefix-icon="el-icon-search"
+          ></el-input>
+          <el-dropdown trigger="click" @command="selectCommand">
+            <el-button
+              size="small"
+              icon="el-icon-plus"
+              class="api-nav__add"
+              title="新建"
+            ></el-button>
+            <el-dropdown-menu slot="dropdown">
+              <el-dropdown-item command="api" icon="el-icon-connection"
+                >新增接口</el-dropdown-item
+              >
+              <el-dropdown-item command="dir" icon="el-icon-folder-add"
+                >新增目录</el-dropdown-item
+              >
+            </el-dropdown-menu>
+          </el-dropdown>
+        </div>
+
+        <div class="api-nav__filter">
+          <button
+            v-for="item in apiTypeFilters"
+            :key="item.value"
+            type="button"
+            class="api-filter-pill"
+            :class="{ 'is-active': apiTypeFilter === item.value }"
+            @click="apiTypeFilter = item.value"
+          >
+            {{ item.label }}
+            <b>{{ filterCount(item.value) }}</b>
+          </button>
+        </div>
+
+        <div class="api-nav__body">
+          <el-tree
+            ref="apiTree"
+            :data="apiTreeData"
+            show-checkbox
+            draggable
+            node-key="apiId"
+            empty-text=" "
+            :indent="14"
+            :filter-node-method="filterApiNode"
+            :props="apiProps"
+            :default-expanded-keys="expendKeys"
+            :allow-drop="allowApiDrop"
+            :expand-on-click-node="false"
+            @node-drop="handleApiDragEnd"
+            @check-change="selectTreeNode"
+            @node-click="treeNodeSelect"
+          >
+            <div
+              class="api-node"
+              :class="{ 'is-dir': data.apiType == 0 }"
+              slot-scope="{ node, data }"
+            >
+              <div class="api-node__main">
+                <template v-if="data.apiType == 0">
+                  <i class="el-icon-folder-opened api-node__folder"></i>
+                  <span class="api-node__name api-node__name--dir">{{
+                    node.label
+                  }}</span>
+                </template>
+                <template v-else>
+                  <span
+                    class="method-badge"
+                    :class="'is-' + apiBadge(data).tone"
+                    >{{ apiBadge(data).text }}</span
+                  >
+                  <span class="api-node__name">{{ node.label }}</span>
+                  <span
+                    class="api-node__status"
+                    :class="'is-' + statusOf(data).tone"
+                    :title="statusOf(data).label"
+                  ></span>
+                </template>
+              </div>
+              <div v-if="data.apiType != 0" class="api-node__path">
+                {{ apiNodeSub(data) }}
+              </div>
+              <span class="api-node__ops" @click.stop>
+                <el-dropdown
+                  trigger="click"
+                  @command="selectItemCommand($event, data)"
                 >
-                  <el-option
-                    v-for="(item, index) in serviceList"
-                    :key="index"
-                    :label="item.serviceName"
-                    :value="item.serviceId"
-                  ></el-option>
-                </el-select>
-              </el-form-item>
-            </el-form>
-            <!-- 服务列表结束 -->
-
-            <!-- api操作开始 -->
-            <div class="filter-text">
-              <div class="filter-op">
-                <el-row :gutter="10">
-                  <el-col :span="16">
-                    <el-button
-                      type="primary"
-                      size="mini"
-                      icon="el-icon-tickets"
-                      @click="queryHistory"
-                      >二方包构建记录</el-button
+                  <i class="el-icon-more"></i>
+                  <el-dropdown-menu slot="dropdown">
+                    <el-dropdown-item
+                      command="api"
+                      icon="el-icon-connection"
+                      v-if="data.apiType == 0"
+                      >新增接口</el-dropdown-item
                     >
-                  </el-col>
-                  <el-col :span="5">
-                    <el-dropdown @command="selectCommand" szie="mini">
-                      <el-button type="primary" size="mini">
-                        操作<i class="el-icon-arrow-down el-icon--right"></i>
-                      </el-button>
-                      <el-dropdown-menu slot="dropdown">
-                        <el-dropdown-item command="api"
-                          >新增接口</el-dropdown-item
-                        >
-                        <el-dropdown-item command="dir"
-                          >新增目录</el-dropdown-item
-                        >
-                        <el-dropdown-item command="delete"
-                          >删除</el-dropdown-item
-                        >
-                        <el-dropdown-item command="generate" v-clickOnce
-                          >构建API二方包</el-dropdown-item
-                        >
-                        <el-dropdown-item command="import"
-                          >API导入</el-dropdown-item
-                        >
-                      </el-dropdown-menu>
-                    </el-dropdown>
-                  </el-col>
-                </el-row>
-              </div>
-              <el-input
-                v-model="filterText"
-                size="mini"
-                clearable
-                placeholder="输入api名称过滤"
-              ></el-input>
+                    <el-dropdown-item
+                      command="dir"
+                      icon="el-icon-folder-add"
+                      v-if="data.apiType == 0"
+                      >新增目录</el-dropdown-item
+                    >
+                    <el-dropdown-item
+                      command="dir_edit"
+                      icon="el-icon-edit-outline"
+                      v-if="data.apiType == 0"
+                      >编辑目录</el-dropdown-item
+                    >
+                    <el-dropdown-item command="delete" icon="el-icon-delete" divided
+                      >删除</el-dropdown-item
+                    >
+                  </el-dropdown-menu>
+                </el-dropdown>
+              </span>
             </div>
-            <!-- api操作结束 -->
-
-            <!-- api列表开始 -->
-            <el-tree
-              :data="apiTreeData"
-              show-checkbox
-              draggable
-              node-key="apiId"
-              :filter-node-method="filterNode"
-              :props="apiProps"
-              @node-drop="handleApiDragEnd"
-              @check-change="selectTreeNode"
-              @node-click="treeNodeSelect"
-              :allow-drop="allowApiDrop"
-              :default-expanded-keys="expendKeys"
-              ref="apiTree"
-            >
-              <div class="tree-node" slot-scope="{ node, data }">
-                <i
-                  v-if="data.apiType == 0"
-                  class="el-icon-folder-opened folder-icon"
-                />
-                <span class="api-name">
-                  <textView :len="15" :text="node.label" />
-                </span>
-                <div class="tree-op-list">
-                  <el-dropdown @command="selectItemCommand($event, data)">
-                    <span> ... </span>
-                    <el-dropdown-menu slot="dropdown">
-                      <el-dropdown-item command="api" v-if="data.apiType == 0"
-                        >新增接口</el-dropdown-item
-                      >
-                      <el-dropdown-item command="dir" v-if="data.apiType == 0"
-                        >新增目录</el-dropdown-item
-                      >
-                      <el-dropdown-item
-                        command="dir_edit"
-                        v-if="data.apiType == 0"
-                        >编辑目录</el-dropdown-item
-                      >
-                      <el-dropdown-item command="delete">删除</el-dropdown-item>
-                    </el-dropdown-menu>
-                  </el-dropdown>
-                </div>
-              </div>
-            </el-tree>
-            <!-- api列表结束 -->
-          </div>
-        </el-col>
-        <el-col :span="19">
+          </el-tree>
           <el-empty
-            v-if="!apiForm.apiId"
-            description="请在左侧选择接口"
+            v-if="!apiTreeData.length"
+            description="暂无接口，先创建目录或接口"
+            :image-size="66"
           ></el-empty>
-          <div v-else class="api-detail">
-            <el-tabs
-              v-model="activeName"
-              @tab-click="selectTab"
-              :before-leave="beforeLeave"
+        </div>
+
+        <div class="api-nav__foot">
+          <template v-if="selectNodes.length">
+            <span class="api-nav__hint">已选 {{ selectNodes.length }} 项</span>
+            <el-button type="text" size="mini" class="text-danger" @click="batchDelete"
+              >批量删除</el-button
             >
-              <!-- 接口预览开始 -->
-              <el-tab-pane label="接口预览" name="preview">
-                <h4 class="title-bar">接口属性</h4>
-                <el-descriptions :column="2">
-                  <el-descriptions-item label="接口名称">{{
-                    apiForm.apiName
-                  }}</el-descriptions-item>
-                  <el-descriptions-item label="接口类型">{{
-                    apiForm.type
-                  }}</el-descriptions-item>
-                  <el-descriptions-item label="接口定义"
-                    ><el-tag type="success" size="small">{{
-                      apiForm.method
-                    }}</el-tag>
-                    <span class="uri-text">{{ apiForm.resource }}</span>
-                    <i
-                      title="复制"
-                      class="el-icon-document-copy copy-icon"
-                      @click="copyToClipboard(apiForm.resource)"
-                    />
-                  </el-descriptions-item>
-                  <el-descriptions-item label="修改时间">{{
-                    apiForm.updateTime | dateFormat
-                  }}</el-descriptions-item>
-                  <el-descriptions-item label="接口说明">
-                    {{ apiForm.description }}
-                  </el-descriptions-item>
-                </el-descriptions>
-                <h4 class="title-bar">请求参数</h4>
-                <div class="display-param" v-if="pathData.length > 0">
-                  <h5>Path路径参数</h5>
-                  <el-table :data="pathData" border size="mini">
-                    <el-table-column
-                      prop="paramKey"
-                      label="参数名称"
-                      width="150px"
+          </template>
+          <template v-else>
+            <span class="api-nav__stat">接口 <b>{{ apiStat.api }}</b></span>
+            <span class="api-nav__stat">目录 <b>{{ apiStat.dir }}</b></span>
+          </template>
+        </div>
+      </aside>
+
+      <!-- ------------------------------------------------ 右侧：接口详情 -->
+      <section class="api-main">
+        <el-empty
+          v-if="!apiForm.apiId"
+          description="从左侧选择一个接口，查看文档与配置"
+          :image-size="110"
+        ></el-empty>
+        <template v-else>
+          <header class="api-head">
+            <div class="api-head__row">
+              <span
+                class="method-badge method-badge--lg"
+                :class="'is-' + apiBadge(apiForm).tone"
+                >{{ apiBadge(apiForm).text }}</span
+              >
+              <code class="api-head__path">{{ apiSign(apiForm) }}</code>
+              <i
+                class="el-icon-document-copy api-head__copy"
+                title="复制接口标识"
+                @click="copyToClipboard(apiSign(apiForm))"
+              ></i>
+              <span class="api-status" :class="'is-' + statusOf(apiForm).tone">{{
+                statusOf(apiForm).label
+              }}</span>
+              <div class="api-head__ops">
+                <el-button
+                  size="mini"
+                  type="danger"
+                  plain
+                  icon="el-icon-delete"
+                  @click="deleteCurrentApi"
+                  >删除</el-button
+                >
+                <el-button
+                  size="mini"
+                  type="primary"
+                  :disabled="!updateApi"
+                  @click="saveApi"
+                  >保存配置</el-button
+                >
+              </div>
+            </div>
+            <h2 class="api-head__name">{{ apiForm.apiName }}</h2>
+            <div class="api-head__sub">
+              <span>{{ apiForm.type == "http" ? "Rest HTTP" : "RPC" }}</span>
+              <em></em>
+              <span>更新于 {{ apiForm.updateTime | dateFormat }}</span>
+              <span v-if="updateApi" class="api-head__dirty"
+                ><i class="el-icon-warning-outline"></i> 有未保存的变更</span
+              >
+            </div>
+          </header>
+
+          <el-tabs
+            v-model="activeName"
+            class="api-tabs"
+            :before-leave="beforeLeave"
+            @tab-click="selectTab"
+          >
+            <!-- ---------------------------------------- 文档视图 -->
+            <el-tab-pane label="接口文档" name="preview">
+              <div class="doc">
+                <section class="doc-section">
+                  <h3 class="doc-section__title">基本信息</h3>
+                  <div class="doc-meta">
+                    <div class="doc-meta__cell">
+                      <span>接口名称</span><b>{{ apiForm.apiName }}</b>
+                    </div>
+                    <div class="doc-meta__cell">
+                      <span>接口类型</span>
+                      <b>{{ apiForm.type == "http" ? "Rest HTTP" : "RPC" }}</b>
+                    </div>
+                    <div class="doc-meta__cell">
+                      <span>修改时间</span>
+                      <b>{{ apiForm.updateTime | dateFormat }}</b>
+                    </div>
+                    <div class="doc-meta__cell doc-meta__cell--wide">
+                      <span>接口说明</span>
+                      <b class="doc-meta__text">{{
+                        apiForm.description || "暂无说明"
+                      }}</b>
+                    </div>
+                  </div>
+                </section>
+
+                <section class="doc-section">
+                  <h3 class="doc-section__title">请求参数</h3>
+                  <p v-if="!hasRequestParams" class="doc-empty">
+                    未定义请求参数
+                  </p>
+                  <div class="doc-group" v-if="pathData.length">
+                    <div class="doc-group__head">
+                      <span class="param-pos is-path">Path</span>
+                      <span class="doc-group__count">{{ pathData.length }}</span>
+                    </div>
+                    <el-table :data="pathData" size="mini" border>
+                      <el-table-column label="参数名称" min-width="160">
+                        <template slot-scope="scope">
+                          <code class="param-name">{{ scope.row.paramKey }}</code>
+                        </template>
+                      </el-table-column>
+                      <el-table-column label="类型" width="110">
+                        <template slot-scope="scope">
+                          <span class="type-tag">{{ scope.row.type }}</span>
+                        </template>
+                      </el-table-column>
+                      <el-table-column label="必填" width="76">
+                        <template slot-scope="scope">
+                          <span
+                            class="need"
+                            :class="scope.row.required ? 'is-on' : 'is-off'"
+                            >{{ scope.row.required ? "必填" : "可选" }}</span
+                          >
+                        </template>
+                      </el-table-column>
+                      <el-table-column prop="defaultValue" label="默认值" width="120" />
+                      <el-table-column prop="description" label="说明" />
+                    </el-table>
+                  </div>
+                  <div class="doc-group" v-if="queryData.length">
+                    <div class="doc-group__head">
+                      <span class="param-pos is-query">Query</span>
+                      <span class="doc-group__count">{{ queryData.length }}</span>
+                    </div>
+                    <el-table :data="queryData" size="mini" border>
+                      <el-table-column label="参数名称" min-width="160">
+                        <template slot-scope="scope">
+                          <code class="param-name">{{ scope.row.paramKey }}</code>
+                        </template>
+                      </el-table-column>
+                      <el-table-column label="类型" width="110">
+                        <template slot-scope="scope">
+                          <span class="type-tag">{{ scope.row.type }}</span>
+                        </template>
+                      </el-table-column>
+                      <el-table-column label="必填" width="76">
+                        <template slot-scope="scope">
+                          <span
+                            class="need"
+                            :class="scope.row.required ? 'is-on' : 'is-off'"
+                            >{{ scope.row.required ? "必填" : "可选" }}</span
+                          >
+                        </template>
+                      </el-table-column>
+                      <el-table-column prop="defaultValue" label="默认值" width="120" />
+                      <el-table-column prop="description" label="说明" />
+                    </el-table>
+                  </div>
+                  <div class="doc-group" v-if="bodyData.length">
+                    <div class="doc-group__head">
+                      <span class="param-pos is-body">Body</span>
+                      <span class="doc-group__count">{{ bodyData.length }}</span>
+                    </div>
+                    <el-table
+                      :data="bodyData"
+                      size="mini"
+                      border
+                      row-key="id"
+                      default-expand-all
+                      :tree-props="{ children: 'children' }"
                     >
-                    </el-table-column>
-                    <el-table-column prop="type" label="参数类型" width="150px">
-                    </el-table-column>
-                    <el-table-column
-                      prop="position"
-                      label="参数位置"
-                      width="150px"
-                    >
-                    </el-table-column>
-                    <el-table-column
-                      prop="required"
-                      label="是否必填"
-                      width="150px"
-                    >
+                      <el-table-column label="参数名称" min-width="180">
+                        <template slot-scope="scope">
+                          <code class="param-name">{{ scope.row.paramKey }}</code>
+                        </template>
+                      </el-table-column>
+                      <el-table-column label="类型" width="110">
+                        <template slot-scope="scope">
+                          <span class="type-tag">{{ scope.row.type }}</span>
+                        </template>
+                      </el-table-column>
+                      <el-table-column label="必填" width="76">
+                        <template slot-scope="scope">
+                          <span
+                            class="need"
+                            :class="scope.row.required ? 'is-on' : 'is-off'"
+                            >{{ scope.row.required ? "必填" : "可选" }}</span
+                          >
+                        </template>
+                      </el-table-column>
+                      <el-table-column prop="defaultValue" label="默认值" width="120" />
+                      <el-table-column prop="description" label="说明" />
+                    </el-table>
+                  </div>
+                </section>
+
+                <section class="doc-section" v-if="isHttpApi">
+                  <h3 class="doc-section__title">请求 Header</h3>
+                  <el-table v-if="headerList.length" :data="headerList" size="mini" border>
+                    <el-table-column label="Header" width="240">
                       <template slot-scope="scope">
-                        <el-switch
-                          disabled
-                          v-model="scope.row.required"
-                          active-color="#13ce66"
-                          inactive-color="#909399"
-                        >
-                        </el-switch>
+                        <code class="param-name">{{ scope.row.key }}</code>
                       </template>
                     </el-table-column>
-                    <el-table-column prop="description" label="参数描述">
-                    </el-table-column>
+                    <el-table-column prop="value" label="值" />
                   </el-table>
-                </div>
+                  <p v-else class="doc-empty">未配置自定义 Header</p>
+                </section>
 
-                <div class="display-param" v-if="headerList.length > 0">
-                  <h5>Header</h5>
-                  <el-table :data="headerList" border size="mini"
-                    ><el-table-column prop="key" label="参数名称" width="200px">
-                    </el-table-column>
-                    <el-table-column prop="value" label="参数值">
-                    </el-table-column
-                  ></el-table>
-                </div>
-
-                <div class="display-param" v-if="bodyData.length > 0">
-                  <h5>请求body</h5>
+                <section class="doc-section">
+                  <h3 class="doc-section__title">响应参数</h3>
                   <el-table
-                    :data="bodyData"
+                    v-if="previewRes.length"
+                    :data="previewRes"
                     size="mini"
                     border
                     row-key="id"
                     default-expand-all
-                    :tree-props="{
-                      children: 'children',
-                    }"
-                    ><el-table-column
-                      prop="paramKey"
-                      label="参数名称"
-                      width="200px"
-                    >
-                    </el-table-column>
-                    <el-table-column prop="type" label="参数类型" width="150px">
-                    </el-table-column>
-                    <el-table-column
-                      prop="required"
-                      label="是否必填"
-                      width="150px"
-                    >
+                    :tree-props="{ children: 'children' }"
+                  >
+                    <el-table-column label="参数名称" min-width="200">
                       <template slot-scope="scope">
-                        <el-switch
-                          disabled
-                          v-model="scope.row.required"
-                          active-color="#13ce66"
-                          inactive-color="#909399"
-                        >
-                        </el-switch>
+                        <code class="param-name">{{ scope.row.paramKey }}</code>
                       </template>
                     </el-table-column>
-                    <el-table-column prop="description" label="参数描述">
-                    </el-table-column
-                  ></el-table>
-                </div>
+                    <el-table-column label="类型" width="120">
+                      <template slot-scope="scope">
+                        <span class="type-tag">{{ scope.row.type }}</span>
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="必填" width="76">
+                      <template slot-scope="scope">
+                        <span
+                          class="need"
+                          :class="scope.row.required ? 'is-on' : 'is-off'"
+                          >{{ scope.row.required ? "必填" : "可选" }}</span
+                        >
+                      </template>
+                    </el-table-column>
+                    <el-table-column prop="description" label="说明" />
+                  </el-table>
+                  <p v-else class="doc-empty">未定义响应参数</p>
+                </section>
 
-                <h4 class="title-bar">响应参数</h4>
-                <div class="display-param">
-                  <el-table
-                    :data="previewRes"
-                    border
-                    row-key="id"
+                <section class="doc-section">
+                  <h3 class="doc-section__title">二方包代码生成</h3>
+                  <div class="doc-meta">
+                    <div class="doc-meta__cell">
+                      <span>接口文件类名</span>
+                      <b class="param-name">{{ apiForm.className || "-" }}</b>
+                    </div>
+                    <div class="doc-meta__cell">
+                      <span>接口方法名</span>
+                      <b class="param-name">{{ apiForm.classMethod || "-" }}</b>
+                    </div>
+                    <div class="doc-meta__cell">
+                      <span>请求体类名</span>
+                      <b class="param-name">{{ apiForm.bodyClass || "-" }}</b>
+                    </div>
+                    <div class="doc-meta__cell">
+                      <span>响应参数类名</span>
+                      <b class="param-name">{{ apiForm.resultClass || "-" }}</b>
+                    </div>
+                  </div>
+                </section>
+              </div>
+            </el-tab-pane>
+
+            <!-- ---------------------------------------- 编辑视图 -->
+            <el-tab-pane label="接口配置" name="edit">
+              <div class="cfg">
+                <section class="cfg-section">
+                  <h3 class="cfg-section__title">基本属性</h3>
+                  <el-form
+                    :model="apiForm"
                     size="mini"
-                    :tree-props="{
-                      children: 'children',
-                    }"
-                    ><el-table-column prop="paramKey" label="参数名称">
-                    </el-table-column>
-                    <el-table-column prop="type" label="参数类型">
-                    </el-table-column>
-                    <el-table-column
-                      prop="required"
-                      label="是否必填"
-                      width="150px"
-                    >
-                      <template slot-scope="scope">
-                        <el-switch
-                          disabled
-                          v-model="scope.row.required"
-                          active-color="#13ce66"
-                          inactive-color="#909399"
+                    label-position="top"
+                    class="cfg-form"
+                  >
+                    <div class="cfg-grid">
+                      <el-form-item label="接口名称">
+                        <el-input
+                          v-model="apiForm.apiName"
+                          placeholder="请输入接口名称"
+                        ></el-input>
+                      </el-form-item>
+                      <el-form-item label="接口类型">
+                        <el-select
+                          v-model="apiForm.type"
+                          placeholder="请选择"
+                          @change="apiForm.method = ''"
                         >
-                        </el-switch>
-                      </template>
-                    </el-table-column>
-                    <el-table-column prop="type" label="参数描述">
-                    </el-table-column
-                  ></el-table>
-                </div>
-              </el-tab-pane>
-              <!-- 接口预览结束 -->
-
-              <!-- 接口配置开始 -->
-              <el-tab-pane label="接口配置" name="edit">
-                <el-form v-model="apiForm" size="mini" label-width="80px">
-                  <h4 class="title-bar">接口属性</h4>
-                  <el-form-item label="接口名称">
-                    <el-input
-                      v-model="apiForm.apiName"
-                      placeholder="请输入接口名称"
-                    ></el-input>
-                  </el-form-item>
-                  <el-form-item label="接口类型">
-                    <el-select
-                      v-model="apiForm.type"
-                      placeholder="请选择"
-                      @change="apiForm.method = ''"
-                    >
-                      <el-option label="HTTP" value="http"> </el-option>
-                      <!-- <el-option label="DUBBO" value="dubbo"> </el-option> -->
-                    </el-select>
-                  </el-form-item>
-                  <el-form-item label="接口定义">
-                    <el-row :gutter="10">
-                      <el-col v-if="apiForm.type == 'http'" :span="4"
-                        ><el-select
+                          <el-option label="HTTP" value="http"></el-option>
+                          <el-option label="RPC" value="dubbo"></el-option>
+                        </el-select>
+                      </el-form-item>
+                      <el-form-item label="维护状态">
+                        <el-select v-model="apiForm.status" placeholder="请选择">
+                          <el-option
+                            v-for="item in apiStatusOptions"
+                            :key="item.value"
+                            :label="item.label"
+                            :value="item.value"
+                          ></el-option>
+                        </el-select>
+                      </el-form-item>
+                    </div>
+                    <el-form-item label="接口定义">
+                      <div class="uri-row" v-if="isHttpApi">
+                        <el-select
                           v-model="apiForm.method"
-                          placeholder="请选择HTTP请求方法"
+                          class="uri-row__method"
+                          placeholder="方法"
                         >
                           <el-option label="GET" value="GET"></el-option>
                           <el-option label="POST" value="POST"></el-option>
                           <el-option label="PUT" value="PUT"></el-option>
-                          <el-option
-                            label="DELETE"
-                            value="DELETE"
-                          ></el-option> </el-select
-                      ></el-col>
-                      <el-col :span="18">
+                          <el-option label="DELETE" value="DELETE"></el-option>
+                        </el-select>
                         <el-input
-                          :placeholder="
-                            apiForm.type == 'http'
-                              ? '请输入uri'
-                              : '请输入dubbo的类名'
-                          "
                           v-model="apiForm.resource"
-                          class="input-with-select"
-                        >
-                        </el-input>
-                      </el-col>
-                      <el-col :span="5" v-if="apiForm.type == 'dubbo'">
+                          class="uri-row__path"
+                          placeholder="请输入 URI，例如 /v1/users/{id}"
+                        ></el-input>
+                      </div>
+                      <div class="uri-row" v-else>
+                        <el-input
+                          v-model="apiForm.resource"
+                          class="uri-row__path"
+                          placeholder="全限定类名，例如 com.windy.api.HelloService"
+                        ></el-input>
+                        <span class="uri-row__sep">#</span>
                         <el-input
                           v-model="apiForm.method"
-                          placeholder="请输入方法名"
+                          class="uri-row__name"
+                          placeholder="方法名"
                         ></el-input>
-                      </el-col>
-                    </el-row>
-                  </el-form-item>
-                  <el-form-item label="接口说明">
-                    <el-input
-                      v-model="apiForm.description"
-                      type="textarea"
-                      placeholder="请输入接口描述"
-                    ></el-input>
-                  </el-form-item>
-                  <h4 class="title-bar">请求Header</h4>
-                  <el-button type="primary" size="mini" @click="addHeader"
-                    >新增Header参数</el-button
-                  >
-                  <div class="header-list">
-                    <el-row
-                      class="header-line"
+                      </div>
+                    </el-form-item>
+                    <el-form-item label="接口说明">
+                      <el-input
+                        v-model="apiForm.description"
+                        type="textarea"
+                        :autosize="{ minRows: 2, maxRows: 4 }"
+                        placeholder="描述接口用途、调用注意事项"
+                      ></el-input>
+                    </el-form-item>
+                  </el-form>
+                </section>
+
+                <section class="cfg-section" v-if="isHttpApi">
+                  <div class="cfg-section__head">
+                    <h3 class="cfg-section__title">请求 Header</h3>
+                    <el-button
+                      type="text"
+                      size="mini"
+                      icon="el-icon-plus"
+                      @click="addHeader"
+                      >新增 Header</el-button
+                    >
+                  </div>
+                  <div v-if="headerList.length" class="header-rows">
+                    <div
+                      class="header-row"
                       v-for="(item, index) in headerList"
                       :key="index"
-                      :gutter="20"
                     >
-                      <el-col :span="6">
-                        <el-autocomplete
-                          class="header-key"
-                          v-model="item.key"
-                          size="mini"
-                          :fetch-suggestions="queryHeaderKey"
-                          placeholder="请输入内容"
-                        ></el-autocomplete>
-                      </el-col>
-                      <el-col :span="6">
-                        <el-input
-                          size="mini"
-                          v-model="item.value"
-                          placeholder="请输入请求Value"
-                        />
-                      </el-col>
-                      <el-col :span="1">
-                        <i
-                          @click="deleteHeader(index)"
-                          class="el-icon-remove-outline delete-icon"
-                        />
-                      </el-col>
-                    </el-row>
+                      <el-autocomplete
+                        class="header-row__key"
+                        v-model="item.key"
+                        size="mini"
+                        :fetch-suggestions="queryHeaderKey"
+                        placeholder="Header 名称"
+                      ></el-autocomplete>
+                      <el-input
+                        class="header-row__value"
+                        size="mini"
+                        v-model="item.value"
+                        placeholder="Header 值"
+                      ></el-input>
+                      <i
+                        class="el-icon-delete header-row__del"
+                        title="删除"
+                        @click="deleteHeader(index)"
+                      ></i>
+                    </div>
                   </div>
-                  <h4 class="title-bar">参数设置</h4>
-                  <el-button type="primary" size="mini" @click="addParam"
-                    >新增请求参数</el-button
-                  >
+                  <p v-else class="cfg-empty">未配置自定义请求头</p>
+                </section>
+
+                <section class="cfg-section">
+                  <div class="cfg-section__head">
+                    <h3 class="cfg-section__title">请求参数</h3>
+                    <el-button
+                      type="text"
+                      size="mini"
+                      icon="el-icon-plus"
+                      @click="addParam"
+                      >新增参数</el-button
+                    >
+                  </div>
+                  <div class="param-head">
+                    <span class="param-row__name">参数名称</span>
+                    <span class="param-row__pos">位置</span>
+                    <span class="param-row__type">类型</span>
+                    <span class="param-row__req">必填</span>
+                    <span class="param-row__default">默认值 / 类名</span>
+                    <span class="param-row__desc">说明</span>
+                    <span class="param-row__ops"></span>
+                  </div>
                   <el-tree
-                    class="tree-item"
+                    class="param-tree"
                     :data="paramData"
                     :props="defaultProps"
                     node-key="id"
+                    empty-text=" "
                     default-expand-all
+                    :indent="16"
                     :expand-on-click-node="false"
                   >
-                    <div class="custom-node" slot-scope="{ node, data }">
-                      <el-row :gutter="10">
-                        <el-col :span="4">
-                          <el-input
-                            size="mini"
-                            :disabled="
-                              data.hide || node.parent.data.type == 'Array'
-                            "
-                            v-model="data.paramKey"
-                            placeholder="请输入参数名称"
-                          ></el-input>
-                        </el-col>
-                        <el-col :span="3">
-                          <el-select
-                            v-model="data.position"
-                            style="with: 100%"
-                            size="mini"
-                            :disabled="
-                              data.freezed || node.parent.data.type == 'Array'
-                            "
-                            placeholder="请选择参数位置"
-                          >
-                            <el-option label="Path" value="Path"> </el-option>
-                            <el-option label="Query" value="Query"> </el-option>
-                            <el-option label="Header" value="Header">
-                            </el-option>
-                            <el-option label="Body" value="Body"> </el-option>
-                          </el-select>
-                        </el-col>
-                        <el-col :span="3">
-                          <el-select
-                            class="select-type"
-                            v-model="data.type"
-                            placeholder="请选择参数类型"
-                            @change="paramTypeChange($event, data)"
-                            size="mini"
-                          >
-                            <el-option
-                              label="String"
-                              value="String"
-                            ></el-option>
-                            <el-option label="Long" value="Long"> </el-option>
-                            <el-option
-                              label="Array"
-                              value="Array"
-                              v-if="data.position == 'Body'"
-                            >
-                            </el-option>
-                            <el-option
-                              label="Object"
-                              value="Object"
-                              v-if="data.position == 'Body'"
-                            >
-                            </el-option>
-                            <el-option label="Boolean" value="Boolean">
-                            </el-option>
-                            <el-option label="Integer" value="Integer">
-                            </el-option>
-                            <el-option label="Float" value="Float"> </el-option>
-                            <el-option label="Object" value="Object">
-                            </el-option>
-                            <el-option label="Array" value="Array"> </el-option>
-                          </el-select>
-                        </el-col>
-
-                        <el-col :span="3" v-if="!data.hide">
-                          <el-select
-                            size="mini"
-                            v-model="data.required"
-                            :disabled="data.hide"
-                            placeholder="选择参数是否必填"
-                          >
-                            <el-option label="必填" :value="true"></el-option>
-                            <el-option
-                              label="非必填"
-                              :value="false"
-                            ></el-option>
-                          </el-select>
-                        </el-col>
-                        <el-col
-                          :span="3"
-                          v-if="!data.hide && data.type != 'Object'"
+                    <div class="param-row" slot-scope="{ node, data }">
+                      <span class="param-row__name">
+                        <el-input
+                          size="mini"
+                          :disabled="data.hide || node.parent.data.type == 'Array'"
+                          v-model="data.paramKey"
+                          placeholder="参数名称"
+                        ></el-input>
+                      </span>
+                      <span class="param-row__pos">
+                        <el-select
+                          v-model="data.position"
+                          size="mini"
+                          :disabled="data.freezed || node.parent.data.type == 'Array'"
+                          placeholder="位置"
                         >
-                          <el-input
-                            size="mini"
-                            :disabled="data.hide"
-                            v-model="data.defaultValue"
-                            placeholder="请输入参数默认值"
-                          />
-                        </el-col>
-                        <el-col :span="4" v-if="!data.hide">
-                          <el-input
-                            size="mini"
-                            :disabled="data.hide"
-                            v-model="data.description"
-                            placeholder="请输入参数描述"
-                          ></el-input>
-                        </el-col>
-                        <el-col :span="2">
-                          <div class="op-icon">
-                            <i
-                              v-if="!data.hide"
-                              class="el-icon-remove-outline"
-                              @click="removeParam(node, data)"
-                            />
-                            <i
-                              class="el-icon-circle-plus-outline"
-                              @click="addSubParam(data)"
-                              v-if="data.type == 'Object'"
-                            />
-                          </div>
-                        </el-col>
-                        <el-col :span="4" v-if="data.type == 'Object'">
-                          <el-input
-                            size="mini"
-                            v-model="data.objectName"
-                            placeholder="输入对象类名,代码生成使用"
-                          />
-                        </el-col>
-                      </el-row>
+                          <el-option label="Path" value="Path"></el-option>
+                          <el-option label="Query" value="Query"></el-option>
+                          <el-option label="Header" value="Header"></el-option>
+                          <el-option label="Body" value="Body"></el-option>
+                        </el-select>
+                      </span>
+                      <span class="param-row__type">
+                        <el-select
+                          class="select-type"
+                          v-model="data.type"
+                          size="mini"
+                          placeholder="类型"
+                          @change="paramTypeChange($event, data)"
+                        >
+                          <el-option label="String" value="String"></el-option>
+                          <el-option label="Long" value="Long"></el-option>
+                          <el-option label="Integer" value="Integer"></el-option>
+                          <el-option label="Float" value="Float"></el-option>
+                          <el-option label="Boolean" value="Boolean"></el-option>
+                          <el-option
+                            label="Array"
+                            value="Array"
+                            v-if="data.position == 'Body'"
+                          ></el-option>
+                          <el-option
+                            label="Object"
+                            value="Object"
+                            v-if="data.position == 'Body'"
+                          ></el-option>
+                          <el-option label="Object" value="Object"></el-option>
+                          <el-option label="Array" value="Array"></el-option>
+                        </el-select>
+                      </span>
+                      <span class="param-row__req" v-if="!data.hide">
+                        <el-select v-model="data.required" size="mini" placeholder="必填">
+                          <el-option label="必填" :value="true"></el-option>
+                          <el-option label="非必填" :value="false"></el-option>
+                        </el-select>
+                      </span>
+                      <span class="param-row__default" v-if="!data.hide">
+                        <el-input
+                          v-if="data.type != 'Object'"
+                          size="mini"
+                          v-model="data.defaultValue"
+                          placeholder="默认值"
+                        ></el-input>
+                        <el-input
+                          v-else
+                          size="mini"
+                          v-model="data.objectName"
+                          placeholder="对象类名"
+                        ></el-input>
+                      </span>
+                      <span class="param-row__desc" v-if="!data.hide">
+                        <el-input
+                          size="mini"
+                          v-model="data.description"
+                          placeholder="参数说明"
+                        ></el-input>
+                      </span>
+                      <span class="param-row__ops">
+                        <i
+                          v-if="!data.hide"
+                          class="el-icon-remove-outline is-danger"
+                          title="删除参数"
+                          @click="removeParam(node, data)"
+                        ></i>
+                        <i
+                          v-if="data.type == 'Object'"
+                          class="el-icon-circle-plus-outline is-primary"
+                          title="新增子参数"
+                          @click="addSubParam(data)"
+                        ></i>
+                      </span>
                     </div>
                   </el-tree>
-                  <h4 class="title-bar">响应设置</h4>
-                  <el-button type="primary" size="mini" @click="addResParam"
-                    >新增响应参数</el-button
-                  >
+                  <p v-if="!paramData.length" class="cfg-empty">
+                    暂无请求参数，点击「新增参数」开始定义
+                  </p>
+                </section>
+
+                <section class="cfg-section">
+                  <div class="cfg-section__head">
+                    <h3 class="cfg-section__title">响应参数</h3>
+                    <el-button
+                      type="text"
+                      size="mini"
+                      icon="el-icon-plus"
+                      @click="addResParam"
+                      >新增响应参数</el-button
+                    >
+                  </div>
+                  <div class="param-head">
+                    <span class="param-row__name">参数名称</span>
+                    <span class="param-row__type">类型</span>
+                    <span class="param-row__req">必填</span>
+                    <span class="param-row__desc param-row__desc--wide">说明</span>
+                    <span class="param-row__ops"></span>
+                  </div>
                   <el-tree
-                    class="tree-item"
+                    class="param-tree"
                     :data="responseData"
                     :props="defaultProps"
                     node-key="id"
+                    empty-text=" "
                     default-expand-all
+                    :indent="16"
                     :expand-on-click-node="false"
                   >
-                    <div class="custom-node" slot-scope="{ node, data }">
-                      <el-row :gutter="10">
-                        <el-col :span="4">
-                          <el-input
-                            size="mini"
-                            v-model="data.paramKey"
-                            placeholder="请输入参数名称"
-                          ></el-input>
-                        </el-col>
-                        <el-col :span="3">
-                          <el-select
-                            class="select-type"
-                            v-model="data.type"
-                            placeholder="请选择参数类型"
-                            size="mini"
-                          >
-                            <el-option
-                              label="String"
-                              value="String"
-                            ></el-option>
-                            <el-option label="Long" value="Long"> </el-option>
-                            <el-option label="Array" value="Array"> </el-option>
-                            <el-option label="Object" value="Object">
-                            </el-option>
-                            <el-option label="Boolean" value="Boolean">
-                            </el-option>
-                            <el-option label="Integer" value="Integer">
-                            </el-option>
-                          </el-select>
-                        </el-col>
-                        <el-col :span="3">
-                          <el-select
-                            size="mini"
-                            v-model="data.required"
-                            placeholder="选择参数是否必填"
-                          >
-                            <el-option label="必填" :value="true"></el-option>
-                            <el-option
-                              label="非必填"
-                              :value="false"
-                            ></el-option>
-                          </el-select>
-                        </el-col>
-                        <el-col :span="4">
-                          <el-input
-                            size="mini"
-                            v-model="data.description"
-                            placeholder="请输入参数描述"
-                          ></el-input>
-                        </el-col>
-                        <el-col :span="2">
-                          <div class="op-icon">
-                            <i
-                              class="el-icon-remove-outline"
-                              @click="removeParam(node, data)"
-                            />
-                            <i
-                              class="el-icon-circle-plus-outline"
-                              @click="addSubParam(data)"
-                              v-if="data.type == 'Object'"
-                            />
-                          </div>
-                        </el-col>
-                        <el-col :span="4" v-if="data.type == 'Object'">
-                          <el-input
-                            size="mini"
-                            v-model="data.objectName"
-                            placeholder="请输入对象类名,代码生成使用"
-                          />
-                        </el-col>
-                      </el-row>
+                    <div class="param-row param-row--res" slot-scope="{ node, data }">
+                      <span class="param-row__name">
+                        <el-input
+                          size="mini"
+                          v-model="data.paramKey"
+                          placeholder="参数名称"
+                        ></el-input>
+                      </span>
+                      <span class="param-row__type">
+                        <el-select
+                          class="select-type"
+                          v-model="data.type"
+                          size="mini"
+                          placeholder="类型"
+                        >
+                          <el-option label="String" value="String"></el-option>
+                          <el-option label="Long" value="Long"></el-option>
+                          <el-option label="Integer" value="Integer"></el-option>
+                          <el-option label="Float" value="Float"></el-option>
+                          <el-option label="Boolean" value="Boolean"></el-option>
+                          <el-option label="Array" value="Array"></el-option>
+                          <el-option label="Object" value="Object"></el-option>
+                        </el-select>
+                      </span>
+                      <span class="param-row__req">
+                        <el-select v-model="data.required" size="mini" placeholder="必填">
+                          <el-option label="必填" :value="true"></el-option>
+                          <el-option label="非必填" :value="false"></el-option>
+                        </el-select>
+                      </span>
+                      <span class="param-row__desc param-row__desc--wide">
+                        <el-input
+                          size="mini"
+                          v-model="data.description"
+                          placeholder="参数说明"
+                        ></el-input>
+                      </span>
+                      <span class="param-row__ops">
+                        <i
+                          class="el-icon-remove-outline is-danger"
+                          title="删除参数"
+                          @click="removeParam(node, data)"
+                        ></i>
+                        <i
+                          v-if="data.type == 'Object'"
+                          class="el-icon-circle-plus-outline is-primary"
+                          title="新增子参数"
+                          @click="addSubParam(data)"
+                        ></i>
+                      </span>
                     </div>
                   </el-tree>
+                  <p v-if="!responseData.length" class="cfg-empty">
+                    暂无响应参数，点击「新增响应参数」开始定义
+                  </p>
+                </section>
 
-                  <el-collapse>
-                    <el-collapse-item>
+                <section class="cfg-section cfg-section--plain">
+                  <el-collapse v-model="advancedOpen">
+                    <el-collapse-item name="generate">
                       <template slot="title">
-                        高级配置<i
-                          class="el-icon-setting"
-                          style="margin-left: 10px"
-                        ></i>
+                        <i class="el-icon-setting cfg-collapse__icon"></i>
+                        高级配置 · 二方包代码生成
                       </template>
-                      <h4 class="title-bar">二方包代码生成配置</h4>
                       <el-alert
-                        class="class-tips"
-                        title="二方包文件生成的方式"
-                        description="Windy 的二方包生成功能会为每一个 API 单独生成一个类文件，因此用户需要提供对应的类名、方法名，以及响应的数据对象名称。"
+                        class="cfg-alert"
                         type="warning"
                         :closable="false"
+                        show-icon
+                        title="二方包以类名维度合并生成"
+                        description="相同类名的 API 会合并到同一个 Java 类文件中，每个 API 对应一个方法。业务方必须引用该二方包调用接口，以保证实现与契约一致。"
                       ></el-alert>
-                      <el-row>
-                        <el-col :span="16">
-                          <el-form-item
-                            label="接口文件类名"
-                            label-width="120px"
+                      <el-form :model="apiForm" size="mini" label-width="110px">
+                        <el-row :gutter="16">
+                          <el-col :span="12">
+                            <el-form-item label="接口文件类名">
+                              <el-input
+                                v-model="apiForm.className"
+                                placeholder="例如 UserApi"
+                              ></el-input>
+                            </el-form-item>
+                          </el-col>
+                          <el-col :span="12">
+                            <el-form-item label="接口方法名">
+                              <el-input
+                                v-model="apiForm.classMethod"
+                                placeholder="例如 getUser"
+                              ></el-input>
+                            </el-form-item>
+                          </el-col>
+                          <el-col
+                            :span="12"
+                            v-if="isHaveBody && apiForm.method != 'GET'"
                           >
-                            <el-input
-                              placeholder="请输入类名"
-                              v-model="apiForm.className"
-                            >
-                            </el-input>
-                          </el-form-item>
-                        </el-col>
-                        <el-col :span="8">
-                          <el-form-item label="接口方法名" label-width="120px">
-                            <el-input
-                              placeholder="请输入接口方法名称"
-                              v-model="apiForm.classMethod"
-                            ></el-input>
-                          </el-form-item>
-                        </el-col>
-                      </el-row>
+                            <el-form-item label="请求体类名">
+                              <el-input
+                                v-model="apiForm.bodyClass"
+                                placeholder="例如 UserDTO"
+                              ></el-input>
+                            </el-form-item>
+                          </el-col>
+                          <el-col :span="12">
+                            <el-form-item label="响应参数类名">
+                              <el-input
+                                v-model="apiForm.resultClass"
+                                placeholder="例如 UserVO"
+                              ></el-input>
+                            </el-form-item>
+                          </el-col>
+                        </el-row>
+                      </el-form>
+                    </el-collapse-item>
+                  </el-collapse>
+                </section>
+              </div>
+            </el-tab-pane>
+          </el-tabs>
+        </template>
+      </section>
+    </div>
 
-                      <el-form-item
-                        label="body请求体类名"
-                        label-width="120px"
-                        v-if="isHaveBody && apiForm.method != 'GET'"
-                      >
-                        <el-input
-                          placeholder="请输入body请求体类名"
-                          v-model="apiForm.bodyClass"
-                        ></el-input>
-                      </el-form-item>
-                      <el-form-item label="响应参数类名" label-width="120px">
-                        <el-input
-                          placeholder="请输入接口响应类名"
-                          v-model="apiForm.resultClass"
-                        ></el-input>
-                      </el-form-item> </el-collapse-item
-                  ></el-collapse>
-                </el-form>
-              </el-tab-pane>
-              <!-- 接口配置结束 -->
-            </el-tabs>
-          </div>
-        </el-col>
-      </el-row>
-    </div>
-    <div class="save-btn" v-if="activeName == 'edit'">
-      <el-button
-        type="primary"
-        icon="el-icon-upload"
-        size="small"
-        @click="saveApi"
-        >保存配置</el-button
-      >
-    </div>
+    <!-- ------------------------------------------------ 弹窗：创建/编辑 -->
     <el-dialog
       :title="apiTitle"
       :visible.sync="showCreateApi"
-      width="50%"
+      width="560px"
       :before-close="cancelCreate"
     >
       <el-form
         :model="dataForm"
-        label-width="80px"
+        label-width="82px"
         size="mini"
         :rules="apiRule"
         ref="dataForm"
       >
-        <el-form-item label="名称" prop="apiName">
-          <el-input v-model="dataForm.apiName"></el-input>
+        <el-form-item :label="createDir ? '目录名称' : '接口名称'" prop="apiName">
+          <el-input
+            v-model="dataForm.apiName"
+            :placeholder="createDir ? '请输入目录名称' : '请输入接口名称'"
+          ></el-input>
         </el-form-item>
-        <el-form-item label="接口类型" prop="type" v-if="!createDir">
-          <el-select v-model="dataForm.type" placeholder="请选择">
-            <el-option label="Rest Http" value="http"> </el-option>
-            <el-option label="Dubbo" value="dubbo"> </el-option>
-          </el-select>
-        </el-form-item>
-        <el-form-item label="接口定义" prop="resource" v-if="!createDir">
-          <el-row :gutter="10">
-            <el-col v-if="dataForm.type == 'http'" :span="4"
-              ><el-select v-model="dataForm.method" placeholder="选择请求方法">
+        <template v-if="!createDir">
+          <el-form-item label="接口类型" prop="type">
+            <el-radio-group v-model="dataForm.type">
+              <el-radio label="http">Rest HTTP</el-radio>
+              <el-radio label="dubbo">RPC</el-radio>
+            </el-radio-group>
+          </el-form-item>
+          <el-form-item label="接口定义" prop="resource">
+            <div class="uri-row">
+              <el-select
+                v-if="dataForm.type == 'http'"
+                v-model="dataForm.method"
+                class="uri-row__method"
+                placeholder="方法"
+              >
                 <el-option label="GET" value="GET"></el-option>
                 <el-option label="POST" value="POST"></el-option>
                 <el-option label="PUT" value="PUT"></el-option>
-                <el-option
-                  label="DELETE"
-                  value="DELETE"
-                ></el-option> </el-select
-            ></el-col>
-            <el-col :span="18">
+                <el-option label="DELETE" value="DELETE"></el-option>
+              </el-select>
               <el-input
-                :placeholder="
-                  dataForm.type == 'http' ? '请输入uri' : '请输入dubbo的类名'
-                "
-                v-model="dataForm.resource"
-                class="input-with-select"
-              >
-              </el-input>
-            </el-col>
-            <el-col :span="5" v-if="dataForm.type == 'dubbo'">
-              <el-input
+                v-if="dataForm.type == 'dubbo'"
                 v-model="dataForm.method"
-                placeholder="请输入方法名"
+                class="uri-row__method"
+                placeholder="方法名"
               ></el-input>
-            </el-col>
-          </el-row>
-        </el-form-item>
+              <el-input
+                v-model="dataForm.resource"
+                class="uri-row__path"
+                :placeholder="
+                  dataForm.type == 'http' ? '请输入 URI' : '请输入 RPC 类名'
+                "
+              ></el-input>
+            </div>
+          </el-form-item>
+        </template>
       </el-form>
       <span slot="footer" class="dialog-footer">
         <el-button @click="cancelCreate" size="mini">取 消</el-button>
@@ -732,176 +911,233 @@
         >
       </span>
     </el-dialog>
+
+    <!-- ------------------------------------------------ 弹窗：构建二方包 -->
     <el-dialog
-      title="构建API二方包"
+      title="构建 API 二方包"
       :visible.sync="showGenerateApi"
+      width="920px"
       @open="getBuildParam"
       @close="cancelGenerate"
-      width="60%"
     >
       <el-alert
-        class="pkg-tips"
-        title="API二方包的作用"
-        show-icon
+        class="cfg-alert"
+        type="warning"
         :closable="false"
-        description="在传统开发模式下，接口API直接在代码中实现，这种自由化的实现方式容易导致实际开发与原始API设计产生偏差。为解决这一问题，Windy通过Maven二方包机制实现API强约束：系统将Windy平台维护的API规范自动生成标准化接口文件（相同类名的API会被合并到同一个Java类文件中）并发布至Maven仓库。业务开发方必须通过引用该二方包来调用API，从而严格确保实现与设计规范保持完全一致，同时保持代码结构的整洁性。"
+        show-icon
+        title="API 二方包的作用"
+        description="Windy 将平台维护的接口规范生成标准化 Java 接口文件并发布至 Maven 仓库（相同类名的 API 合并到同一个类）。业务开发方必须引用该二方包调用接口，从而保证实现与设计规范完全一致。"
       ></el-alert>
-      <el-form
-        :model="generateForm"
-        label-width="80px"
-        size="mini"
-        :rules="generateRule"
-        ref="generateForm"
-      >
-        <el-form-item label="包路径" prop="packageName">
-          <el-input
-            v-model="generateForm.packageName"
-            placeholder="请输入二方包路径,例如:com.zj.windy"
-          ></el-input>
-        </el-form-item>
-        <el-form-item label="GroupId" prop="groupId">
-          <el-input
-            v-model="generateForm.groupId"
-            placeholder="请输入GroupId,例如: com.zj"
-          ></el-input>
-        </el-form-item>
-        <el-form-item label="ArtifactId" prop="artifactId">
-          <el-input
-            v-model="generateForm.artifactId"
-            placeholder="请输入ArtifactId,例如: Windy"
-          ></el-input>
-        </el-form-item>
-        <el-form-item label="Version" prop="version">
-          <el-input
-            v-model="generateForm.version"
-            placeholder="请输入二方包版本号,例如: 1.0.0"
-          ></el-input>
-        </el-form-item>
-        <el-form-item label="版本描述" prop="description">
-          <el-input
-            type="textarea"
-            :autosize="{ minRows: 2, maxRows: 4 }"
-            v-model="generateForm.description"
-            placeholder="请输入版本功能描述"
-          ></el-input>
-        </el-form-item>
-      </el-form>
-      <div>
-        <h4>勾选需要生成的API列表</h4>
-        <el-scrollbar
-          style="height: 300px"
-          wrap-style="overflow-y: auto; overflow-x: hidden;"
-        >
-          <el-tree
-            :data="apiTreeData"
-            show-checkbox
-            node-key="apiId"
-            :props="apiProps"
-            :default-checked-keys="defaultApiList"
-            :default-expanded-keys="defaultApiList"
-            ref="apiList"
+      <div class="gen-body">
+        <div class="gen-form">
+          <el-form
+            :model="generateForm"
+            label-width="82px"
+            size="mini"
+            :rules="generateRule"
+            ref="generateForm"
           >
-            <div class="tree-node" slot-scope="{ node, data }">
-              <i
-                v-if="data.apiType == 0"
-                class="el-icon-folder-opened folder-icon"
-              />
-              <span class="api-name">
-                {{ node.label }}
-              </span>
-            </div>
-          </el-tree>
-        </el-scrollbar>
+            <el-form-item label="包路径" prop="packageName">
+              <el-input
+                v-model="generateForm.packageName"
+                placeholder="例如 com.zj.windy"
+              ></el-input>
+            </el-form-item>
+            <el-form-item label="GroupId" prop="groupId">
+              <el-input
+                v-model="generateForm.groupId"
+                placeholder="例如 com.zj"
+              ></el-input>
+            </el-form-item>
+            <el-form-item label="ArtifactId" prop="artifactId">
+              <el-input
+                v-model="generateForm.artifactId"
+                placeholder="例如 windy-api"
+              ></el-input>
+            </el-form-item>
+            <el-form-item label="Version" prop="version">
+              <el-input
+                v-model="generateForm.version"
+                placeholder="例如 1.0.0"
+              ></el-input>
+            </el-form-item>
+            <el-form-item label="版本描述" prop="description">
+              <el-input
+                type="textarea"
+                :autosize="{ minRows: 2, maxRows: 4 }"
+                v-model="generateForm.description"
+                placeholder="本次构建的变更说明"
+              ></el-input>
+            </el-form-item>
+          </el-form>
+        </div>
+        <div class="gen-tree">
+          <div class="gen-tree__head">
+            <span class="gen-tree__title">勾选需要生成的 API</span>
+            <span class="wd-count">已选 {{ checkedApiCount }} 项</span>
+          </div>
+          <el-input
+            v-model="genFilter"
+            size="mini"
+            clearable
+            prefix-icon="el-icon-search"
+            placeholder="过滤接口"
+          ></el-input>
+          <el-scrollbar class="gen-tree__scroll" wrap-style="overflow-x: hidden;">
+            <el-tree
+              ref="apiList"
+              :data="apiTreeData"
+              show-checkbox
+              node-key="apiId"
+              :props="apiProps"
+              :default-checked-keys="defaultApiList"
+              :default-expanded-keys="defaultApiList"
+              :filter-node-method="filterGenNode"
+              @check="refreshCheckedCount"
+            >
+              <div
+                class="gen-node"
+                :class="{ 'is-dir': data.apiType == 0 }"
+                slot-scope="{ node, data }"
+              >
+                <i
+                  v-if="data.apiType == 0"
+                  class="el-icon-folder-opened api-node__folder"
+                ></i>
+                <span class="method-badge" v-else :class="'is-' + apiBadge(data).tone">{{
+                  apiBadge(data).text
+                }}</span>
+                <span class="gen-node__name">{{ node.label }}</span>
+              </div>
+            </el-tree>
+          </el-scrollbar>
+        </div>
       </div>
       <span slot="footer" class="dialog-footer">
         <el-button @click="cancelGenerate" size="mini">取 消</el-button>
         <el-button
           type="primary"
+          v-clickOnce
           @click="submitGenerate('generateForm')"
           size="mini"
-          >确 定</el-button
+          >开始构建</el-button
         >
       </span>
     </el-dialog>
-    <!-- 构建二方包日志开始 -->
+
+    <!-- ------------------------------------------------ 弹窗：构建记录 -->
     <el-dialog
       title="二方包构建记录"
       :visible.sync="isShowLog"
-      width="70%"
+      width="900px"
       :before-close="closeLog"
       @open="openLog"
     >
-      <el-button
-        type="primary"
-        class="refresh-btn"
-        icon="el-icon-refresh"
-        @click="queryHistory"
-        size="mini"
-        >刷新记录</el-button
-      >
-      <el-form v-model="logForm" size="mini">
-        <el-form-item label="版本">
-          <el-select
-            v-model="logRecordId"
-            placeholder="历史构建版本"
-            @change="selectVersion"
-          >
-            <el-option
+      <div class="log-body">
+        <aside class="log-side">
+          <div class="log-side__head">
+            <span>构建历史</span>
+            <el-button type="text" size="mini" icon="el-icon-refresh" @click="queryHistory"
+              >刷新</el-button
+            >
+          </div>
+          <el-scrollbar class="log-side__scroll" wrap-style="overflow-x: hidden;">
+            <div
+              class="log-item"
+              :class="{ 'is-active': logRecordId == item.value }"
               v-for="item in logVersions"
               :key="item.value"
-              :label="item.label"
-              :value="item.value"
+              @click="pickVersion(item.value)"
             >
-            </el-option>
-          </el-select>
-        </el-form-item>
-
-        <el-form-item label="构建状态"
-          ><el-tag :type="logForm.status | statusFormat">{{
-            logForm.status | statusName
-          }}</el-tag></el-form-item
-        >
-        <el-form-item label="执行时间">{{
-          logForm.time | dateFormat
-        }}</el-form-item>
-        <el-form-item label="版本描述">{{ logForm.description }}</el-form-item>
-      </el-form>
-      <el-divider><i class="el-icon-receiving"></i></el-divider>
-      <h4>运行日志</h4>
-      <div class="log-list">
-        <ul>
-          <li v-for="(item, index) in logForm.messageList" :key="index">
-            <span>{{ item }}</span>
-          </li>
-        </ul>
+              <div class="log-item__top">
+                <span class="log-item__ver">{{ item.label }}</span>
+                <span class="log-status" :class="'is-status-' + item.status">{{
+                  item.status | statusName
+                }}</span>
+              </div>
+              <div class="log-item__time">{{ item.time | dateFormat }}</div>
+            </div>
+            <el-empty
+              v-if="!logVersions.length"
+              description="暂无构建记录"
+              :image-size="60"
+            ></el-empty>
+          </el-scrollbar>
+        </aside>
+        <section class="log-detail">
+          <div class="log-meta">
+            <div class="log-meta__cell">
+              <span>版本</span><b>{{ logForm.label || "-" }}</b>
+            </div>
+            <div class="log-meta__cell">
+              <span>状态</span>
+              <b :class="'is-status-' + logForm.status">{{
+                logForm.status | statusName
+              }}</b>
+            </div>
+            <div class="log-meta__cell">
+              <span>执行时间</span><b>{{ logForm.time | dateFormat }}</b>
+            </div>
+            <div class="log-meta__cell log-meta__cell--wide">
+              <span>版本描述</span><b>{{ logForm.description || "-" }}</b>
+            </div>
+          </div>
+          <div class="log-terminal">
+            <div class="log-terminal__head">
+              <span>运行日志</span>
+              <span class="wd-count" v-if="logForm.messageList"
+                >{{ logForm.messageList.length }} 行</span
+              >
+            </div>
+            <div class="log-terminal__body">
+              <p v-for="(line, index) in logForm.messageList" :key="index">
+                <span class="log-terminal__idx">{{ index + 1 }}</span
+                ><span class="log-terminal__line">{{ line }}</span>
+              </p>
+              <p
+                class="log-terminal__empty"
+                v-if="!logForm.messageList || !logForm.messageList.length"
+              >
+                暂无日志输出
+              </p>
+            </div>
+          </div>
+        </section>
       </div>
     </el-dialog>
-    <!-- 构建二方包结束 -->
-    <el-dialog title="三方API导入" :visible.sync="showImportDialog">
-      <el-form v-model="importForm" size="mini" :rules="importRule">
+
+    <!-- ------------------------------------------------ 弹窗：三方导入 -->
+    <el-dialog title="三方 API 导入" :visible.sync="showImportDialog" width="560px">
+      <el-form
+        :model="importForm"
+        label-width="82px"
+        size="mini"
+        :rules="importRule"
+        ref="importForm"
+      >
         <el-form-item label="服务名称">
-          {{ importForm.serviceName }}
+          <span class="text-muted">{{ importForm.serviceName }}</span>
         </el-form-item>
         <el-form-item label="导入类型" prop="type">
-          <el-select v-model="importForm.type" placeholder="请选择">
-            <el-option label="Yapi-JSON文件" value="Yapi"> </el-option>
-            <el-option label="Postman文件" value="Postman"> </el-option>
-          </el-select>
+          <el-radio-group v-model="importForm.type">
+            <el-radio label="Yapi">Yapi JSON</el-radio>
+            <el-radio label="Postman">Postman</el-radio>
+          </el-radio-group>
         </el-form-item>
-
-        <el-form-item label="文件上传">
+        <el-form-item label="文件">
           <el-upload
+            class="import-upload"
             drag
             action="#"
+            accept=".json"
+            :show-file-list="false"
             :auto-upload="true"
             :http-request="httpRequest"
           >
             <i class="el-icon-upload"></i>
-            <div class="el-upload__text">
-              将文件拖到此处，或<em>点击上传</em>
-            </div>
+            <div class="el-upload__text">将文件拖到此处，或<em>点击上传</em></div>
             <div class="el-upload__tip" slot="tip">
-              目前只支持Yapi导出的json文件、Postman文件导入
+              目前支持 Yapi 导出的 JSON 文件与 Postman 导出文件
             </div>
           </el-upload>
         </el-form-item>
@@ -911,89 +1147,52 @@
 </template>
 <script>
 import serviceApi from "../../http/Service";
-import textView from "../../components/text-view.vue";
+import PageHeader from "../../components/page-header.vue";
+
+// 维护状态：后端未返回时按"开发中"兜底，保证老数据也能正常展示
+const API_STATUS = [
+  { value: 1, label: "开发中", tone: "dev" },
+  { value: 2, label: "已完成", tone: "done" },
+  { value: 3, label: "已废弃", tone: "deprecated" },
+];
+
 export default {
-  components: {
-    textView,
-  },
+  components: { PageHeader },
   data() {
     return {
-      logInterval: null,
-      logRecordId: "",
-      logVersions: [],
-      isShowLog: false,
-      logForm: {},
-      generateForm: {},
-      showGenerateApi: false,
-      activeName: "preview",
-      filterText: "",
-      apiForm: {
-        type: "http",
-      },
-      editDir: false,
-      paramData: [],
-      responseData: [],
+      serviceList: [],
+      serviceId: "",
       apiTreeData: [],
-      defaultProps: {
-        children: "children",
-        label: "paramKey",
-      },
-      apiProps: {
-        children: "children",
-        label: "apiName",
-      },
+      apiProps: { children: "children", label: "apiName" },
+      filterText: "",
+      apiTypeFilter: "all",
+      apiTypeFilters: [
+        { value: "all", label: "全部" },
+        { value: "http", label: "REST" },
+        { value: "dubbo", label: "RPC" },
+      ],
+      expendKeys: [],
+      selectNodes: [],
+      routeApiPending: false,
+
+      apiForm: { type: "http" },
+      currentApi: "",
+      activeName: "preview",
+      updateApi: false,
+      // 数据回填期间抑制脏标记，避免"选中接口即提示未保存"
+      suppressDirty: false,
+      advancedOpen: "",
+      apiStatusOptions: API_STATUS,
+
       pathData: [],
+      queryData: [],
       headerData: [],
       bodyData: [],
       previewRes: [],
-      uuid: 1,
-      serviceList: [],
-      serviceId: "",
-      currentApi: "",
-      showCreateApi: false,
-      dataForm: { type: "http" },
-      apiRule: {
-        apiName: [{ required: true, message: "请输入名称", trigger: "blur" }],
-        type: [{ required: true, message: "请选择接口类型", trigger: "blur" }],
-        resource: [
-          { required: true, message: "请输入api", trigger: "blur" },
-          {
-            validator: this.validApi,
-            message: "请填写方法",
-            trigger: "blur",
-          },
-        ],
-      },
-      generateRule: {
-        packageName: [
-          { required: true, message: "请输入包路径", trigger: "blur" },
-        ],
-        groupId: [
-          { required: true, message: "请输入groupId", trigger: "blur" },
-        ],
-        artifactId: [
-          { required: true, message: "请输入artifactId", trigger: "blur" },
-        ],
-        version: [{ required: true, message: "请输入版本号", trigger: "blur" }],
-        description: [
-          { required: true, message: "请输入发布版本描述", trigger: "blur" },
-        ],
-      },
-      createDir: false,
-      selectNodes: [],
-      isLeaving: false,
-      updateApi: false,
-      showImportDialog: false,
-      importForm: {},
-      importRule: {
-        type: [
-          { required: true, message: "请选择导入文件类型", trigger: "blur" },
-        ],
-      },
-      loading: null,
-      expendKeys: [],
-      apiTitle: "创建接口",
+      paramData: [],
+      responseData: [],
       headerList: [],
+      defaultProps: { children: "children", label: "paramKey" },
       defaultHeaderList: [
         { value: "Accept" },
         { value: "Accept-Charset" },
@@ -1003,138 +1202,463 @@ export default {
         { value: "Content-Length" },
         { value: "Content-Type" },
       ],
+      uuid: 1,
+
+      showCreateApi: false,
+      apiTitle: "创建接口",
+      createDir: false,
+      editDir: false,
+      dataForm: { type: "http" },
+      apiRule: {
+        apiName: [{ required: true, message: "请输入名称", trigger: "blur" }],
+        type: [{ required: true, message: "请选择接口类型", trigger: "blur" }],
+        resource: [
+          { required: true, message: "请输入接口定义", trigger: "blur" },
+          { validator: this.validApi, message: "请选择请求方法", trigger: "blur" },
+        ],
+      },
+
+      showGenerateApi: false,
+      generateForm: {},
+      generateRule: {
+        packageName: [{ required: true, message: "请输入包路径", trigger: "blur" }],
+        groupId: [{ required: true, message: "请输入 GroupId", trigger: "blur" }],
+        artifactId: [{ required: true, message: "请输入 ArtifactId", trigger: "blur" }],
+        version: [{ required: true, message: "请输入版本号", trigger: "blur" }],
+        description: [{ required: true, message: "请输入版本描述", trigger: "blur" }],
+      },
       defaultApiList: [],
+      genFilter: "",
+      checkedApiCount: 0,
+
+      isShowLog: false,
+      logVersions: [],
+      logRecordId: "",
+      logForm: {},
+      logInterval: null,
+
+      showImportDialog: false,
+      importForm: {},
+      importRule: {
+        type: [{ required: true, message: "请选择导入文件类型", trigger: "change" }],
+      },
+      loading: null,
     };
   },
-  watch: {
-    filterText(val) {
-      this.$refs.apiTree.filter(val);
+  computed: {
+    isHttpApi() {
+      return this.apiForm.type == "http";
     },
-    apiForm: {
-      handler(val, old) {
-        if (old && old.apiName) {
-          this.updateApi = true;
-        }
-      },
-      deep: true,
-      immediate: true,
+    isHaveBody() {
+      return (this.paramData || []).some((e) => e.position == "Body");
     },
-    paramData: {
-      handler(val, old) {
-        if (old && old.length > 0) {
-          this.updateApi = true;
-        }
-      },
-      deep: true,
-      immediate: true,
+    hasRequestParams() {
+      const paramCount =
+        this.pathData.length + this.queryData.length + this.bodyData.length;
+      // RPC 接口没有 HTTP Header 概念，不参与"是否有参数"的判断
+      return paramCount > 0 || (this.isHttpApi && this.headerList.length > 0);
     },
-    headerList: {
-      handler(val, old) {
-        if (old && old.length > 0) {
-          this.updateApi = true;
-        }
-      },
-      deep: true,
-      immediate: true,
-    },
-  },
-  methods: {
-    getAllKeys(data) {
-      const keys = [];
-      const traverse = (nodes) => {
-        nodes.forEach((node) => {
-          keys.push(node.apiId);
-          if (node.children) {
-            traverse(node.children);
+    apiStat() {
+      let api = 0;
+      let dir = 0;
+      let http = 0;
+      let rpc = 0;
+      const walk = (nodes) => {
+        (nodes || []).forEach((node) => {
+          if (node.apiType == 0) {
+            dir += 1;
+          } else {
+            api += 1;
+            if (node.type == "http") {
+              http += 1;
+            } else {
+              rpc += 1;
+            }
+          }
+          if (node.children && node.children.length) {
+            walk(node.children);
           }
         });
       };
-      traverse(data);
+      walk(this.apiTreeData);
+      return { api, dir, http, rpc };
+    },
+  },
+  watch: {
+    filterText() {
+      this.applyTreeFilter();
+    },
+    apiTypeFilter() {
+      this.applyTreeFilter();
+    },
+    genFilter(val) {
+      if (this.$refs.apiList) {
+        this.$refs.apiList.filter(val);
+      }
+    },
+    apiForm: {
+      handler() {
+        this.markDirty();
+      },
+      deep: true,
+    },
+    paramData: {
+      handler() {
+        this.markDirty();
+      },
+      deep: true,
+    },
+    responseData: {
+      handler() {
+        this.markDirty();
+      },
+      deep: true,
+    },
+    headerList: {
+      handler() {
+        this.markDirty();
+      },
+      deep: true,
+    },
+  },
+  created() {
+    this.serviceId = this.$store.state.serviceId || "";
+    this.getServices();
+  },
+  beforeDestroy() {
+    if (this.logInterval) {
+      clearInterval(this.logInterval);
+    }
+  },
+  methods: {
+    /* ------------------------------------------------------ 通用 */
+    applyTreeFilter() {
+      if (this.$refs.apiTree) {
+        this.$refs.apiTree.filter(this.filterText || "");
+      }
+    },
+    filterCount(value) {
+      const stat = this.apiStat;
+      if (value == "all") {
+        return stat.api;
+      }
+      return value == "http" ? stat.http : stat.rpc;
+    },
+    markDirty() {
+      if (this.suppressDirty) {
+        return;
+      }
+      if (this.apiForm && this.apiForm.apiId) {
+        this.updateApi = true;
+      }
+    },
+    statusOf(data) {
+      const status = data ? data.status : null;
+      return (
+        this.apiStatusOptions.find((item) => item.value == status) ||
+        this.apiStatusOptions[0]
+      );
+    },
+    methodTone(method) {
+      switch ((method || "").toUpperCase()) {
+        case "GET":
+          return "get";
+        case "POST":
+          return "post";
+        case "PUT":
+          return "put";
+        case "DELETE":
+          return "del";
+        default:
+          return "other";
+      }
+    },
+    // 节点徽标：HTTP 展示请求方法，RPC 统一展示 RPC（类名/方法名放到副行）
+    apiBadge(data) {
+      if (data && data.type == "http") {
+        return {
+          text: data.method || "HTTP",
+          tone: this.methodTone(data.method),
+        };
+      }
+      return { text: "RPC", tone: "rpc" };
+    },
+    apiNodeSub(data) {
+      if (!data) {
+        return "未定义";
+      }
+      if (data.type == "http") {
+        return data.resource || "未定义路径";
+      }
+      const className = data.resource || "未定义类名";
+      return data.method ? className + "#" + data.method : className;
+    },
+    apiSign(data) {
+      if (!data) {
+        return "-";
+      }
+      if (data.type == "http") {
+        return data.resource || "-";
+      }
+      const className = data.resource || "";
+      const sign = data.method ? className + "#" + data.method : className;
+      return sign || "-";
+    },
+    getAllKeys(nodes) {
+      const keys = [];
+      const walk = (list) => {
+        (list || []).forEach((node) => {
+          keys.push(node.apiId);
+          if (node.children && node.children.length) {
+            walk(node.children);
+          }
+        });
+      };
+      walk(nodes);
       return keys;
     },
-    deleteHeader(index) {
-      this.headerList.splice(index, 1);
-    },
-    queryHeaderKey(queryString, cb) {
-      var restaurants = this.defaultHeaderList;
-      var results = queryString
-        ? restaurants.filter(this.createFilter(queryString))
-        : restaurants;
-      cb(results);
-    },
-    createFilter(queryString) {
-      return (key) => {
-        return key.value.toLowerCase().indexOf(queryString.toLowerCase()) === 0;
-      };
-    },
-    addHeader() {
-      this.headerList.push({});
-    },
     copyToClipboard(text) {
-      // 创建一个临时的 textarea 元素
+      if (!text) {
+        this.$notify.warning("接口标识为空");
+        return;
+      }
       const textarea = document.createElement("textarea");
       textarea.value = text;
       document.body.appendChild(textarea);
-      // 选中文本并执行复制命令
       textarea.select();
       document.execCommand("copy");
-      // 清理临时元素
       document.body.removeChild(textarea);
-      // 提示复制成功
       this.$notify.success("复制成功");
     },
-    httpRequest(param) {
-      const formData = new FormData();
-      formData.append(`file`, param.file);
-      formData.append(`type`, this.importForm.type);
-      formData.append(`serviceId`, this.serviceId);
-      this.showLoading();
-      serviceApi.importApi(formData).then((res) => {
-        this.closeLoading();
-        if (res.data.apiList) {
-          this.$notify.success("导入api成功");
-          this.showImportDialog = false;
-          this.selectService();
-        } else {
-          this.$notify.error("导入api失败");
-          this.showImportDialog = false;
+    buildTree(data, parentId = null) {
+      const tree = [];
+      (data || []).forEach((item) => {
+        if (item.parentId === parentId) {
+          const children = this.buildTree(data, item.apiId);
+          item.children = children;
+          tree.push(item);
         }
       });
+      return tree;
     },
-    showLoading() {
-      this.loading = this.$loading({
-        lock: true,
-        text: "文件导入中...",
-        spinner: "el-icon-loading",
-        background: "rgba(0, 0, 0, 0.7)",
+
+    /* ------------------------------------------------------ 服务与树 */
+    getServices() {
+      this.serviceList = [];
+      this.routeApiPending = !!this.$route.query.apiId;
+      serviceApi.getServices().then((res) => {
+        this.serviceList = res.data || [];
+        const routeServiceId = this.$route.query.serviceId;
+        if (routeServiceId) {
+          this.serviceId = routeServiceId;
+        }
+        if (!this.serviceId && this.serviceList.length) {
+          this.serviceId = this.serviceList[0].serviceId;
+        }
+        this.selectService();
       });
     },
-    closeLoading() {
-      this.loading.close();
+    selectService() {
+      if (!this.serviceId) {
+        return;
+      }
+      this.$store.commit("UPDATE_SERVICE_ID", this.serviceId);
+      this.selectNodes = [];
+      serviceApi.getApiList(this.serviceId).then((res) => {
+        const list = res.data || [];
+        // 先确定展开项再灌数据，el-tree 只在 setData 时读取默认展开
+        this.expendKeys = list
+          .filter((item) => item.apiType == 0 && !item.parentId)
+          .map((item) => item.apiId);
+        this.apiTreeData = this.buildTree(list);
+        this.$nextTick(() => {
+          if (this.$refs.apiTree && this.filterText) {
+            this.$refs.apiTree.filter(this.filterText);
+          }
+          if (this.routeApiPending) {
+            this.routeApiPending = false;
+            const apiId = this.$route.query.apiId;
+            const target = list.find((item) => item.apiId == apiId);
+            if (target && target.apiType != 0) {
+              this.expendKeys = [apiId];
+              this.treeNodeSelect(target);
+            }
+          }
+        });
+      });
+    },
+    filterApiNode(value, data) {
+      const keyword = (value || "").toLowerCase();
+      const matchKeyword =
+        !keyword ||
+        (data.apiName || "").toLowerCase().indexOf(keyword) !== -1 ||
+        (data.resource || "").toLowerCase().indexOf(keyword) !== -1;
+      if (data.apiType == 0) {
+        // 目录自身不参与类型筛选，命中的子接口会让它自动显示
+        if (this.apiTypeFilter !== "all") {
+          return false;
+        }
+        return !keyword || (data.apiName || "").toLowerCase().indexOf(keyword) !== -1;
+      }
+      const matchType =
+        this.apiTypeFilter === "all" ||
+        (this.apiTypeFilter === "http"
+          ? data.type === "http"
+          : data.type !== "http");
+      return matchType && matchKeyword;
+    },
+    // 构建弹窗的树只看关键词，不跟随左侧的类型筛选
+    filterGenNode(value, data) {
+      if (!value) {
+        return true;
+      }
+      const keyword = value.toLowerCase();
+      return (
+        (data.apiName || "").toLowerCase().indexOf(keyword) !== -1 ||
+        (data.resource || "").toLowerCase().indexOf(keyword) !== -1
+      );
     },
     allowApiDrop(draggingNode, targetNode, type) {
-      let resource = targetNode.data;
-      if (type == "inner" && resource.apiType != 0) {
+      if (type == "inner" && targetNode.data.apiType != 0) {
         return false;
       }
       return true;
     },
     handleApiDragEnd(draggingNode, targetNode) {
-      let resource = JSON.parse(JSON.stringify(draggingNode.data));
+      const resource = JSON.parse(JSON.stringify(draggingNode.data));
       resource.parentId = targetNode.data.apiId;
       if (targetNode.data.apiType != 0) {
         resource.parentId = null;
       }
-      serviceApi.updateApi(resource);
+      delete resource.children;
+      serviceApi.updateApi(resource).then((res) => {
+        if (res.data) {
+          this.$notify.success("移动成功");
+        } else {
+          this.$notify.error("移动失败");
+        }
+        this.selectService();
+      });
+    },
+    selectTreeNode(data, checked) {
+      if (checked) {
+        if (this.selectNodes.indexOf(data.apiId) == -1) {
+          this.selectNodes.push(data.apiId);
+        }
+      } else {
+        const index = this.selectNodes.indexOf(data.apiId);
+        if (index != -1) {
+          this.selectNodes.splice(index, 1);
+        }
+      }
+    },
+
+    /* ------------------------------------------------------ 详情 */
+    treeNodeSelect(data) {
+      if (!data || data.apiType == 0) {
+        return;
+      }
+      this.suppressDirty = true;
+      this.apiForm = JSON.parse(JSON.stringify(data));
+      this.headerList = [];
+      if (data.header) {
+        Object.keys(data.header).forEach((key) => {
+          this.headerList.push({ key: key, value: data.header[key] });
+        });
+      }
+      this.paramData = data.requestParams || [];
+      this.paramData.forEach((item) => {
+        // Array 的子项是隐式占位，界面上不展示
+        if (
+          item.type == "Array" &&
+          item.children &&
+          item.children[0] &&
+          item.children[0].type == "Object"
+        ) {
+          item.children[0].hide = true;
+          item.children[0].freezed = true;
+        }
+        if (!item.objectName) {
+          item.objectName = "";
+        }
+      });
+      this.responseData = data.responseParams || [];
+      this.currentApi = data.apiId;
+      this.selectTab();
+      this.$nextTick(() => {
+        this.suppressDirty = false;
+        this.updateApi = false;
+      });
+    },
+    resetDetail() {
+      this.suppressDirty = true;
+      this.apiForm = { type: "http" };
+      this.paramData = [];
+      this.responseData = [];
+      this.headerList = [];
+      this.pathData = [];
+      this.queryData = [];
+      this.headerData = [];
+      this.bodyData = [];
+      this.previewRes = [];
+      this.currentApi = "";
+      this.activeName = "preview";
+      this.$nextTick(() => {
+        this.suppressDirty = false;
+        this.updateApi = false;
+      });
+    },
+    selectTab() {
+      this.isLeaving = false;
+      if (this.activeName != "preview") {
+        return;
+      }
+      const keep = this.suppressDirty;
+      this.suppressDirty = true;
+      this.pathData = [];
+      this.queryData = [];
+      this.headerData = [];
+      this.bodyData = [];
+      this.traverseTree(this.paramData || []);
+      (this.paramData || []).forEach((item) => {
+        if (item.position == "Path") {
+          this.pathData.push(item);
+        }
+        if (item.position == "Query") {
+          this.queryData.push(item);
+        }
+        if (item.position == "Header") {
+          this.headerData.push(item);
+        }
+        if (item.position == "Body") {
+          this.bodyData.push(item);
+        }
+      });
+      const response = JSON.parse(JSON.stringify(this.responseData || []));
+      this.traverseTree(response);
+      this.previewRes = response;
+      if (!keep) {
+        this.$nextTick(() => {
+          this.suppressDirty = false;
+        });
+      }
+    },
+    traverseTree(nodes) {
+      (nodes || []).forEach((node) => {
+        node.id = this.$utils.randomString();
+        if (node.children && node.children.length) {
+          this.traverseTree(node.children);
+        }
+      });
     },
     beforeLeave(activeName, oldActiveName) {
       if (oldActiveName == "edit" && !this.isLeaving && this.updateApi) {
         this.$confirm(
-          "当前页面存在数据变更，离开后数据可能丢失，确认离开?",
+          "当前存在未保存的变更，离开后变更将丢失，确认离开？",
           "提示",
           {
-            confirmButtonText: "确定",
-            cancelButtonText: "取消",
+            confirmButtonText: "放弃变更",
+            cancelButtonText: "继续编辑",
             type: "warning",
           }
         )
@@ -1151,253 +1675,33 @@ export default {
       }
       return true;
     },
-    selectTreeNode(data, checked) {
-      if (checked) {
-        this.selectNodes.push(data.apiId);
-      } else {
-        let index = this.selectNodes.indexOf(data.apiId);
-        if (index != -1) {
-          this.selectNodes.splice(index, 1);
-        }
-      }
-    },
-    validApi(rule, value, callback) {
-      if (this.dataForm.method == "" || this.dataForm.method == null) {
-        callback(new Error());
-      } else {
-        callback();
-      }
-    },
-    selectItemCommand(command, data) {
-      if (command == "dir") {
-        this.apiTitle = "创建目录";
-        this.addFolder(data);
-        return;
-      }
-      if (command == "dir_edit") {
-        this.apiTitle = "编辑目录";
-        this.updateFolder(data);
-        return;
-      }
-      if (command == "api") {
-        this.apiTitle = "创建接口";
-        this.addApi(data);
-        return;
-      }
-      if (command == "delete") {
-        serviceApi.deleteApi(data.apiId).then((res) => {
-          if (res.data) {
-            this.$notify.success("删除成功");
-            this.selectService();
-          } else {
-            this.$notify.error("删除失败");
-          }
-        });
-      }
-    },
-    treeNodeSelect(data) {
-      if (data.apiType == 0) {
-        return;
-      }
-      this.apiForm = JSON.parse(JSON.stringify(data));
-      if (data.header) {
-        Object.keys(data.header).forEach((key) => {
-          this.headerList.push({ key: key, value: data.header[key] });
-        });
-      } else {
-        this.headerList = [];
-      }
-
-      this.paramData = data.requestParams;
-      if (!this.paramData) {
-        this.paramData = [];
-      }
-      this.paramData.forEach((e) => {
-        if (
-          (e.objectName =
-            "Array" &&
-            e.children &&
-            e.children[0] &&
-            e.children[0].objectName == "Object")
-        ) {
-          e.children[0].hide = true;
-          e.children[0].freezed = true;
-        }
-
-        if (!e.objectName) {
-          e.objectName = "";
-        }
-      });
-
-      this.responseData = data.responseParams;
-      if (!this.responseData) {
-        this.responseData = [];
-      }
-      this.currentApi = data.apiId;
-      this.updateApi = false;
-      this.selectTab();
-    },
-    addFolder(node) {
-      this.createDir = true;
-      this.showCreateApi = true;
-      this.dataForm.parentId = node.apiId;
-      this.dataForm.apiType = 0;
-    },
-    updateFolder(node) {
-      this.editDir = true;
-      this.createDir = true;
-      this.showCreateApi = true;
-      this.dataForm.apiId = node.apiId;
-      this.$set(this.dataForm, "apiName", node.apiName);
-      this.dataForm.apiType = 0;
-    },
-    addApi(node) {
-      this.createDir = false;
-      this.showCreateApi = true;
-      this.dataForm.parentId = node.apiId;
-      this.dataForm.apiType = 1;
-    },
-    cancelGenerate() {
-      this.generateForm = {};
-      this.showGenerateApi = false;
-    },
-    getBuildParam() {
-      if (!this.serviceId) {
-        return;
-      }
-      serviceApi.getGenerate(this.serviceId).then((res) => {
-        if (!res.data) {
-          return;
-        }
-        this.generateForm = res.data;
-      });
-    },
-    submitGenerate(formName) {
-      this.$refs[formName].validate((valid) => {
-        if (!valid) {
-          return false;
-        }
-        let apiKeys = this.$refs.apiList.getCheckedKeys();
-        if (!apiKeys || apiKeys.length < 1) {
-          this.$notify.warning("选择的api列表为空,无法生成二方包");
-          return;
-        }
-        this.generateForm.apiIds = apiKeys;
-        this.generateForm.serviceId = this.serviceId;
-        serviceApi.buildGenerate(this.generateForm).then((res) => {
-          if (res.data) {
-            this.$notify.success("开始构建");
-            this.showGenerateApi = false;
-            this.isShowLog = true;
-            this.queryHistory();
-          } else {
-            this.$notify.error("触发构建任务失败");
-          }
-        });
-      });
-    },
-    submitApi(formName) {
-      this.$refs[formName].validate((valid) => {
-        if (!valid) {
-          return false;
-        }
-
-        this.dataForm.serviceId = this.serviceId;
-        if (this.editDir) {
-          serviceApi.updateApi(this.dataForm).then((res) => {
-            if (res.data) {
-              this.$notify.success("修改目录成功");
-              this.selectService();
-              this.cancelCreate();
-            } else {
-              this.$notify.error("添修改失败");
-            }
-          });
-          return;
-        }
-
-        serviceApi.createApi(this.dataForm).then((res) => {
-          if (res.data) {
-            this.$notify.success("添加成功");
-            this.selectService();
-            this.cancelCreate();
-          } else {
-            this.$notify.error("添加失败");
-          }
-        });
-      });
-    },
-    selectCommand(command) {
-      if (command == "generate") {
-        this.defaultApiList = this.getAllKeys(this.apiTreeData);
-        this.showGenerateApi = true;
-        return;
-      }
-
-      if (command == "import") {
-        let serviceName = "";
-        this.serviceList.forEach((e) => {
-          if (e.serviceId == this.serviceId) {
-            serviceName = e.serviceName;
-          }
-        });
-        this.importForm.serviceName = serviceName;
-        this.showImportDialog = true;
-        return;
-      }
-
-      if (command == "delete") {
-        if (!this.selectNodes.length) {
-          this.$notify.warning("请先选择要删除的API");
-          return;
-        }
-        serviceApi.batchDeleteApi(this.selectNodes).then((res) => {
-          if (res.data) {
-            this.$notify.success("删除成功");
-            this.selectService();
-          } else {
-            this.$notify.error("删除失败");
-          }
-        });
-        return;
-      }
-      if (command == "dir") {
-        this.apiTitle = "创建目录";
-      }
-
-      if (command == "api") {
-        this.apiTitle = "创建接口";
-      }
-      this.createDir = command == "dir";
-      this.showCreateApi = true;
-      this.dataForm.apiType = this.createDir ? 0 : 1;
-    },
-    cancelCreate() {
-      this.editDir = false;
-      this.showCreateApi = false;
-      this.dataForm = { type: "http" };
-    },
     saveApi() {
-      let data = this.apiForm;
+      if (!this.apiForm.status) {
+        this.apiForm.status = 1;
+      }
+      const data = this.apiForm;
       data.serviceId = this.serviceId;
-      this.recursionName(this.paramData);
-      this.recursionName(this.responseData);
+      this.recursionName(this.paramData || []);
+      this.recursionName(this.responseData || []);
       data.requestParams = this.paramData;
       data.responseParams = this.responseData;
-      if (this.headerList) {
-        let header = {};
-        this.headerList.forEach((e) => {
-          header[e.key] = e.value;
-        });
-        data.header = header;
-      }
+      const header = {};
+      (this.headerList || []).forEach((item) => {
+        if (item.key) {
+          header[item.key] = item.value;
+        }
+      });
+      data.header = header;
+      delete data.children;
       if (this.currentApi != "") {
         serviceApi.updateApi(data).then((res) => {
           if (res.data) {
             this.$notify.success({ showClose: true, message: "修改接口成功" });
             this.expendKeys = [data.apiId];
-            this.selectService();
             this.updateApi = false;
+            this.selectService();
+          } else {
+            this.$notify.error("修改接口失败");
           }
         });
         return;
@@ -1414,57 +1718,101 @@ export default {
       });
     },
     recursionName(array) {
-      array.forEach((e) => {
-        if (this.$utils.isEmpty(e.objectName)) {
-          e.objectName = e.type;
+      (array || []).forEach((item) => {
+        if (this.$utils.isEmpty(item.objectName)) {
+          item.objectName = item.type;
         }
-        if (e.children && e.children.length > 0) {
-          this.recursionName(e.children);
+        if (item.children && item.children.length) {
+          this.recursionName(item.children);
         }
       });
     },
-    selectTab() {
-      this.isLeaving = false;
-      if (this.activeName == "preview") {
-        this.pathData = [];
-        this.headerData = [];
-        this.bodyData = [];
-        this.traverseTree(this.paramData);
-        this.paramData.forEach((e) => {
-          if (e.position == "Path" || e.position == "Query") {
-            this.pathData.push(e);
-          }
-          if (e.position == "Header") {
-            this.headerData.push(e);
-          }
-          if (e.position == "Body") {
-            this.bodyData.push(e);
-          }
-        });
-        let array = JSON.parse(JSON.stringify(this.responseData));
-        this.traverseTree(array);
-        this.previewRes = array;
-      }
-    },
-    traverseTree(nodes) {
-      for (const node of nodes) {
-        node.id = this.$utils.randomString();
-      }
-
-      for (const node of nodes) {
-        if (node.children && node.children.length > 0) {
-          this.traverseTree(node.children);
+    deleteCurrentApi() {
+      this.$confirm(
+        `确认删除【${this.apiForm.apiName}】？删除后不可恢复。`,
+        "删除确认",
+        {
+          confirmButtonText: "删除",
+          cancelButtonText: "取消",
+          type: "warning",
         }
-      }
+      )
+        .then(() => {
+          serviceApi.deleteApi(this.apiForm.apiId).then((res) => {
+            if (res.data) {
+              this.$notify.success("删除成功");
+              this.resetDetail();
+              this.selectService();
+            } else {
+              this.$notify.error("删除失败");
+            }
+          });
+        })
+        .catch(() => {});
     },
-    filterNode(value, data) {
-      if (!value) return true;
-      return data.apiName.indexOf(value) !== -1;
+    batchDelete() {
+      if (!this.selectNodes.length) {
+        return;
+      }
+      const currentDeleted = this.selectNodes.indexOf(this.apiForm.apiId) != -1;
+      this.$confirm(
+        `确认删除已选中的 ${this.selectNodes.length} 个接口/目录？目录下的接口会一并删除。`,
+        "批量删除",
+        {
+          confirmButtonText: "删除",
+          cancelButtonText: "取消",
+          type: "warning",
+        }
+      )
+        .then(() => {
+          serviceApi.batchDeleteApi(this.selectNodes).then((res) => {
+            if (res.data) {
+              this.$notify.success("删除成功");
+              if (currentDeleted) {
+                this.resetDetail();
+              }
+              this.selectNodes = [];
+              this.selectService();
+            } else {
+              this.$notify.error("删除失败");
+            }
+          });
+        })
+        .catch(() => {});
+    },
+
+    /* ------------------------------------------------------ 参数编辑 */
+    addParam() {
+      this.paramData.push({
+        id: this.$utils.randomString(),
+        paramKey: "",
+        children: [],
+      });
+      this.uuid += 1;
+    },
+    addResParam() {
+      this.responseData.push({ id: this.uuid, paramKey: "", children: [] });
+      this.uuid += 1;
+    },
+    addSubParam(data) {
+      const node = {
+        id: this.uuid,
+        paramKey: "",
+        children: [],
+        position: data.position,
+        freezed: true,
+      };
+      if (data.children) {
+        data.children.push(node);
+      } else {
+        data.children = [node];
+      }
+      this.uuid += 1;
     },
     removeParam(node, data) {
       const parent = node.parent;
       const children = parent.data.children || parent.data;
-      const index = children.findIndex((d) => d.id === data.id);
+      const index = children.findIndex((item) => item.id === data.id);
       children.splice(index, 1);
     },
     paramTypeChange(type, item) {
@@ -1474,79 +1822,247 @@ export default {
             type: "String",
             paramKey: " ",
             position: item.position,
-            require: true,
+            required: true,
             hide: true,
             freezed: true,
             children: [],
           },
         ];
-      } else {
-        if (item.children) {
-          item.children = [];
-        }
+      } else if (item.children) {
+        item.children = [];
       }
     },
-    addParam() {
-      this.paramData.push({
-        id: this.$utils.randomString(),
-        paramKey: "",
-        children: [],
-      });
-      this.uuid++;
+
+    /* ------------------------------------------------------ Header */
+    addHeader() {
+      this.headerList.push({});
     },
-    addSubParam(data) {
-      if (data.children) {
-        data.children.push({
-          id: this.uuid,
-          paramKey: "",
-          children: [],
-          position: data.position,
-          freezed: true,
-        });
-        this.uuid++;
+    deleteHeader(index) {
+      this.headerList.splice(index, 1);
+    },
+    queryHeaderKey(queryString, cb) {
+      const results = queryString
+        ? this.defaultHeaderList.filter(this.createFilter(queryString))
+        : this.defaultHeaderList;
+      cb(results);
+    },
+    createFilter(queryString) {
+      return (key) =>
+        key.value.toLowerCase().indexOf(queryString.toLowerCase()) === 0;
+    },
+
+    /* ------------------------------------------------------ 新增与编辑 */
+    startCreateApi() {
+      this.createDir = false;
+      this.editDir = false;
+      this.apiTitle = "创建接口";
+      this.dataForm = { type: "http", apiType: 1 };
+      this.showCreateApi = true;
+      this.clearCreateForm();
+    },
+    startCreateDir() {
+      this.createDir = true;
+      this.editDir = false;
+      this.apiTitle = "创建目录";
+      this.dataForm = { apiType: 0 };
+      this.showCreateApi = true;
+      this.clearCreateForm();
+    },
+    clearCreateForm() {
+      this.$nextTick(() => {
+        if (this.$refs.dataForm) {
+          this.$refs.dataForm.clearValidate();
+        }
+      });
+    },
+    validApi(rule, value, callback) {
+      if (
+        this.dataForm.type == "http" &&
+        (this.dataForm.method == "" || this.dataForm.method == null)
+      ) {
+        callback(new Error());
+      } else {
+        callback();
+      }
+    },
+    addFolder(node) {
+      this.createDir = true;
+      this.editDir = false;
+      this.apiTitle = "创建目录";
+      this.showCreateApi = true;
+      this.dataForm = { parentId: node.apiId, apiType: 0 };
+      this.clearCreateForm();
+    },
+    updateFolder(node) {
+      this.createDir = true;
+      this.editDir = true;
+      this.apiTitle = "编辑目录";
+      this.showCreateApi = true;
+      this.dataForm = {
+        apiId: node.apiId,
+        apiName: node.apiName,
+        parentId: node.parentId,
+        apiType: 0,
+      };
+      this.clearCreateForm();
+    },
+    addApi(node) {
+      this.createDir = false;
+      this.editDir = false;
+      this.apiTitle = "创建接口";
+      this.showCreateApi = true;
+      this.dataForm = { parentId: node.apiId, apiType: 1, type: "http" };
+      this.clearCreateForm();
+    },
+    selectItemCommand(command, data) {
+      if (command == "dir") {
+        this.addFolder(data);
         return;
       }
-      data.children = [
-        {
-          id: this.uuid,
-          paramKey: "",
-          children: [],
-          position: data.position,
-          freezed: true,
-        },
-      ];
-      this.uuid++;
+      if (command == "dir_edit") {
+        this.updateFolder(data);
+        return;
+      }
+      if (command == "api") {
+        this.addApi(data);
+        return;
+      }
+      if (command == "delete") {
+        this.$confirm(
+          data.apiType == 0
+            ? `确认删除目录【${data.apiName}】？目录下的接口会一并删除。`
+            : `确认删除接口【${data.apiName}】？`,
+          "删除确认",
+          {
+            confirmButtonText: "删除",
+            cancelButtonText: "取消",
+            type: "warning",
+          }
+        )
+          .then(() => {
+            serviceApi.deleteApi(data.apiId).then((res) => {
+              if (res.data) {
+                this.$notify.success("删除成功");
+                if (data.apiId == this.apiForm.apiId) {
+                  this.resetDetail();
+                }
+                this.selectService();
+              } else {
+                this.$notify.error("删除失败");
+              }
+            });
+          })
+          .catch(() => {});
+      }
     },
-    addResParam() {
-      this.responseData.push({ id: this.uuid, paramKey: "", children: [] });
-      this.uuid++;
+    selectCommand(command) {
+      if (command == "api") {
+        this.startCreateApi();
+        return;
+      }
+      if (command == "dir") {
+        this.startCreateDir();
+      }
     },
-    selectService() {
-      this.$store.commit("UPDATE_SERVICE_ID", this.serviceId);
-      serviceApi.getApiList(this.serviceId).then((res) => {
-        this.apiTreeData = this.buildTree(res.data);
-        setTimeout(() => {
-          this.$refs.apiTree.filter(this.filterText);
-        }, 100);
+    cancelCreate() {
+      this.editDir = false;
+      this.createDir = false;
+      this.showCreateApi = false;
+      this.dataForm = { type: "http" };
+    },
+    submitApi(formName) {
+      this.$refs[formName].validate((valid) => {
+        if (!valid) {
+          return false;
+        }
+        this.dataForm.serviceId = this.serviceId;
+        if (this.editDir) {
+          serviceApi.updateApi(this.dataForm).then((res) => {
+            if (res.data) {
+              this.$notify.success("修改目录成功");
+              this.selectService();
+              this.cancelCreate();
+            } else {
+              this.$notify.error("修改目录失败");
+            }
+          });
+          return;
+        }
+        serviceApi.createApi(this.dataForm).then((res) => {
+          if (res.data) {
+            this.$notify.success("添加成功");
+            this.selectService();
+            this.cancelCreate();
+          } else {
+            this.$notify.error("添加失败");
+          }
+        });
       });
     },
-    buildTree(data, parentId = null) {
-      let tree = [];
-      for (let item of data) {
-        if (item.parentId === parentId) {
-          let children = this.buildTree(data, item.apiId);
-          if (children.length > 0) {
-            item.children = children;
-          }
-          if (!item.children) {
-            item.children = [];
-          }
-          tree.push(item);
-        }
+
+    /* ------------------------------------------------------ 二方包构建 */
+    startGenerate() {
+      if (!this.serviceId) {
+        this.$notify.warning("请先选择服务");
+        return;
       }
-      return tree;
+      this.defaultApiList = this.getAllKeys(this.apiTreeData);
+      this.checkedApiCount = this.defaultApiList.length;
+      this.genFilter = "";
+      this.showGenerateApi = true;
     },
+    getBuildParam() {
+      if (!this.serviceId) {
+        return;
+      }
+      serviceApi.getGenerate(this.serviceId).then((res) => {
+        if (!res.data) {
+          return;
+        }
+        this.generateForm = res.data;
+      });
+    },
+    refreshCheckedCount() {
+      if (!this.$refs.apiList) {
+        return;
+      }
+      this.checkedApiCount = this.$refs.apiList.getCheckedKeys().length;
+    },
+    cancelGenerate() {
+      this.generateForm = {};
+      this.genFilter = "";
+      this.showGenerateApi = false;
+    },
+    submitGenerate(formName) {
+      this.$refs[formName].validate((valid) => {
+        if (!valid) {
+          return false;
+        }
+        const apiKeys = this.$refs.apiList.getCheckedKeys();
+        if (!apiKeys || apiKeys.length < 1) {
+          this.$notify.warning("请至少勾选一个 API");
+          return;
+        }
+        this.generateForm.apiIds = apiKeys;
+        this.generateForm.serviceId = this.serviceId;
+        serviceApi.buildGenerate(this.generateForm).then((res) => {
+          if (res.data) {
+            this.$notify.success("构建任务已触发");
+            this.showGenerateApi = false;
+            this.isShowLog = true;
+            this.queryHistory();
+          } else {
+            this.$notify.error("触发构建任务失败");
+          }
+        });
+      });
+    },
+
+    /* ------------------------------------------------------ 构建记录 */
     openLog() {
+      if (this.logInterval) {
+        clearInterval(this.logInterval);
+      }
       this.logInterval = setInterval(() => {
         this.queryHistory();
       }, 2000);
@@ -1555,22 +2071,21 @@ export default {
       serviceApi
         .getGenerateLog(this.serviceId)
         .then((res) => {
-          let array = [];
-          res.data.forEach((e) => {
-            let params = e.generateParams;
-            params.time = e.updateTime;
-            params.status = e.status;
+          const array = [];
+          (res.data || []).forEach((record) => {
+            const params = record.generateParams || {};
+            params.time = record.updateTime;
+            params.status = record.status;
             params.label = params.version;
-            params.value = e.recordId;
-            params.messageList = e.generateResult;
+            params.value = record.recordId;
+            params.messageList = record.generateResult || [];
             array.push(params);
           });
           this.logVersions = array;
           this.isShowLog = true;
-          if (!this.logRecordId && this.logVersions.length > 0) {
-            this.logRecordId = this.logVersions[0].value;
+          if (!this.logRecordId && array.length) {
+            this.logRecordId = array[0].value;
           }
-
           this.selectVersion(this.logRecordId);
         })
         .catch(() => {
@@ -1579,16 +2094,21 @@ export default {
           }
         });
     },
+    pickVersion(recordId) {
+      this.logRecordId = recordId;
+      this.selectVersion(recordId);
+    },
     selectVersion(recordId) {
       this.logForm = {};
-      this.logVersions.forEach((e) => {
-        if (e.value == recordId) {
-          this.logForm = e;
+      this.logVersions.forEach((item) => {
+        if (item.value == recordId) {
+          this.logForm = item;
         }
       });
-      //如果当前构建版本的状态不是处理中，那么久直接取消轮训
-      if (this.logForm.status != 4) {
+      // 选中的版本不在运行中时停止轮询，避免无意义的请求
+      if (this.logForm.status != 4 && this.logInterval) {
         clearInterval(this.logInterval);
+        this.logInterval = null;
       }
     },
     closeLog() {
@@ -1598,189 +2118,1043 @@ export default {
       this.logRecordId = null;
       if (this.logInterval) {
         clearInterval(this.logInterval);
+        this.logInterval = null;
       }
     },
-    getServices() {
-      this.serviceList = [];
-      serviceApi.getServices().then((res) => {
-        this.serviceList = res.data;
-        if (!this.serviceId) {
-          this.serviceId = this.serviceList[0].serviceId;
-        }
-        let apiId = this.$route.query.apiId;
-        if (apiId) {
-          this.expendKeys = [apiId];
-          this.$refs.apiTree.setCheckedKeys(this.expendKeys);
-        }
-        let serviceId = this.$route.query.serviceId;
-        if (serviceId) {
-          this.serviceId = serviceId;
-        }
 
-        this.selectService();
+    /* ------------------------------------------------------ 导入 */
+    openImport() {
+      const service = this.serviceList.find(
+        (item) => item.serviceId == this.serviceId
+      );
+      this.importForm = {
+        serviceName: service ? service.serviceName : "",
+        type: "Yapi",
+      };
+      this.showImportDialog = true;
+    },
+    httpRequest(param) {
+      if (!this.importForm.type) {
+        this.$notify.warning("请先选择导入类型");
+        return;
+      }
+      const formData = new FormData();
+      formData.append("file", param.file);
+      formData.append("type", this.importForm.type);
+      formData.append("serviceId", this.serviceId);
+      this.showLoading();
+      serviceApi
+        .importApi(formData)
+        .then((res) => {
+          this.closeLoading();
+          if (res.data && res.data.apiList) {
+            this.$notify.success("导入 API 成功");
+            this.showImportDialog = false;
+            this.selectService();
+          } else {
+            this.$notify.error("导入 API 失败");
+          }
+        })
+        .catch(() => {
+          this.closeLoading();
+          this.$notify.error("导入 API 失败");
+        });
+    },
+    showLoading() {
+      this.loading = this.$loading({
+        lock: true,
+        text: "文件导入中...",
+        spinner: "el-icon-loading",
+        background: "rgba(6, 10, 18, 0.72)",
       });
     },
-  },
-  computed: {
-    isHaveBody: function () {
-      let flag = false;
-      this.paramData.forEach((e) => {
-        if (e.position == "Body") {
-          flag = true;
-        }
-      });
-      return flag;
+    closeLoading() {
+      if (this.loading) {
+        this.loading.close();
+        this.loading = null;
+      }
     },
-  },
-  created() {
-    this.serviceId = this.$store.state.serviceId;
-    this.getServices();
-  },
-  beforeDestroy() {
-    if (this.logInterval) {
-      clearInterval(this.logInterval);
-    }
   },
 };
 </script>
 <style scoped>
-.uri-text {
-  margin-left: 10px;
-  margin-right: 10px;
+/* ------------------------------------------------------------ 页面骨架 */
+.api-page {
+  height: calc(100vh - var(--wd-topbar-height));
+  min-height: 620px;
 }
-.copy-icon {
-  font-size: 15px;
+.api-service {
+  width: 220px;
+}
+.api-workbench {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: var(--wd-s4);
+}
+
+/* ------------------------------------------------------------ 左侧目录 */
+.api-nav {
+  width: 320px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--wd-surface);
+  border: 1px solid var(--wd-border);
+  border-radius: var(--wd-radius);
+  box-shadow: var(--wd-shadow);
+  overflow: hidden;
+}
+.api-nav__head {
+  display: flex;
+  align-items: center;
+  gap: var(--wd-s2);
+  padding: var(--wd-s3) var(--wd-s3) 10px;
+}
+.api-nav__head ::v-deep .el-input {
+  flex: 1;
+  min-width: 0;
+}
+/* 类型筛选：REST / RPC 分开看，不改后端目录结构 */
+.api-nav__filter {
+  display: flex;
+  gap: 6px;
+  padding: 0 var(--wd-s3) 10px;
+  border-bottom: 1px solid var(--wd-border);
+}
+.api-filter-pill {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--wd-border);
+  border-radius: 13px;
+  background: transparent;
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--wd-text-3);
   cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+
+  b {
+    font-weight: 600;
+    color: var(--wd-text-2);
+  }
+
+  &:hover {
+    border-color: var(--wd-border-strong);
+    color: var(--wd-text-2);
+  }
+
+  &.is-active {
+    border-color: rgba(59, 130, 246, 0.5);
+    background: var(--wd-brand-soft);
+    color: var(--wd-brand-hover);
+
+    b {
+      color: var(--wd-brand-hover);
+    }
+  }
 }
-.folder-icon {
-  color: #e6a23c;
-  margin-right: 10px;
+.api-nav__add {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
 }
-.api-name {
-  font-size: 13px;
-  color: #606266;
+.api-nav__body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--wd-s2) 6px;
 }
-.tree-node {
+.api-nav__foot {
+  height: 40px;
+  flex: none;
+  padding: 0 var(--wd-s3);
+  display: flex;
+  align-items: center;
+  gap: var(--wd-s4);
+  border-top: 1px solid var(--wd-border);
+  font-size: 12px;
+  color: var(--wd-text-3);
+}
+.api-nav__stat b {
+  margin-left: 2px;
+  font-weight: 600;
+  color: var(--wd-text-1);
+}
+.api-nav__hint {
+  color: var(--wd-brand-hover);
+}
+.text-danger {
+  color: var(--wd-danger) !important;
+}
+
+/* 树节点 */
+.api-nav__body ::v-deep .el-tree-node__content {
+  height: auto;
+  min-height: 30px;
+  margin: 1px 0;
+  padding: 2px 4px;
+  border-radius: var(--wd-radius-xs);
+}
+.api-nav__body ::v-deep .el-tree-node__content:hover {
+  background: var(--wd-surface-2);
+}
+.api-nav__body ::v-deep .el-tree-node.is-current > .el-tree-node__content {
+  background: var(--wd-brand-soft);
+  box-shadow: inset 2px 0 0 var(--wd-brand);
+}
+.api-nav__body ::v-deep .el-tree-node__expand-icon {
+  padding: 4px;
+  font-size: 12px;
+  color: var(--wd-text-3);
+}
+.api-nav__body ::v-deep .el-checkbox {
+  margin-right: 4px;
+}
+.api-nav__body ::v-deep .el-checkbox__inner {
+  width: 13px;
+  height: 13px;
+}
+.api-node {
   position: relative;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  padding: 4px 24px 4px 0;
 }
-.title-bar {
-  border-left: 3px solid #2395f1;
+.api-node__main {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.api-node__folder {
+  font-size: 14px;
+  color: var(--wd-warning);
+  flex: none;
+}
+.api-node__name {
+  font-size: 13px;
+  color: var(--wd-text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.api-node__name--dir {
+  font-weight: 500;
+  color: var(--wd-text-1);
+}
+.api-node__path {
+  padding-left: 1px;
+  font-family: var(--wd-font-mono);
+  font-size: 11px;
+  color: var(--wd-text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.api-node__status {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-left: auto;
+  border-radius: 50%;
+}
+.api-node__status.is-dev {
+  background: var(--wd-warning);
+}
+.api-node__status.is-done {
+  background: var(--wd-success);
+}
+.api-node__status.is-deprecated {
+  background: var(--wd-text-3);
+}
+.api-node__ops {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--wd-text-3);
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.api-node:hover .api-node__ops,
+.api-node__ops:hover {
+  opacity: 1;
+}
+.api-node__ops i {
+  padding: 4px;
+  cursor: pointer;
+}
+.api-node__ops i:hover {
+  color: var(--wd-brand-hover);
+}
+
+/* ------------------------------------------------------------ 标题符号 */
+.method-badge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 18px;
+  min-width: 38px;
+  padding: 0 5px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  font-family: var(--wd-font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.method-badge.is-get {
+  color: #4ade80;
+  background: rgba(74, 222, 128, 0.12);
+  border-color: rgba(74, 222, 128, 0.28);
+}
+.method-badge.is-post {
+  color: #60a5fa;
+  background: rgba(96, 165, 250, 0.12);
+  border-color: rgba(96, 165, 250, 0.28);
+}
+.method-badge.is-put {
+  color: #fbbf24;
+  background: rgba(251, 191, 36, 0.12);
+  border-color: rgba(251, 191, 36, 0.28);
+}
+.method-badge.is-del {
+  color: #f87171;
+  background: rgba(248, 113, 113, 0.12);
+  border-color: rgba(248, 113, 113, 0.28);
+}
+.method-badge.is-other {
+  color: var(--wd-text-2);
+  background: var(--wd-surface-3);
+  border-color: var(--wd-border-strong);
+}
+.method-badge.is-rpc {
+  color: #c4b5fd;
+  background: rgba(167, 139, 250, 0.12);
+  border-color: rgba(167, 139, 250, 0.3);
+  letter-spacing: 0.06em;
+}
+.method-badge--lg {
+  height: 22px;
+  min-width: 48px;
+  font-size: 11px;
+}
+
+/* ------------------------------------------------------------ 右侧详情 */
+.api-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--wd-surface);
+  border: 1px solid var(--wd-border);
+  border-radius: var(--wd-radius);
+  box-shadow: var(--wd-shadow);
+  overflow: hidden;
+}
+.api-main > .el-empty {
+  margin: auto;
+}
+.api-head {
+  padding: var(--wd-s4) var(--wd-s5) var(--wd-s3);
+  border-bottom: 1px solid var(--wd-border);
+}
+.api-head__row {
+  display: flex;
+  align-items: center;
+  gap: var(--wd-s2);
+}
+.api-head__path {
+  min-width: 0;
+  font-family: var(--wd-font-mono);
+  font-size: 13px;
+  color: var(--wd-text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.api-head__copy {
+  flex: none;
+  font-size: 14px;
+  color: var(--wd-text-3);
+  cursor: pointer;
+}
+.api-head__copy:hover {
+  color: var(--wd-brand-hover);
+}
+.api-status {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  font-size: 11px;
+}
+.api-status.is-dev {
+  color: var(--wd-warning);
+  background: rgba(251, 191, 36, 0.12);
+  border-color: rgba(251, 191, 36, 0.28);
+}
+.api-status.is-done {
+  color: var(--wd-success);
+  background: rgba(52, 211, 153, 0.12);
+  border-color: rgba(52, 211, 153, 0.28);
+}
+.api-status.is-deprecated {
+  color: var(--wd-text-3);
+  background: rgba(148, 163, 184, 0.12);
+  border-color: rgba(148, 163, 184, 0.24);
+}
+.api-head__ops {
+  flex: none;
+  margin-left: auto;
+  display: flex;
+  gap: var(--wd-s2);
+}
+.api-head__name {
+  margin: var(--wd-s2) 0 2px;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--wd-text-1);
+}
+.api-head__sub {
+  display: flex;
+  align-items: center;
+  gap: var(--wd-s2);
+  font-size: 12px;
+  color: var(--wd-text-3);
+}
+.api-head__sub em {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--wd-border-strong);
+}
+.api-head__dirty {
+  color: var(--wd-warning);
+}
+
+/* Tabs 撑满剩余高度 */
+.api-tabs {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0 var(--wd-s5);
+}
+.api-tabs ::v-deep .el-tabs__header {
+  margin-bottom: 0;
+}
+.api-tabs ::v-deep .el-tabs__content {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--wd-s4) 0 var(--wd-s5);
+}
+
+/* ------------------------------------------------------------ 文档视图 */
+.doc-section {
+  margin-bottom: var(--wd-s5);
+}
+.doc-section:last-child {
+  margin-bottom: 0;
+}
+.doc-section__title,
+.cfg-section__title {
+  margin: 0 0 var(--wd-s3);
   padding-left: 8px;
-  color: rgba(13, 27, 62, 0.65);
+  border-left: 3px solid var(--wd-brand);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--wd-text-1);
 }
-.tree-op-list i {
-  margin-right: 10px;
-  cursor: pointer;
-  font-size: 18px;
+.doc-meta {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--wd-s2) var(--wd-s4);
+  padding: var(--wd-s3) var(--wd-s4);
+  border: 1px solid var(--wd-border);
+  border-radius: var(--wd-radius-sm);
+  background: var(--wd-surface-2);
 }
-.tree-op-list {
-  position: absolute;
-  right: 10px;
-  top: 0px;
+.doc-meta__cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--wd-text-1);
 }
-.save-btn {
-  position: absolute;
-  bottom: 50px;
-  right: 50px;
-  z-index: 1000;
+.doc-meta__cell > span {
+  font-size: 11.5px;
+  color: var(--wd-text-3);
 }
-.display-param {
-  margin-left: 50px;
+.doc-meta__cell b {
+  font-weight: 500;
+  overflow-wrap: anywhere;
 }
-.filter-text {
-  margin-top: 10px;
+.doc-meta__cell--wide {
+  grid-column: span 3;
 }
-.api-list {
-  min-height: 90vh;
-  box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.1);
-  transition: 0.3s;
+.doc-meta__text {
+  font-weight: 400 !important;
+  color: var(--wd-text-2) !important;
+  white-space: pre-wrap;
+}
+.doc-empty,
+.cfg-empty {
+  margin: 0;
+  padding: var(--wd-s3) var(--wd-s4);
+  border: 1px dashed var(--wd-border-strong);
+  border-radius: var(--wd-radius-sm);
+  font-size: 12.5px;
+  color: var(--wd-text-3);
+}
+.doc-group + .doc-group {
+  margin-top: var(--wd-s3);
+}
+.doc-group__head {
+  display: flex;
+  align-items: center;
+  gap: var(--wd-s2);
+  margin-bottom: 6px;
+}
+.doc-group__count {
+  font-size: 11.5px;
+  color: var(--wd-text-3);
+}
+.param-pos {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 7px;
+  border: 1px solid transparent;
   border-radius: 4px;
-  padding: 10px;
+  font-family: var(--wd-font-mono);
+  font-size: 11px;
+  font-weight: 600;
 }
-.api-detail {
-  min-height: 90vh;
-  box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.1);
-  transition: 0.3s;
+.param-pos.is-path {
+  color: var(--wd-brand-cyan);
+  background: rgba(34, 211, 238, 0.1);
+  border-color: rgba(34, 211, 238, 0.26);
+}
+.param-pos.is-query {
+  color: var(--wd-brand-hover);
+  background: var(--wd-brand-soft);
+  border-color: rgba(59, 130, 246, 0.3);
+}
+.param-pos.is-body {
+  color: #c4b5fd;
+  background: rgba(167, 139, 250, 0.12);
+  border-color: rgba(167, 139, 250, 0.28);
+}
+.param-name {
+  font-family: var(--wd-font-mono);
+  font-size: 12px;
+  color: var(--wd-text-1);
+}
+.type-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
   border-radius: 4px;
-  padding: 10px;
-  margin-bottom: 100px;
+  background: var(--wd-surface-3);
+  font-family: var(--wd-font-mono);
+  font-size: 11px;
+  color: var(--wd-text-2);
 }
-.custom-node {
+.need {
+  font-size: 11px;
+}
+.need.is-on {
+  color: var(--wd-danger);
+}
+.need.is-off {
+  color: var(--wd-text-3);
+}
+
+/* ------------------------------------------------------------ 编辑视图 */
+.cfg-section {
+  padding: var(--wd-s3) var(--wd-s4) var(--wd-s4);
+  border: 1px solid var(--wd-border);
+  border-radius: var(--wd-radius-sm);
+  background: var(--wd-surface);
+}
+.cfg-section + .cfg-section {
+  margin-top: var(--wd-s3);
+}
+.cfg-section__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.cfg-section__head .cfg-section__title {
+  margin-bottom: 0;
+}
+.cfg-form {
+  margin-top: var(--wd-s3);
+}
+/* 基本属性：三列等宽，标签在上，窄容器下不会互相挤 */
+.cfg-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 var(--wd-s4);
+}
+@media (max-width: 1280px) {
+  .cfg-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.cfg-form ::v-deep .el-form-item__label {
+  padding: 0 0 4px;
+  line-height: 1.4;
+  font-size: 12px;
+  color: var(--wd-text-3);
+}
+.cfg-form ::v-deep .el-form-item {
+  margin-bottom: var(--wd-s3);
+}
+.cfg-form ::v-deep .el-form-item:last-child {
+  margin-bottom: 0;
+}
+.cfg-form ::v-deep .el-select {
   width: 100%;
 }
-.op-icon i {
-  font-size: 20px;
-  margin-left: 10px;
+.uri-row {
+  display: flex;
+  gap: var(--wd-s2);
+  width: 100%;
 }
-.op-icon .el-icon-remove-outline {
-  color: #f56c6c;
+.uri-row__method {
+  width: 110px;
+  flex: none;
 }
-</style>
-<style>
-.el-input .el-input {
+.uri-row__path {
+  flex: 1;
+  min-width: 0;
+}
+.uri-row__sep {
+  flex: none;
+  align-self: center;
+  font-family: var(--wd-font-mono);
+  font-size: 13px;
+  color: var(--wd-text-3);
+}
+.uri-row__name {
   width: 200px;
+  flex: none;
 }
-.tree-item {
-  margin-top: 10px;
+.header-rows {
+  margin-top: var(--wd-s3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--wd-s2);
 }
-.api-detail .input-with-select .el-input-group__prepend {
-  background-color: #fff;
+.header-row {
+  display: flex;
+  align-items: center;
+  gap: var(--wd-s2);
 }
-.api-detail .tree-item .el-tree-node__content {
-  padding: 5px 10px;
+.header-row__key {
+  width: 240px;
+  flex: none;
 }
-
-.api-detail .input-with-select .el-input-group__prepend {
-  background-color: #fff;
+.header-row__value {
+  flex: 1;
+  min-width: 0;
 }
-.api-detail .el-tree-node:focus > .el-tree-node__content {
-  background-color: #fff !important;
-}
-.api-detail .el-tree-node__content:hover {
-  background-color: #fff;
-}
-.api-detail
-  .el-tree--highlight-current
-  .el-tree-node.is-current
-  > .el-tree-node__content {
-  background-color: #fff;
-}
-.filter-op {
-  margin-bottom: 10px;
-}
-
-.log-list ul {
-  list-style: none;
-  padding: 3px;
-  border: 1px solid #dcdfe6;
-  border-radius: 3px;
-  margin: 0px;
-  min-height: 300px;
-}
-.refresh-btn {
-  position: absolute;
-  right: 20px;
-  z-index: 1000;
-}
-.header-list {
-  margin-top: 10px;
-}
-.header-line {
-  margin: 10px 0;
-}
-.header-key {
-  width: 100%;
-}
-.delete-icon {
-  color: #f56c6c;
+.header-row__del {
+  flex: none;
+  color: var(--wd-text-3);
   cursor: pointer;
 }
-.class-tips {
-  margin: 10px 20px;
+.header-row__del:hover {
+  color: var(--wd-danger);
 }
 
-.pkg-tips{
-  margin: 20px 10px;
+/* 参数行 */
+.param-head {
+  display: flex;
+  gap: var(--wd-s2);
+  margin: var(--wd-s3) 0 2px;
+  padding-bottom: 6px;
+  border-bottom: 1px dashed var(--wd-border);
+  font-size: 11.5px;
+  color: var(--wd-text-3);
+}
+.param-row {
+  display: flex;
+  align-items: center;
+  gap: var(--wd-s2);
+  padding: 3px 0;
+}
+.param-row__name {
+  flex: 1.6;
+  min-width: 0;
+  display: block;
+}
+.param-row__pos {
+  width: 88px;
+  flex: none;
+}
+.param-row__type {
+  width: 108px;
+  flex: none;
+}
+.param-row__req {
+  width: 88px;
+  flex: none;
+}
+.param-row__default {
+  flex: 1.2;
+  min-width: 0;
+  display: block;
+}
+.param-row__desc {
+  flex: 1.4;
+  min-width: 0;
+  display: block;
+}
+.param-row__desc--wide {
+  flex: 2.4;
+}
+.param-row__ops {
+  width: 48px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.param-row__ops i {
+  font-size: 16px;
+  cursor: pointer;
+}
+.param-row__ops i:hover {
+  opacity: 0.8;
+}
+.is-danger {
+  color: var(--wd-danger);
+}
+.is-primary {
+  color: var(--wd-brand-hover);
+}
+.param-row ::v-deep .el-select {
+  width: 100%;
+}
+.param-row__name ::v-deep .el-input,
+.param-row__default ::v-deep .el-input,
+.param-row__desc ::v-deep .el-input {
+  width: 100%;
+}
+.param-tree {
+  margin-top: 2px;
+}
+.param-tree ::v-deep .el-tree-node__content {
+  height: auto;
+  min-height: 30px;
+  padding: 2px 0;
+  border-radius: var(--wd-radius-xs);
+}
+.param-tree ::v-deep .el-tree-node__content:hover {
+  background: var(--wd-surface-2);
+}
+.param-tree ::v-deep .el-tree-node__expand-icon {
+  padding: 4px;
+  font-size: 12px;
+  color: var(--wd-text-3);
+}
+
+/* 高级配置 */
+.cfg-section--plain {
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+.cfg-section--plain ::v-deep .el-collapse {
+  border: 1px solid var(--wd-border);
+  border-radius: var(--wd-radius-sm);
+  overflow: hidden;
+}
+.cfg-section--plain ::v-deep .el-collapse-item__header {
+  height: 44px;
+  padding: 0 var(--wd-s4);
+  line-height: 44px;
+  border-bottom: none;
+}
+.cfg-section--plain ::v-deep .el-collapse-item__wrap {
+  border-bottom: none;
+}
+.cfg-section--plain ::v-deep .el-collapse-item__content {
+  padding: var(--wd-s3) var(--wd-s4) var(--wd-s4);
+  background: var(--wd-surface-2);
+}
+.cfg-collapse__icon {
+  margin-right: 6px;
+}
+.cfg-alert {
+  margin-bottom: var(--wd-s3);
+}
+
+/* ------------------------------------------------------------ 构建弹窗 */
+.gen-body {
+  display: flex;
+  gap: var(--wd-s4);
+  margin-top: var(--wd-s3);
+}
+.gen-form {
+  width: 360px;
+  flex: none;
+}
+.gen-form ::v-deep .el-form-item {
+  margin-bottom: var(--wd-s3);
+}
+.gen-form ::v-deep .el-form-item:last-child {
+  margin-bottom: 0;
+}
+.gen-tree {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--wd-s2);
+  padding: var(--wd-s3);
+  border: 1px solid var(--wd-border);
+  border-radius: var(--wd-radius-sm);
+  background: var(--wd-surface-2);
+}
+.gen-tree__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.gen-tree__title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--wd-text-1);
+}
+.gen-tree__scroll {
+  height: 300px;
+}
+.gen-tree ::v-deep .el-tree-node__content {
+  height: 28px;
+  border-radius: var(--wd-radius-xs);
+}
+.gen-node {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.gen-node__name {
+  font-size: 12.5px;
+  color: var(--wd-text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------------------ 构建记录 */
+.log-body {
+  display: flex;
+  gap: var(--wd-s4);
+}
+.log-side {
+  width: 250px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--wd-border);
+  border-radius: var(--wd-radius-sm);
+  overflow: hidden;
+}
+.log-side__head {
+  height: 38px;
+  flex: none;
+  padding: 0 var(--wd-s3);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--wd-border);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--wd-text-1);
+}
+.log-side__scroll {
+  height: 440px;
+}
+.log-item {
+  padding: 10px var(--wd-s3);
+  border-bottom: 1px solid var(--wd-border);
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.log-item:hover {
+  background: var(--wd-surface-2);
+}
+.log-item.is-active {
+  background: var(--wd-brand-soft);
+  box-shadow: inset 2px 0 0 var(--wd-brand);
+}
+.log-item__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--wd-s2);
+}
+.log-item__ver {
+  font-family: var(--wd-font-mono);
+  font-size: 12.5px;
+  color: var(--wd-text-1);
+}
+.log-item__time {
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--wd-text-3);
+}
+.log-status {
+  font-size: 11px;
+}
+.log-status.is-status-1 {
+  color: var(--wd-success);
+}
+.log-status.is-status-2 {
+  color: var(--wd-danger);
+}
+.log-status.is-status-3 {
+  color: var(--wd-warning);
+}
+.log-status.is-status-4 {
+  color: var(--wd-brand-hover);
+}
+.log-status.is-status-5 {
+  color: var(--wd-warning);
+}
+.log-status.is-status-6 {
+  color: var(--wd-text-3);
+}
+.log-detail {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--wd-s3);
+}
+.log-meta {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--wd-s2) var(--wd-s4);
+  padding: var(--wd-s3) var(--wd-s4);
+  border: 1px solid var(--wd-border);
+  border-radius: var(--wd-radius-sm);
+  background: var(--wd-surface-2);
+}
+.log-meta__cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--wd-text-1);
+}
+.log-meta__cell > span {
+  font-size: 11.5px;
+  color: var(--wd-text-3);
+}
+.log-meta__cell b {
+  font-weight: 500;
+}
+.log-meta__cell--wide {
+  grid-column: span 3;
+}
+.log-terminal {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--wd-border);
+  border-radius: var(--wd-radius-sm);
+  overflow: hidden;
+}
+.log-terminal__head {
+  height: 36px;
+  flex: none;
+  padding: 0 var(--wd-s3);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--wd-surface-2);
+  border-bottom: 1px solid var(--wd-border);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--wd-text-1);
+}
+.log-terminal__body {
+  height: 340px;
+  overflow: auto;
+  padding: var(--wd-s3);
+  background: #05080f;
+}
+.log-terminal__body p {
+  display: flex;
+  gap: 10px;
+  margin: 0 0 2px;
+  font-family: var(--wd-font-mono);
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--wd-text-2);
+}
+.log-terminal__idx {
+  flex: none;
+  width: 26px;
+  text-align: right;
+  color: var(--wd-text-3);
+  user-select: none;
+}
+.log-terminal__line {
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.log-terminal__empty {
+  color: var(--wd-text-3) !important;
+}
+
+/* ------------------------------------------------------------ 导入弹窗 */
+.import-upload {
+  width: 100%;
+}
+.import-upload ::v-deep .el-upload {
+  display: block;
+}
+.import-upload ::v-deep .el-upload-dragger {
+  width: 100%;
+}
+
+@media (max-width: 1440px) {
+  .api-nav {
+    width: 280px;
+  }
 }
 </style>

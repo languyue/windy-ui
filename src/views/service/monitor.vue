@@ -4,7 +4,7 @@
       class="tips-info"
       title="消息提示"
       type="info"
-      description="以下是对master与client的监控，相比较下master更需要关注内存使用情况，client更关心cpu与线程数"
+      description="以下是对master与client的监控，相比较下master更需要关注内存使用情况，client更关心cpu与线程数。线程池明细里，拒绝数是任务根本没进队列，和排队不是一回事；core~max 之间的差值要配合“最大线程”一起看，配了上限不代表真的用上"
       show-icon
     >
     </el-alert>
@@ -22,7 +22,7 @@
       </div>
       <el-divider content-position="left">Master节点</el-divider>
       <div>
-        <el-table :data="masterData">
+        <el-table :data="masterData" :height="$tableHeight" size="mini">
           <el-table-column label="Master IP">
             <template slot-scope="scope">
               <i class="el-icon-monitor"></i>
@@ -34,6 +34,16 @@
           <el-table-column label="内存" prop="heap"> </el-table-column>
           <el-table-column label="线程数" prop="threads"> </el-table-column>
           <el-table-column label="任务数" prop="size"> </el-table-column>
+          <el-table-column label="线程池" width="130">
+            <template slot-scope="scope">
+              <el-popover placement="left" width="1000" trigger="click">
+                <pool-detail :collect="scope.row.poolCollect" />
+                <el-button size="mini" type="primary" slot="reference"
+                  >查看线程池</el-button
+                >
+              </el-popover>
+            </template>
+          </el-table-column>
           <el-table-column label="垃圾收集">
             <template slot-scope="scope">
               <el-popover placement="right" width="600" trigger="click">
@@ -60,25 +70,13 @@
               </el-popover>
             </template>
           </el-table-column>
-          <!-- <el-table-column align="left" label="操作">
-            <template slot-scope="scope">
-              <el-button
-                type="danger"
-                icon="el-icon-refresh-left"
-                plain
-                disabled
-                size="mini"
-                >重启</el-button
-              >
-            </template>
-          </el-table-column> -->
         </el-table>
       </div>
     </div>
 
     <div class="client">
       <el-divider content-position="left">Client节点</el-divider>
-      <el-table :data="clientData">
+      <el-table :data="clientData" :height="$tableHeight" size="mini">
         <el-table-column label="Client IP">
           <template slot-scope="scope">
             <i class="el-icon-monitor"></i>
@@ -90,6 +88,16 @@
         <el-table-column label="内存" prop="heap"> </el-table-column>
         <el-table-column label="线程数" prop="threads"> </el-table-column>
         <el-table-column label="任务数" prop="size"> </el-table-column>
+        <el-table-column label="线程池" width="130">
+          <template slot-scope="scope">
+            <el-popover placement="left" width="1000" trigger="click">
+              <pool-detail :collect="scope.row.poolCollect" />
+              <el-button size="mini" type="primary" slot="reference"
+                >查看线程池</el-button
+              >
+            </el-popover>
+          </template>
+        </el-table-column>
         <el-table-column label="垃圾收集">
           <template slot-scope="scope">
             <el-popover placement="right" width="600" trigger="click">
@@ -116,25 +124,17 @@
             </el-popover>
           </template>
         </el-table-column>
-        <!-- <el-table-column align="left" label="操作">
-          <template slot-scope="scope">
-            <el-button
-              type="danger"
-              icon="el-icon-refresh-left"
-              plain
-              disabled
-              size="mini"
-              >重启</el-button
-            >
-          </template>
-        </el-table-column> -->
       </el-table>
     </div>
   </div>
 </template>
 <script>
 import systemApi from '../../http/System'
+import poolDetail from './comp/pool-detail.vue'
 export default {
+  components: {
+    poolDetail,
+  },
   data() {
     return {
       clientData: [],
@@ -152,10 +152,12 @@ export default {
         this.clientData = []
         if (res.data.clients) {
           res.data.clients.forEach((e) => {
-            if (e) {
+            // 采集失败时 physics 可能为空，整行丢掉比渲染出一个空对象好
+            if (e && e.physics) {
               let item = e.physics
               item.size = e.waitQuerySize
               item.version = e.version
+              item.poolCollect = e.poolCollect
               this.clientData.push(item)
             }
           })
@@ -163,10 +165,11 @@ export default {
         this.masterData = []
         if (res.data.masters) {
           res.data.masters.forEach((e) => {
-            if (e) {
+            if (e && e.physics) {
               let item = e.physics
               item.size = e.taskCount
               item.version = e.version
+              item.poolCollect = e.poolCollect
               this.masterData.push(item)
             }
           })
