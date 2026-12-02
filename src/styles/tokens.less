@@ -1,0 +1,63 @@
+/*
+ * 设计令牌（暗色科技风）
+ * 全站视觉取值的唯一来源。组件与页面只引用变量，不写死色值。
+ */
+:root {
+  /* 背景：层级越靠上越亮，靠明度差制造"浮起" */
+  --wd-bg-root: #060a12;
+  --wd-bg: #0a101c;
+  --wd-surface: #101a2b;
+  --wd-surface-2: #16233a;
+  --wd-surface-3: #1c2c48;
+  /* 遮罩层：弹窗 / 详情加载中 */
+  --wd-mask: rgba(10, 16, 28, 0.72);
+
+  /* 描边 */
+  --wd-border: #1c2942;
+  --wd-border-strong: #2a3d61;
+
+  /* 品牌色：主蓝 + 辅助青 */
+  --wd-brand: #3b82f6;
+  --wd-brand-hover: #60a5fa;
+  --wd-brand-cyan: #22d3ee;
+  --wd-brand-soft: rgba(59, 130, 246, 0.14);
+  --wd-brand-glow: rgba(59, 130, 246, 0.35);
+
+  /* 语义色 */
+  --wd-success: #34d399;
+  --wd-warning: #fbbf24;
+  --wd-danger: #f87171;
+  --wd-danger-soft: rgba(248, 113, 113, 0.14);
+  --wd-info: #94a3b8;
+
+  /* 文本层级 */
+  --wd-text-1: #e6edf9;
+  --wd-text-2: #9fb0cc;
+  --wd-text-3: #6b7f9e;
+
+  /* 圆角 */
+  --wd-radius: 14px;
+  --wd-radius-sm: 8px;
+  --wd-radius-xs: 6px;
+
+  /* 间距梯度（4px 栅格） */
+  --wd-s1: 4px;
+  --wd-s2: 8px;
+  --wd-s3: 12px;
+  --wd-s4: 16px;
+  --wd-s5: 24px;
+  --wd-s6: 32px;
+
+  /* 阴影 */
+  --wd-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 16px 32px -20px rgba(0, 0, 0, 0.9);
+  --wd-shadow-pop: 0 12px 32px -8px rgba(0, 0, 0, 0.75);
+
+  /* 布局骨架 */
+  --wd-aside-width: 232px;
+  --wd-aside-width-collapsed: 68px;
+  --wd-topbar-height: 56px;
+
+  /* 等宽字体：ID / 版本号 / 代码 */
+  --wd-font-mono: 'SFMono-Regular', 'JetBrains Mono', Consolas,
+    'Liberation Mono', Menlo, monospace;
+}

@@ -1,0 +1,352 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  color: var(--wd-text-1);
+  font-family: 'Helvetica Neue', Helvetica, 'PingFang SC', 'Hiragino Sans GB',
+    'Microsoft YaHei', '微软雅黑', Arial, sans-serif;
+  font-size: 14px;
+  line-height: 1.55;
+  background-color: var(--wd-bg);
+  /* 极光背景：低透明度径向渐变，替代背景图，不拖慢首屏 */
+  background-image: radial-gradient(
+      1100px 520px at 12% -8%,
+      rgba(59, 130, 246, 0.16),
+      transparent 62%
+    ),
+    radial-gradient(900px 480px at 88% -6%, rgba(34, 211, 238, 0.1), transparent 58%),
+    radial-gradient(700px 420px at 50% 110%, rgba(99, 102, 241, 0.1), transparent 60%);
+  background-attachment: fixed;
+  background-repeat: no-repeat;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+::selection {
+  color: #fff;
+  background: rgba(59, 130, 246, 0.45);
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--wd-surface-3);
+  border-radius: 8px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--wd-border-strong);
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* 页面骨架：所有业务页统一放在 .page 里 */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wd-s4);
+  padding: var(--wd-s5);
+  min-height: 100%;
+}
+
+/* 卡片内的工具条（查询条件、批量操作） */
+.toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--wd-s3);
+  padding: var(--wd-s3) var(--wd-s5);
+  border-bottom: 1px solid var(--wd-border);
+}
+
+.toolbar__form {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--wd-s3);
+}
+.toolbar__form .el-form-item {
+  margin: 0;
+}
+
+/* 表格底部分页区 */
+.pager {
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--wd-s3) var(--wd-s5);
+}
+
+.text-mono {
+  font-family: var(--wd-font-mono);
+}
+.text-muted {
+  color: var(--wd-text-3);
+}
+
+/* --------------------------------------------------- 列表页通用零件
+   空间内的需求 / 缺陷列表与个人工作台共用同一套视觉语汇，
+   页面只负责布局，颜色一律取自令牌。 */
+.wd-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--wd-s2);
+  flex-wrap: wrap;
+  padding-bottom: var(--wd-s3);
+}
+
+.wd-toolbar__right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--wd-s3);
+}
+
+.wd-view {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  color: var(--wd-text-2);
+  cursor: pointer;
+  transition: color 0.16s ease;
+
+  &:hover {
+    color: var(--wd-text-1);
+  }
+}
+
+.wd-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 var(--wd-s3);
+  border: 1px solid var(--wd-border);
+  border-radius: var(--wd-radius-xs);
+  background: transparent;
+  color: var(--wd-text-2);
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: color 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+
+  &:hover {
+    color: var(--wd-text-1);
+    border-color: var(--wd-border-strong);
+  }
+
+  &.is-active {
+    color: var(--wd-brand-hover);
+    border-color: var(--wd-brand);
+    background: var(--wd-brand-soft);
+  }
+}
+
+.wd-count {
+  font-size: 12.5px;
+  color: var(--wd-text-3);
+  white-space: nowrap;
+}
+
+/* 两字以内的类型徽标，例如 STORY / BUG */
+.wd-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  margin-right: var(--wd-s2);
+  padding: 0 6px;
+  border: 1px solid var(--wd-brand-soft);
+  border-radius: 3px;
+  background: var(--wd-brand-soft);
+  color: var(--wd-brand-hover);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  vertical-align: middle;
+
+  /* 缺陷徽标与需求区分开 */
+  &.is-bug {
+    border-color: var(--wd-danger-soft);
+    background: var(--wd-danger-soft);
+    color: var(--wd-danger);
+  }
+}
+
+/* 状态胶囊：文字/描边/底色都由后端 statusColor 推导 */
+.wd-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  font-size: 12px;
+}
+
+/* 优先级标签：高/中/低 */
+.wd-level {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 4px;
+  font-size: 11.5px;
+  font-weight: 500;
+
+  &.is-high {
+    color: #fff;
+    background: var(--wd-danger);
+  }
+
+  &.is-middle {
+    color: #fff;
+    background: var(--wd-warning);
+  }
+
+  &.is-low {
+    color: var(--wd-text-1);
+    background: var(--wd-surface-3);
+  }
+}
+
+.wd-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--wd-brand), var(--wd-brand-cyan));
+  color: #fff;
+  font-size: 11px;
+  vertical-align: middle;
+}
+
+/* 详情页内容面板：左右分栏的内容容器 */
+.wd-panel {
+  padding: var(--wd-s4);
+  border: 1px solid var(--wd-border);
+  border-radius: var(--wd-radius-sm);
+  background: var(--wd-surface);
+}
+
+.wd-panel__head {
+  display: flex;
+  align-items: center;
+  gap: var(--wd-s2);
+  margin-bottom: var(--wd-s3);
+}
+
+.wd-panel__title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--wd-text-1);
+}
+
+.wd-panel__count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--wd-surface-3);
+  color: var(--wd-text-3);
+  font-size: 11px;
+}
+
+.wd-row-title {
+  color: var(--wd-text-1);
+  cursor: pointer;
+
+  &:hover {
+    color: var(--wd-brand-hover);
+  }
+}
+
+/* 详情类弹窗：不渲染标题栏，内容直接铺开 */
+.wd-dialog-plain {
+  .el-dialog {
+    max-width: calc(100vw - 32px);
+  }
+
+  .el-dialog__header {
+    display: none;
+  }
+
+  .el-dialog__body {
+    padding: 16px 20px 12px;
+  }
+}
+
+/* 缺陷表单自带内边距与底部操作条，弹窗 body 不再重复留白 */
+.wd-dialog-plain.wd-dialog-bug {
+  .el-dialog__body {
+    padding: 0;
+  }
+}
+
+/* 详情 / 表单加载遮罩：普通 v-if 渲染，避免指令手动插 DOM 在热更新后残留 */
+.wd-loading {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: var(--wd-mask);
+}
+
+.wd-loading__icon {
+  font-size: 28px;
+  color: var(--wd-brand);
+}
+
+.wd-loading__text {
+  font-size: 13px;
+  color: var(--wd-text-2);
+}
+
+/* 路由切换过渡 */
+.page-fade-enter-active,
+.page-fade-leave-active {
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+.page-fade-enter {
+  opacity: 0;
+  transform: translateY(6px);
+}
+.page-fade-leave-to {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-fade-enter-active,
+  .page-fade-leave-active {
+    transition: none;
+  }
+}
