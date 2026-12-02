@@ -1,18 +1,23 @@
 import Vue from 'vue'
+import cookies from 'js-cookie'
 import store from '../store/index'
 import VueRouter from 'vue-router'
+import resourceApi from '../http/Resource'
 import Layout from '../views/layout.vue'
 import TestCase from '../views/feature/test-case.vue'
 import TestE2E from '../views/feature/test-e2e.vue'
 import Feature from '../views/feature/feature.vue'
 import Template from '../views/feature/template.vue'
 import Login from '../views/user/login.vue'
+import PasswordReset from '../views/user/password-reset.vue'
+import SsoCallback from '../views/sso-callback.vue'
 import User from '../views/user/user.vue'
 import NoPermission from '../views/user/permission.vue'
 import RBAC from '../views/user/rbac.vue'
 import Task from '../views/feature/task-manage.vue'
 import Space from '../views/demand/space.vue'
-import Workbench from '../views/demand/workbench.vue'
+import WorkItems from '../views/demand/work-items.vue'
+import DemandPage from '../views/demand/demand-page.vue'
 import RecordDetail from '../views/feature/record-detail.vue'
 import Service from '../views/service/service.vue'
 import ServiceApi from '../views/service/api.vue'
@@ -27,10 +32,11 @@ import DemandMetrics from '../views/metrics/demand-metrics.vue'
 Vue.use(VueRouter)
 const subRoutes = [
   {
+    // 我的工作：需求 / 缺陷统一列表，数据源见 src/lib/work-item-source.js
     path: 'workbench',
     name: 'Workbench',
     auth: 'm10000',
-    component: Workbench,
+    component: WorkItems,
   },
   {
     path: 'space',
@@ -149,6 +155,22 @@ const routes = [
     component: NoPermission,
   },
   {
+    path: '/password-reset',
+    name: 'PasswordReset',
+    component: PasswordReset,
+  },
+  {
+    path: '/sso-callback',
+    name: 'SsoCallback',
+    component: SsoCallback,
+  },
+  {
+    // 需求详情独立页：工作台「新窗口打开」直达，不套侧边栏
+    path: '/demand/:id',
+    name: 'DemandPage',
+    component: DemandPage,
+  },
+  {
     path: '/user',
     name: 'User',
     component: User,
@@ -166,21 +188,51 @@ const router = new VueRouter({
   routes,
 })
 
+// 菜单权限只存在 Vuex 内存里，刷新后为空。此前守卫在列表为空时直接放行，
+// 意味着刷新后手输 URL 就能绕过前端权限，所以判定前补拉一次。
+// 并发导航共用同一个请求；拉取失败按空列表处理，权限的最终裁决仍在后端。
+let rbacLoading = null
+
+function ensureRbacList() {
+  const cached = store.state.rbacList
+  if (cached && cached.length > 0) {
+    return Promise.resolve(cached)
+  }
+  if (!cookies.get('token')) {
+    return Promise.resolve([])
+  }
+  if (!rbacLoading) {
+    rbacLoading = resourceApi
+      .getUserMenuList()
+      .then((res) => {
+        const array = (res.data || []).map((element) => element.content)
+        store.commit('UPDATE_RBAC_LIST', array)
+        return array
+      })
+      .catch(() => [])
+      .then((result) => {
+        rbacLoading = null
+        return result
+      })
+  }
+  return rbacLoading
+}
+
 // 全局导航守卫
 router.beforeEach((to, from, next) => {
-  let rbacList = store.state.rbacList
-  if (rbacList && rbacList.length > 0) {
-    let result = subRoutes.find((e) => '/' + e.path == to.path)
-    if (result && result.auth && !rbacList.includes(result.auth)) {
-      // 如果用户没有登录且想访问 /about，重定向到主页
-      next('/permission')
-    } else {
-      // 允许路由继续
-      next()
-    }
-  } else {
+  const matched = subRoutes.find((e) => '/' + e.path == to.path)
+  if (!matched || !matched.auth) {
     next()
+    return
   }
+  ensureRbacList().then((rbacList) => {
+    if (rbacList.length > 0 && !rbacList.includes(matched.auth)) {
+      // 没有该路由权限时跳到提示页，避免用户对着空白菜单猜
+      next('/permission')
+      return
+    }
+    next()
+  })
 })
 
 export default router
