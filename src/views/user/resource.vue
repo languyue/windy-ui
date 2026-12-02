@@ -3,7 +3,7 @@
     <el-button type="primary" size="mini" @click="addResource"
       >新增资源</el-button
     >
-    <el-table :data="resourceTable" size="mini" height="500px">
+    <el-table :data="resourceTable" size="mini" :height="$tableHeight">
       <el-table-column prop="resourceName" label="资源名称名称">
       </el-table-column>
       <el-table-column prop="resourceType" label="资源类型">

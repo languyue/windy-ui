@@ -46,7 +46,7 @@
               <el-button type="primary" size="mini" @click="clickUser"
                 >新增用户</el-button
               >
-              <el-table :data="userTable" size="mini" height="400px">
+              <el-table :data="userTable" size="mini" :height="$tableHeight">
                 <el-table-column prop="userId" label="用户Id">
                 </el-table-column>
                 <el-table-column prop="userName" label="用户名称">
@@ -88,7 +88,7 @@
                 >
               </div>
               <div>
-                <el-table :data="groupRoles" size="mini" height="400px">
+                <el-table :data="groupRoles" size="mini" :height="$tableHeight">
                   <el-table-column prop="roleId" label="角色ID">
                   </el-table-column>
                   <el-table-column prop="roleName" label="角色名称">
@@ -290,11 +290,17 @@ export default {
   methods: {
     resetPassword() {
       userApi.resetPassword({ userId: this.userForm.userId }).then((res) => {
-        if (res.data) {
-          this.$notify.success('重置密码成功')
-        } else {
+        const temporaryPassword = res.data.data && res.data.data.temporaryPassword
+        if (!temporaryPassword) {
           this.$notify.error('重置密码失败')
+          return
         }
+        // 临时密码只在本次响应返回，关闭后无法再次查看
+        this.$alert(
+          `临时密码：${temporaryPassword}（仅显示一次，请立即告知用户）`,
+          '密码已重置',
+          { confirmButtonText: '我已记录' }
+        )
       })
     },
     groupClose() {

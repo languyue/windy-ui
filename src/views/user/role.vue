@@ -1,7 +1,7 @@
 <template>
   <div class="content">
     <el-button type="primary" size="mini" @click="addRole">新增角色</el-button>
-    <el-table :data="roleTable" size="mini" height="500px">
+    <el-table :data="roleTable" size="mini" :height="$tableHeight">
       <el-table-column prop="roleId" label="角色Id"> </el-table-column>
       <el-table-column prop="roleName" label="角色名称"> </el-table-column>
       <el-table-column prop="description" label="角色描述">
