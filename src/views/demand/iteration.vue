@@ -40,9 +40,12 @@
             <div class="split-line"></div>
             <div class="status">
               状态:
-              <el-tag size="mini" :type="matchStatus(item.status).type">
+              <span
+                class="status-pill"
+                :class="'is-' + matchStatus(item.status).type"
+              >
                 {{ matchStatus(item.status).name }}
-              </el-tag>
+              </span>
             </div>
             <div class="op-div">
               <el-dropdown
@@ -86,8 +89,15 @@
         ></el-empty>
         <div v-else class="main-content">
           <div class="content-title">
-            <i class="el-icon-add-location"></i>迭代名称:
-            <text-view :text="iterationInfo.name" />
+            <span class="content-title__name">
+              <i class="el-icon-add-location"></i>迭代名称:
+              <text-view :text="iterationInfo.name" />
+            </span>
+            <span class="content-title__period">
+              <i class="el-icon-date"></i>开发周期:
+              {{ iterationInfo.startTime | dayFormat }} ~
+              {{ iterationInfo.endTime | dayFormat }}
+            </span>
           </div>
           <el-tabs v-model="activeName" @tab-click="handleClick">
             <!-- 预览开始 -->
@@ -103,35 +113,11 @@
                     <span>{{ statistic.bugCount }}</span>
                   </div>
                   <div class="ui-item">
-                    <div class="title">任务个数</div>
-                    <span>{{ statistic.workCount }}</span>
-                  </div>
-                  <div class="ui-item">
                     <div class="title">总工时</div>
                     <span>{{ statistic.workload }}</span>
                   </div>
                 </div>
 
-                <div class="step-line">
-                  <div>里程碑</div>
-                  <el-steps :active="-1" align-center>
-                    <el-step title="需求评审">
-                      <!-- <div slot="description">08-08</div> -->
-                    </el-step>
-                    <el-step title="技术评审">
-                      <!-- <div slot="description">08-08</div> -->
-                    </el-step>
-                    <el-step title="开发研发">
-                      <!-- <div slot="description">08-08</div> -->
-                    </el-step>
-                    <el-step title="提测">
-                      <!-- <div slot="description">08-08</div> -->
-                    </el-step>
-                    <el-step title="发布">
-                      <!-- <div slot="description">08-08</div> -->
-                    </el-step>
-                  </el-steps>
-                </div>
                 <div class="bottom-line">
                   <el-row :gutter="20">
                     <el-col :span="8">
@@ -331,43 +317,65 @@
                           :key="index"
                           class="card-item"
                         >
-                          <div class="card-type">s</div>
-                          {{ it.name }}
+                          <div class="card-name">
+                            <span
+                              class="card-type"
+                              :class="{ 'is-bug': it.type === 2 }"
+                              >{{ it.type === 2 ? 'B' : 'S' }}</span
+                            >
+                            {{ it.name }}
+                          </div>
                           <div class="tag-div">
                             <text-view :text="it.description" :len="30" />
-                            <!-- <div
-                            class="tag-inline"
-                            v-for="(item, index) in it.selectTag"
-                            :key="index"
-                            v-bind:style="{
-                              'background-color': item.statusColor,
-                              'border-color': item.statusColor,
-                            }"
-                          >
-                            {{ item.statusName }}
-                          </div> -->
-                            <!-- <el-popover
-                            placement="right"
-                            width="200"
-                            trigger="click"
-                            v-model="it.showPop"
-                          >
-                            <div
-                              v-for="(item, index) in tagList"
-                              :key="index"
-                              class="tag-info"
-                              @click="clickTag(item, it)"
+                          </div>
+                          <div class="card-tags">
+                            <i
+                              v-for="tag in it.tags"
+                              :key="tag"
+                              class="card-tag"
+                              :style="tagStyle(tag, it.type)"
+                              >{{ tagText(tag, it.type) }}</i
                             >
-                              <div
-                                class="tag-line cycle"
-                                v-bind:style="{
-                                  'background-color': item.statusColor,
-                                }"
-                              ></div>
-                              <div class="tag-line">{{ item.statusName }}</div>
-                            </div>
-                            <div slot="reference" class="plus-div">+</div>
-                          </el-popover> -->
+                            <el-popover
+                              placement="bottom-start"
+                              width="220"
+                              trigger="click"
+                              v-model="it.showPop"
+                            >
+                              <div class="tag-picker">
+                                <div class="tag-picker__list">
+                                  <div
+                                    v-for="tag in tagOptionsOf(it.type)"
+                                    :key="tag.name"
+                                    class="tag-picker__item"
+                                    :class="{
+                                      'is-used': it.tags.indexOf(tag.name) > -1,
+                                    }"
+                                    @click="addCardTag(it, tag.name)"
+                                  >
+                                    <i
+                                      v-if="tag.color"
+                                      class="tag-picker__dot"
+                                      :style="{ backgroundColor: tag.color }"
+                                    />
+                                    {{ tag.name }}
+                                  </div>
+                                </div>
+                                <el-input
+                                  v-model="it.tagInput"
+                                  size="mini"
+                                  maxlength="12"
+                                  placeholder="自定义标签，回车添加"
+                                  @keyup.enter.native="addCardTag(it, it.tagInput)"
+                                />
+                              </div>
+                              <span
+                                slot="reference"
+                                class="card-tag card-tag--add"
+                                title="添加标签"
+                                >+</span
+                              >
+                            </el-popover>
                           </div>
                         </div>
                       </el-scrollbar>
@@ -453,9 +461,25 @@ import CommentApi from '../../http/Comment'
 import DemandApi from '../../http/DemandApi'
 import BugApi from '../../http/BugApi'
 import userApi from '../../http/User'
+import {
+  parseTags,
+  joinTags,
+  normalizeTag,
+  tagOptions,
+  tagLabel,
+  tagColor,
+  softColor,
+  DEFAULT_DEMAND_TAGS,
+  DEFAULT_BUG_TAGS,
+} from '../../lib/tag'
 export default {
   props: {
     space: {
+      type: String,
+      default: '',
+    },
+    // 从需求详情跳转过来时，指定要直接打开的迭代
+    initialIteration: {
       type: String,
       default: '',
     },
@@ -473,6 +497,9 @@ export default {
         this.getIterationList()
       },
       immediate: true,
+    },
+    initialIteration() {
+      this.openInitialIteration()
     },
   },
   data() {
@@ -504,7 +531,8 @@ export default {
       detailWidth: 250,
       isCollapse: false,
       activeName: 'review',
-      tagList: [],
+      demandTagList: [],
+      bugTagList: [],
       members: [],
       steps: [
         {
@@ -631,7 +659,7 @@ export default {
         })
     },
     cardCommand(command) {
-      this.getDemandTags()
+      this.getTagDictionaries()
       this.cardData = {
         noStart: {
           name: '未开始',
@@ -736,8 +764,25 @@ export default {
     },
     getIterationList() {
       iterationApi.getIterationList(this.spaceId).then((res) => {
-        this.iterationList = res.data
+        this.iterationList = res.data || []
+        this.openInitialIteration()
       })
+    },
+    // 列表回来后自动打开 query 指定的迭代
+    openInitialIteration() {
+      if (!this.initialIteration) return
+      if (
+        this.iterationInfo &&
+        this.iterationInfo.iterationId === this.initialIteration
+      ) {
+        return
+      }
+      const target = this.iterationList.find(
+        (item) => item.iterationId === this.initialIteration
+      )
+      if (target) {
+        this.clickIteration(target)
+      }
     },
     submitIteration(formName) {
       this.$refs[formName].validate((valid) => {
@@ -787,9 +832,53 @@ export default {
       this.selectedDate = []
       this.showIteration = false
     },
-    clickTag(tag, item) {
-      item.selectTag.push(tag)
-      item.showPop = false
+    // 看板标签：默认标签取字典，字典为空时用内置默认值兜底
+    tagOptionsOf(type) {
+      return type === 2
+        ? tagOptions(this.bugTagList, DEFAULT_BUG_TAGS)
+        : tagOptions(this.demandTagList, DEFAULT_DEMAND_TAGS)
+    },
+    tagText(tag, type) {
+      return tagLabel(tag, this.tagOptionsOf(type))
+    },
+    tagStyle(tag, type) {
+      const color = tagColor(tag, this.tagOptionsOf(type))
+      if (!color) {
+        return {}
+      }
+      return {
+        color: color,
+        backgroundColor: softColor(color, 0.14),
+        borderColor: softColor(color, 0.35),
+      }
+    },
+    addCardTag(item, rawTag) {
+      const tag = normalizeTag(rawTag)
+      item.tagInput = ''
+      if (!tag) {
+        return
+      }
+      const current = parseTags(item.tags)
+      if (current.indexOf(tag) > -1) {
+        item.showPop = false
+        return
+      }
+      const next = current.concat(tag)
+      const request =
+        item.type === 2
+          ? BugApi.updateBug({ bugId: item.id, tags: joinTags(next) })
+          : DemandApi.updateDemand({ demandId: item.id, tag: joinTags(next) })
+      request
+        .then((res) => {
+          if (res.data) {
+            item.tags = next
+            item.showPop = false
+            this.$notify.success(`已添加标签「${tag}」`)
+          } else {
+            this.$notify.error('添加标签失败')
+          }
+        })
+        .catch(() => {})
     },
     handleClick(tab) {
       if (tab.name == 'card') {
@@ -833,10 +922,21 @@ export default {
         return false
       }
     },
-    getDemandTags() {
-      DemandApi.getDemandTags().then((res) => {
-        this.tagList = res.data
-      })
+    getTagDictionaries() {
+      DemandApi.getDemandTags()
+        .then((res) => {
+          this.demandTagList = res.data || []
+        })
+        .catch(() => {
+          this.demandTagList = []
+        })
+      BugApi.getBugTags()
+        .then((res) => {
+          this.bugTagList = res.data || []
+        })
+        .catch(() => {
+          this.bugTagList = []
+        })
     },
     getBugCard() {
       BugApi.getIterationBugs(this.iterationInfo.iterationId).then((res) => {
@@ -847,7 +947,8 @@ export default {
             type: 2,
             description: e.scene,
             showPop: false,
-            selectTag: [],
+            tagInput: '',
+            tags: parseTags(e.tags),
           }
           if (e.status == 1) {
             this.cardData.noStart.data.push(item)
@@ -871,7 +972,8 @@ export default {
               type: 1,
               description: e.demandContent,
               showPop: false,
-              selectTag: [],
+              tagInput: '',
+              tags: parseTags(e.tag),
             }
             if (e.status == 1) {
               this.cardData.noStart.data.push(item)
@@ -889,7 +991,7 @@ export default {
   },
   created() {
     this.getIterationStatus()
-    this.getDemandTags()
+    this.getTagDictionaries()
   },
 }
 </script>
@@ -899,10 +1001,10 @@ export default {
   width: 5px;
   height: calc(100vh - 50px);
   cursor: e-resize;
-  border-left: solid 1px #e6e6e6;
+  border-left: solid 1px var(--wd-border);
 }
 .dragWidth:hover {
-  border-left: solid 3px #409eff;
+  border-left: solid 3px var(--wd-brand);
 }
 .left-icon {
   position: absolute;
@@ -911,8 +1013,8 @@ export default {
   line-height: 30px;
   width: 12px;
   height: 30px;
-  background-color: rgba(24, 43, 80, 0.2);
-  color: #fff;
+  background-color: var(--wd-surface-3);
+  color: var(--wd-text-1);
   font-size: 16px;
   vertical-align: middle;
   text-align: center;
@@ -920,7 +1022,7 @@ export default {
   border-bottom-right-radius: 5px;
 }
 .left-icon:hover {
-  background-color: #8c95a8;
+  background-color: var(--wd-border-strong);
   cursor: pointer;
 }
 .split-div {
@@ -940,7 +1042,7 @@ export default {
   line-height: 30px;
   color: #fff;
   font-weight: 800;
-  background-color: #67c23a;
+  background: linear-gradient(135deg, var(--wd-brand), var(--wd-brand-cyan));
   text-align: center;
   vertical-align: middle;
 }
@@ -948,14 +1050,15 @@ export default {
 .iteration-div {
   margin: 5px;
   position: relative;
-  background-color: rgba(24, 43, 80, 0.04);
+  background-color: var(--wd-surface);
   padding: 10px 8px;
-  border: solid 1px #f2f6fc;
-  border-radius: 5px;
+  border: solid 1px var(--wd-border);
+  border-radius: var(--wd-radius-sm);
   cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease;
 
   .split-line {
-    border: dashed 1px #fff;
+    border-top: dashed 1px var(--wd-border);
     margin-bottom: 10px;
   }
 
@@ -975,17 +1078,18 @@ export default {
     top: 10px;
     display: none;
     right: 10px;
-    background-color: #fff;
+    background-color: var(--wd-surface-3);
     width: 30px;
     height: 30px;
     line-height: 30px;
-    border-radius: 5px;
+    border-radius: var(--wd-radius-xs);
     text-align: center;
     vertical-align: middle;
   }
 
   &:hover {
-    background-color: rgb(179, 216, 255);
+    background-color: var(--wd-brand-soft);
+    border-color: var(--wd-brand);
     .op-div {
       display: block; // 悬浮时显示子 div
     }
@@ -1002,26 +1106,42 @@ export default {
 }
 
 .create-line:hover {
-  color: #409eff;
+  color: var(--wd-brand-hover);
 }
+/* 左侧列表的创建 / 过滤行紧贴顶部，不再留出大块空白 */
 .top-op {
-  margin-top: 40px;
-  margin: 20px;
+  margin: 6px var(--wd-s3) 8px;
 }
 .main-content {
   width: 100%;
 }
+/* 右侧内容区紧贴页头：去掉 el-main 默认的 20px 内边距，顶部不再空一大块 */
+::v-deep .el-main {
+  padding: 0 0 0 var(--wd-s4);
+}
 .content-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--wd-s4);
+  margin: 0 0 var(--wd-s2);
   font-size: 16px;
   font-weight: 900;
-  margin-top: 20px;
-}
-.cycle {
-  height: 10px;
-  width: 10px;
-  line-height: 10px;
-  border-radius: 10px;
-  margin-right: 20px;
+
+  &__name,
+  &__period {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  &__period {
+    flex-shrink: 0;
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--wd-text-2);
+  }
 }
 .tag-item {
   margin-left: 10px;
@@ -1032,21 +1152,132 @@ export default {
   font-size: 13px;
   cursor: pointer;
 }
-.tag-line {
-  display: inline-block;
-}
-
-.tag-info {
-  cursor: pointer;
-  height: 30px;
-  line-height: 30px;
-  padding: 5px 10px;
-  &:hover {
-    background-color: #dcdfe6;
-  }
-}
 .tag-status {
   cursor: pointer;
+  background-color: var(--wd-surface-3);
+  border-color: var(--wd-border);
+  color: var(--wd-text-2);
+
+  .el-icon-caret-bottom {
+    margin-left: 2px;
+  }
+}
+
+/* 迭代列表状态：不再用 el-tag 默认的浅色底，统一深色胶囊 + 状态色文字 */
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  margin-left: 4px;
+  padding: 0 8px;
+  font-size: 12px;
+  line-height: 1;
+  vertical-align: middle;
+  color: var(--wd-text-2);
+  background-color: var(--wd-surface-3);
+  border: 1px solid var(--wd-border);
+  border-radius: 10px;
+
+  &.is-primary {
+    color: var(--wd-brand-hover);
+    border-color: var(--wd-border-strong);
+  }
+
+  &.is-info {
+    color: var(--wd-text-3);
+  }
+
+  &.is-warning {
+    color: var(--wd-warning);
+  }
+
+  &.is-success {
+    color: var(--wd-success);
+  }
+}
+
+/* 看板标签：弹层内容会被 append 到 body，样式不能嵌在 .card-item 下面，
+   否则 .card-item .tag-picker 选择器能匹配到模板但不匹配弹层 DOM */
+.card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: 10px;
+}
+
+.card-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  margin: 0 6px 6px 0;
+  padding: 0 6px;
+  font-size: 12px;
+  font-style: normal;
+  line-height: 1;
+  color: var(--wd-text-2);
+  background-color: var(--wd-surface-3);
+  border: 1px solid var(--wd-border-strong);
+  border-radius: var(--wd-radius-xs);
+  white-space: nowrap;
+}
+
+.card-tag--add {
+  justify-content: center;
+  width: 20px;
+  padding: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--wd-text-3);
+  background-color: transparent;
+  border-style: dashed;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--wd-text-1);
+    border-color: var(--wd-text-3);
+  }
+}
+
+.tag-picker {
+  &__list {
+    max-height: 180px;
+    margin-bottom: 8px;
+    overflow-y: auto;
+  }
+
+  &__item {
+    display: flex;
+    align-items: center;
+    height: 28px;
+    padding: 0 8px;
+    font-size: 12px;
+    color: var(--wd-text-1);
+    border-radius: var(--wd-radius-xs);
+    cursor: pointer;
+
+    &:hover {
+      background-color: var(--wd-surface-2);
+    }
+
+    &.is-used {
+      color: var(--wd-text-3);
+      cursor: default;
+
+      &:hover {
+        background-color: transparent;
+      }
+    }
+  }
+
+  &__dot {
+    width: 8px;
+    height: 8px;
+    margin-right: 6px;
+    flex: none;
+    border-radius: 50%;
+    display: inline-block;
+  }
 }
 .card-div {
   .card-title {
@@ -1060,14 +1291,10 @@ export default {
     display: flex;
     .card-col {
       flex: 1;
-      background: linear-gradient(
-        180deg,
-        rgba(24, 43, 80, 0.04),
-        hsla(0, 0%, 100%, 0)
-      );
+      background: linear-gradient(180deg, var(--wd-surface-2), transparent);
 
-      border-top-left-radius: 10px;
-      border-top-right-radius: 10px;
+      border-top-left-radius: var(--wd-radius-sm);
+      border-top-right-radius: var(--wd-radius-sm);
       margin: 0px 10px;
 
       .card-col-title {
@@ -1080,72 +1307,45 @@ export default {
         padding: 20px;
         z-index: 12;
         width: 200px;
-        background-color: #fff;
-        border-radius: 10px;
+        background-color: var(--wd-surface-2);
+        border-radius: var(--wd-radius-sm);
         font-size: 14px;
         overflow: hidden;
         line-height: 16px;
-        color: #182b50;
+        color: var(--wd-text-1);
 
         .card-type {
           width: 15px;
           height: 15px;
+          margin-right: 4px;
           text-align: center;
           vertical-align: middle;
           line-height: 15px;
           font-size: 12px;
+          color: var(--wd-text-1);
           border-radius: 3px;
           display: inline-block;
-          background-color: #409eff;
+          background-color: var(--wd-brand);
+
+          &.is-bug {
+            background-color: var(--wd-danger);
+          }
+        }
+
+        .card-name {
+          font-weight: 600;
+          line-height: 18px;
         }
 
         .tag-div {
-          margin-top: 20px;
-
-          .tag-inline {
-            margin-top: 10px;
-            margin-right: 10px;
-            display: inline-block;
-            height: 20px;
-            padding: 0 5px;
-            line-height: 20px;
-            font-size: 12px;
-            color: #fff;
-            border: 1px solid #d9ecff;
-            border-radius: 4px;
-            box-sizing: border-box;
-            white-space: nowrap;
-          }
-        }
-
-        .plus-div {
           margin-top: 10px;
-          font-weight: 800;
-          width: 20px;
-          height: 20px;
-          line-height: 20px;
-          color: #c0c4cc;
-          text-align: center;
-          margin-left: 10px;
-          vertical-align: middle;
-          display: inline-block;
-          visibility: hidden;
-          border: dashed 1px #c0c4cc;
-          border-radius: 5px;
-
-          &:hover {
-            border: dashed 1px #303133;
-            color: #303133;
-          }
+          font-size: 12px;
+          color: var(--wd-text-2);
         }
 
         &:hover {
-          border: 1px solid #edeef1;
+          border: 1px solid var(--wd-border-strong);
           cursor: pointer;
-
-          .plus-div {
-            visibility: inherit;
-          }
         }
       }
     }
@@ -1157,28 +1357,26 @@ export default {
 }
 
 .review-div {
-  height: 400px;
-  padding-left: 30px;
-  background: linear-gradient(
-    180deg,
-    rgba(24, 43, 80, 0.04),
-    hsla(0, 0%, 100%, 0)
-  );
+  // 不再写死高度：概览至少铺满一屏，内容更多时自然撑高，优先不用内部滚动条
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100vh - 300px);
+  padding: 0 0 var(--wd-s3);
+  // 不再铺整块渐变底：会和页面底、卡片底的色差叠在一起
 
   .ui-container {
-    width: 100%;
     display: flex;
+    gap: var(--wd-s4);
     padding: 20px 10px;
-    justify-content: space-between;
 
     .ui-item {
+      flex: 1;
       text-align: center;
-      background-color: #fff;
+      background-color: var(--wd-surface);
       position: relative;
       height: 150px;
-      width: 23%;
-      border: 1px solid #edeef1;
-      border-radius: 10px;
+      border: 1px solid var(--wd-border);
+      border-radius: var(--wd-radius-sm);
       cursor: pointer;
 
       .title {
@@ -1191,47 +1389,52 @@ export default {
 
       span {
         vertical-align: middle;
-        line-height: 200px;
+        line-height: 150px;
         font-size: 40px;
         font-weight: 900;
       }
 
       &:hover {
-        box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.1);
+        box-shadow: var(--wd-shadow);
       }
-    }
-  }
-
-  .step-line {
-    background-color: #fff;
-    margin: 10px;
-    cursor: pointer;
-    border: 1px solid #edeef1;
-    border-radius: 10px;
-    padding: 10px;
-
-    &:hover {
-      box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.1);
     }
   }
 
   .bottom-line {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
     margin: 10px;
 
+    // 迭代信息 / 迭代动态 等高：栅格行转 flex，子面板撑满列高
+    ::v-deep .el-row {
+      flex: 1;
+      display: flex;
+      align-items: stretch;
+    }
+
+    ::v-deep .el-col {
+      display: flex;
+    }
+
     .desc-box {
-      background-color: #fff;
-      border: 1px solid #edeef1;
+      flex: 1;
+      background-color: var(--wd-surface);
+      border: 1px solid var(--wd-border);
       padding: 20px 10px;
 
       &:hover {
-        box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.1);
+        box-shadow: var(--wd-shadow);
       }
     }
     .iteration-comment {
-      background-color: #fff;
-      border: 1px solid #edeef1;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      background-color: var(--wd-surface);
+      border: 1px solid var(--wd-border);
       padding: 20px 10px;
-      min-height: 200px;
+      min-height: 320px;
 
       .comment-title {
         font-weight: 900;
@@ -1246,7 +1449,9 @@ export default {
       }
 
       .comment-list {
-        height: 200px;
+        // 评论多到一定量才出现滚动条，常态下不需要拖动
+        max-height: 340px;
+        overflow-y: auto;
 
         .history {
           margin: 10px;
@@ -1260,7 +1465,7 @@ export default {
         }
       }
       &:hover {
-        box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.1);
+        box-shadow: var(--wd-shadow);
       }
     }
   }

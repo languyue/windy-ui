@@ -64,8 +64,9 @@ export default {
   getDemandDetail(demandId) {
     return new Promise((resolve, reject) => {
       let url = `/v1/devops/demands/${demandId}`
+      // 详情弹窗依赖 loading 状态，超时后必须结束，避免界面一直转圈
       http
-        .get(url)
+        .get(url, { timeout: 12000 })
         .then((res) => {
           resolve(res)
         })

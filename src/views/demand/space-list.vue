@@ -3,7 +3,7 @@
     <el-button size="mini" icon="el-icon-plus" type="primary" @click="showSpace"
       >新增空间</el-button
     >
-    <el-table :data="tableData" size="mini">
+    <el-table :data="tableData" :height="$tableHeight" size="mini">
       <el-table-column prop="spaceName" label="空间名称" width="200">
         <template slot-scope="scope">
           <i
