@@ -11,6 +11,10 @@ import VuePipeline from 'vue-pipeline'
 import './lib/filter'
 import Contextmenu from 'vue-contextmenujs'
 import './lib/direction'
+import { applyTheme, getTheme } from './lib/theme'
+
+// 首屏应用持久化的界面主题（index.html 已预置，这里兼容 SPA 内重新挂载）
+applyTheme(getTheme())
 
 Vue.use(Contextmenu)
 Vue.prototype.$utils = utils

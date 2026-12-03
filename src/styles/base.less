@@ -19,23 +19,20 @@ body {
   font-size: 14px;
   line-height: 1.55;
   background-color: var(--wd-bg);
-  /* 极光背景：低透明度径向渐变，替代背景图，不拖慢首屏 */
-  background-image: radial-gradient(
-      1100px 520px at 12% -8%,
-      rgba(59, 130, 246, 0.16),
-      transparent 62%
-    ),
-    radial-gradient(900px 480px at 88% -6%, rgba(34, 211, 238, 0.1), transparent 58%),
-    radial-gradient(700px 420px at 50% 110%, rgba(99, 102, 241, 0.1), transparent 60%);
+  /* 极光背景：低透明度径向渐变，替代背景图，不拖慢首屏；颜色随主题切换 */
+  background-image: radial-gradient(1100px 520px at 12% -8%, var(--wd-glow-1), transparent 62%),
+    radial-gradient(900px 480px at 88% -6%, var(--wd-glow-2), transparent 58%),
+    radial-gradient(700px 420px at 50% 110%, var(--wd-glow-3), transparent 60%);
   background-attachment: fixed;
   background-repeat: no-repeat;
+  transition: background-color 0.35s ease;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
 ::selection {
-  color: #fff;
-  background: rgba(59, 130, 246, 0.45);
+  color: var(--wd-selection-text);
+  background: var(--wd-selection);
 }
 
 ::-webkit-scrollbar {

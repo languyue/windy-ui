@@ -30,14 +30,14 @@
 }
 
 .el-button--primary {
-  background: linear-gradient(135deg, #3b82f6, #2563eb);
+  background: linear-gradient(135deg, var(--wd-brand), var(--wd-brand-deep));
   border-color: transparent;
   color: #fff;
   box-shadow: 0 4px 14px -6px var(--wd-brand-glow);
 
   &:hover,
   &:focus {
-    background: linear-gradient(135deg, #60a5fa, #3b82f6);
+    background: linear-gradient(135deg, var(--wd-brand-hover), var(--wd-brand));
     border-color: transparent;
     color: #fff;
   }
@@ -112,7 +112,7 @@
 
 .el-button--primary.is-plain {
   background: transparent;
-  border-color: rgba(59, 130, 246, 0.5);
+  border-color: var(--wd-brand-ring);
   color: var(--wd-brand-hover);
   box-shadow: none;
 
@@ -532,7 +532,7 @@
   }
 
   &--striped .el-table__body tr.el-table__row--striped td.el-table__cell {
-    background-color: rgba(255, 255, 255, 0.02);
+    background-color: var(--wd-overlay);
   }
 
   &--border,
@@ -704,7 +704,7 @@
 /* ------------------------------------------------------------------- 标签 */
 .el-tag {
   background-color: var(--wd-brand-soft);
-  border-color: rgba(59, 130, 246, 0.3);
+  border-color: var(--wd-brand-ring);
   color: var(--wd-brand-hover);
 
   .el-tag__close {
@@ -807,8 +807,10 @@
   &__item {
     color: var(--wd-text-2);
 
-    &:hover,
-    &:focus {
+    /* theme-chalk 用 :not(.is-disabled):hover 把悬浮态写成 #ecf5ff，
+       特异性 (0,3,0) 高于普通 :hover，必须同级别选择器才能压住 */
+    &:not(.is-disabled):hover,
+    &:not(.is-disabled):focus {
       background-color: var(--wd-surface-2);
       color: var(--wd-text-1);
     }
@@ -818,35 +820,41 @@
     }
   }
 
-  .divided::before {
-    background-color: var(--wd-border);
+  /* 分隔项：theme-chalk 用 :before 铺 6px 写死的白底做留白，
+     暗色主题下会露出一条白条；分隔线本身也写死 #EBEEF5 */
+  &__item--divided {
+    border-top-color: var(--wd-border);
+
+    &::before {
+      background-color: transparent;
+    }
   }
 }
 
 .el-tooltip__popper.is-dark {
-  background: #1c2c48;
+  background: var(--wd-surface-3);
   color: var(--wd-text-1);
   border: 1px solid var(--wd-border);
   box-shadow: var(--wd-shadow-pop);
 
   &[x-placement^='top'] .popper__arrow,
   &[x-placement^='top'] .popper__arrow::after {
-    border-top-color: #1c2c48;
+    border-top-color: var(--wd-surface-3);
   }
 
   &[x-placement^='right'] .popper__arrow,
   &[x-placement^='right'] .popper__arrow::after {
-    border-right-color: #1c2c48;
+    border-right-color: var(--wd-surface-3);
   }
 
   &[x-placement^='bottom'] .popper__arrow,
   &[x-placement^='bottom'] .popper__arrow::after {
-    border-bottom-color: #1c2c48;
+    border-bottom-color: var(--wd-surface-3);
   }
 
   &[x-placement^='left'] .popper__arrow,
   &[x-placement^='left'] .popper__arrow::after {
-    border-left-color: #1c2c48;
+    border-left-color: var(--wd-surface-3);
   }
 }
 
@@ -983,6 +991,30 @@
 
   &__item:last-child .el-breadcrumb__inner {
     color: var(--wd-text-2);
+  }
+}
+
+/* 页头（el-page-header）：theme-chalk 把标题/返回按钮写死为 #303133，
+   暗色主题下几乎不可见，这里统一改为令牌取色 */
+.el-page-header {
+  &__left {
+    color: var(--wd-text-2);
+
+    &:hover {
+      color: var(--wd-brand-hover);
+    }
+  }
+
+  &__title {
+    color: inherit;
+    font-size: 14px;
+    font-weight: 400;
+  }
+
+  &__content {
+    color: var(--wd-text-1);
+    font-size: 15px;
+    font-weight: 600;
   }
 }
 

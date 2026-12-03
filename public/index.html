@@ -6,6 +6,31 @@
     <meta name="viewport" content="width=device-width,initial-scale=1.0" />
     <link rel="icon" href="<%= BASE_URL %>logo.svg" />
     <title><%= htmlWebpackPlugin.options.title %></title>
+    <script>
+      // 样式生效前先应用持久化的界面主题，并把首屏底色刷成主题底色。
+      // 否则 CSS 加载完成前浏览器会先画一帧白底，深色主题下就像页面“闪一下”。
+      ;(function () {
+        // 与 src/styles/tokens.less 中各主题的 --wd-bg 保持一致
+        var BOOT_BG = {
+          'deep-blue': '#0a101c',
+          obsidian: '#0d0b08',
+          aurora: '#0b0818',
+          emerald: '#06120d',
+          cyber: '#090514',
+          'intellij-light': '#f6f8fa',
+          'mono-light': '#f5f5f6',
+          'paper-light': '#faf5e9',
+          'fog-light': '#f5f6f9',
+        }
+        var theme = 'deep-blue'
+        try {
+          theme = localStorage.getItem('wd-theme') || theme
+        } catch (e) {}
+        var root = document.documentElement
+        root.setAttribute('data-theme', theme)
+        root.style.backgroundColor = BOOT_BG[theme] || BOOT_BG['deep-blue']
+      })()
+    </script>
   </head>
   <body>
     <noscript>

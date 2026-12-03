@@ -1108,7 +1108,7 @@ export default {
 .wi-type__item.is-active {
   background: var(--wd-brand-soft);
   color: var(--wd-brand-hover);
-  box-shadow: inset 0 0 0 1px rgba(59, 130, 246, 0.3);
+  box-shadow: inset 0 0 0 1px var(--wd-nav-ring);
 }
 
 .wi-tab {
@@ -1237,7 +1237,7 @@ export default {
   flex-wrap: wrap;
   gap: var(--wd-s2);
   padding: var(--wd-s2) var(--wd-s5);
-  background: rgba(255, 255, 255, 0.015);
+  background: var(--wd-overlay);
   border-bottom: 1px solid var(--wd-border);
 }
 
@@ -1415,7 +1415,7 @@ export default {
 }
 
 .wi-row.is-child {
-  background: rgba(255, 255, 255, 0.015);
+  background: var(--wd-overlay);
 }
 
 .wi-row.is-child .wi-cell--title {
@@ -1478,7 +1478,7 @@ export default {
 .type-chip.is-story {
   color: var(--wd-brand-hover);
   background: var(--wd-brand-soft);
-  border: 1px solid rgba(59, 130, 246, 0.3);
+  border: 1px solid var(--wd-brand-ring);
 }
 
 .status-pill {

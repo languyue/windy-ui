@@ -178,12 +178,12 @@ export default {
   padding: 48px 64px;
   overflow: hidden;
   background-color: var(--wd-bg);
-  /* 极光渐变与 body 一致，再叠一层 44px 细网格 */
-  background-image: linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
-    radial-gradient(1100px 520px at 12% -8%, rgba(59, 130, 246, 0.16), transparent 62%),
-    radial-gradient(900px 480px at 88% -6%, rgba(34, 211, 238, 0.1), transparent 58%),
-    radial-gradient(700px 420px at 50% 110%, rgba(99, 102, 241, 0.1), transparent 60%);
+  /* 极光渐变与 body 一致，再叠一层 44px 细网格；网格线与光晕颜色随主题切换 */
+  background-image: linear-gradient(var(--wd-grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--wd-grid-line) 1px, transparent 1px),
+    radial-gradient(1100px 520px at 12% -8%, var(--wd-glow-1), transparent 62%),
+    radial-gradient(900px 480px at 88% -6%, var(--wd-glow-2), transparent 58%),
+    radial-gradient(700px 420px at 50% 110%, var(--wd-glow-3), transparent 60%);
   background-size: 44px 44px, 44px 44px, auto, auto, auto;
   background-repeat: repeat, repeat, no-repeat, no-repeat, no-repeat;
 }
@@ -249,10 +249,10 @@ export default {
   margin: auto;
   padding: 40px 36px 56px;
   border-radius: 20px;
-  background: rgba(17, 26, 44, 0.72);
+  background: var(--wd-glass);
   backdrop-filter: blur(20px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: 0 24px 64px -24px rgba(0, 0, 0, 0.9);
+  border: 1px solid var(--wd-glass-border);
+  box-shadow: var(--wd-shadow-pop);
 }
 
 .login-card__logo {
@@ -336,5 +336,19 @@ export default {
     max-width: 420px;
     margin: auto var(--wd-s5);
   }
+}
+</style>
+
+<style lang="less">
+/*
+ * 亮色主题下换成深色 logo，避免白鲸鱼融进白底。
+ * 必须写在非 scoped 块里：scoped 块里的
+ * `:global(html[data-theme$='-light']) .login-brand__logo` 会被 vue-loader
+ * 编译成只剩 `html[data-theme$='-light']`（后代选择器被吞掉），
+ * 结果整张 logo 会以原始尺寸平铺到 <html> 上，刷新首屏闪一下大图。
+ */
+html[data-theme$='-light'] .login-brand__logo,
+html[data-theme$='-light'] .login-card__logo {
+  background-image: url('../../assets/windy.png');
 }
 </style>

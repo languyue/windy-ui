@@ -2251,7 +2251,7 @@ export default {
   }
 
   &.is-active {
-    border-color: rgba(59, 130, 246, 0.5);
+    border-color: var(--wd-brand-ring);
     background: var(--wd-brand-soft);
     color: var(--wd-brand-hover);
 
@@ -2657,13 +2657,13 @@ export default {
 }
 .param-pos.is-path {
   color: var(--wd-brand-cyan);
-  background: rgba(34, 211, 238, 0.1);
-  border-color: rgba(34, 211, 238, 0.26);
+  background: var(--wd-brand-cyan-soft);
+  border-color: var(--wd-brand-cyan-ring);
 }
 .param-pos.is-query {
   color: var(--wd-brand-hover);
   background: var(--wd-brand-soft);
-  border-color: rgba(59, 130, 246, 0.3);
+  border-color: var(--wd-brand-ring);
 }
 .param-pos.is-body {
   color: #c4b5fd;
