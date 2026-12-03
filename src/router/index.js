@@ -18,6 +18,7 @@ import Task from '../views/feature/task-manage.vue'
 import Space from '../views/demand/space.vue'
 import WorkItems from '../views/demand/work-items.vue'
 import DemandPage from '../views/demand/demand-page.vue'
+import IdeaPlugin from '../views/plugin/idea-plugin.vue'
 import RecordDetail from '../views/feature/record-detail.vue'
 import Service from '../views/service/service.vue'
 import ServiceApi from '../views/service/api.vue'
@@ -43,6 +44,12 @@ const subRoutes = [
     name: 'Space',
     auth: 'm10001',
     component: Space,
+  },
+  {
+    // 插件介绍页：先介绍能力与安装方式，再从页面跳转 JetBrains 市场
+    path: 'plugin',
+    name: 'IdeaPlugin',
+    component: IdeaPlugin,
   },
   {
     path: '',

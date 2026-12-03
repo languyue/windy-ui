@@ -15,7 +15,7 @@ export default [
         key: 'plugin',
         label: 'IDEA 插件',
         icon: 'el-icon-download',
-        external: 'https://plugins.jetbrains.com/plugin/25539-windy/versions?noRedirect=true',
+        path: '/plugin',
       },
     ],
   },
