@@ -1,54 +1,63 @@
 <template>
-  <div class="content">
-    <div class="background">
-      <div class="reset-div">
-        <div class="title">修改登录密码</div>
-        <div class="tip">
-          当前账号密码已被重置，请先修改密码后再继续使用 Windy。
-        </div>
-        <el-form
-          :model="resetForm"
-          :rules="resetRules"
-          ref="resetForm"
-          size="small"
-          label-width="80px"
-        >
-          <el-form-item label="用户">
-            {{ userName }}
-          </el-form-item>
-          <el-form-item label="原密码" prop="oldPassword">
-            <el-input
-              v-model="resetForm.oldPassword"
-              show-password
-              autocomplete="off"
-              placeholder="请输入当前登录使用的密码"
-            ></el-input>
-          </el-form-item>
-          <el-form-item label="新密码" prop="newPassword">
-            <el-input
-              v-model="resetForm.newPassword"
-              show-password
-              autocomplete="off"
-              placeholder="至少 6 位"
-            ></el-input>
-          </el-form-item>
-          <el-form-item label="确认密码" prop="confirmPassword">
-            <el-input
-              v-model="resetForm.confirmPassword"
-              show-password
-              autocomplete="off"
-              placeholder="再次输入新密码"
-            ></el-input>
-          </el-form-item>
-        </el-form>
-        <el-button
-          class="reset-btn"
-          type="primary"
-          :loading="isLoading"
-          @click="submit"
-          >确认修改</el-button
-        >
+  <div class="reset-page">
+    <div class="reset-card">
+      <div class="reset-card__logo"></div>
+      <h2 class="reset-card__title">修改登录密码</h2>
+      <p class="reset-card__subtitle">
+        当前账号密码已被重置，请先修改密码后再继续使用 Windy。
+      </p>
+
+      <div v-if="userName" class="reset-user">
+        <i class="el-icon-user"></i>
+        <span>当前账号</span>
+        <span class="reset-user__name">{{ userName }}</span>
       </div>
+
+      <el-form
+        :model="resetForm"
+        :rules="resetRules"
+        ref="resetForm"
+        size="large"
+        class="reset-form"
+        @submit.native.prevent
+      >
+        <el-form-item prop="oldPassword">
+          <el-input
+            v-model="resetForm.oldPassword"
+            show-password
+            autocomplete="off"
+            placeholder="请输入当前登录使用的密码"
+            prefix-icon="el-icon-lock"
+          ></el-input>
+        </el-form-item>
+        <el-form-item prop="newPassword">
+          <el-input
+            v-model="resetForm.newPassword"
+            show-password
+            autocomplete="off"
+            placeholder="新密码（至少 6 位）"
+            prefix-icon="el-icon-key"
+          ></el-input>
+        </el-form-item>
+        <el-form-item prop="confirmPassword">
+          <el-input
+            v-model="resetForm.confirmPassword"
+            show-password
+            autocomplete="off"
+            placeholder="再次输入新密码"
+            prefix-icon="el-icon-key"
+            @keyup.enter.native="submit"
+          ></el-input>
+        </el-form-item>
+      </el-form>
+
+      <el-button
+        class="reset-btn"
+        type="primary"
+        :loading="isLoading"
+        @click="submit"
+        >确认修改</el-button
+      >
     </div>
   </div>
 </template>
@@ -124,46 +133,103 @@ export default {
 }
 </script>
 <style lang="less" scoped>
-.content {
-  .reset-div {
-    position: absolute;
-    top: 20%;
-    left: 50%;
-    transform: translateX(-50%);
-    width: 460px;
-    padding: 30px 40px;
-    border-radius: 20px;
-    background-color: #fff;
+.reset-page {
+  position: relative;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 16px;
+  overflow: hidden;
+  background-color: var(--wd-bg);
+  /* 与登录页一致的极光渐变 + 44px 细网格，颜色随主题切换 */
+  background-image: linear-gradient(var(--wd-grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--wd-grid-line) 1px, transparent 1px),
+    radial-gradient(1100px 520px at 12% -8%, var(--wd-glow-1), transparent 62%),
+    radial-gradient(900px 480px at 88% -6%, var(--wd-glow-2), transparent 58%),
+    radial-gradient(700px 420px at 50% 110%, var(--wd-glow-3), transparent 60%);
+  background-size: 44px 44px, 44px 44px, auto, auto, auto;
+  background-repeat: repeat, repeat, no-repeat, no-repeat, no-repeat;
+}
 
-    .title {
-      font-size: 18px;
-      font-weight: 600;
-      text-align: center;
-      margin-bottom: 16px;
-    }
+.reset-card {
+  width: 420px;
+  max-width: 100%;
+  padding: 40px 36px;
+  border-radius: 20px;
+  background: var(--wd-glass);
+  backdrop-filter: blur(20px);
+  border: 1px solid var(--wd-glass-border);
+  box-shadow: var(--wd-shadow-pop);
+}
 
-    .tip {
-      color: #909399;
-      font-size: 12px;
-      line-height: 20px;
-      margin-bottom: 20px;
-    }
+.reset-card__logo {
+  width: 64px;
+  height: 64px;
+  margin: 0 auto var(--wd-s4);
+  background: url('../../assets/windy-white.png') no-repeat center center / contain;
+}
 
-    .reset-btn {
-      width: 100%;
-    }
+.reset-card__title {
+  margin: 0;
+  text-align: center;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--wd-text-1);
+}
+
+.reset-card__subtitle {
+  margin: 8px 0 0;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--wd-text-3);
+}
+
+.reset-user {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: var(--wd-s4);
+  padding: 8px var(--wd-s3);
+  border: 1px solid var(--wd-border);
+  border-radius: var(--wd-radius-sm);
+  background: var(--wd-overlay);
+  font-size: 13px;
+  color: var(--wd-text-3);
+
+  i {
+    color: var(--wd-text-3);
   }
+}
 
-  .background {
-    position: relative;
-    width: 100%;
-    height: 100vh;
-    overflow: hidden;
-    background-image: url('../../assets/background.jpeg');
-    background-size: cover;
-    background-repeat: no-repeat;
-    background-position: center;
-    background-color: #d8dae3;
+.reset-user__name {
+  color: var(--wd-text-1);
+  font-weight: 500;
+}
+
+.reset-form {
+  margin-top: var(--wd-s4);
+
+  ::v-deep .el-form-item {
+    margin-bottom: 18px;
   }
+}
+
+.reset-btn {
+  width: 100%;
+  height: 42px;
+  margin-top: var(--wd-s2);
+  letter-spacing: 0.05em;
+  font-size: 14px;
+}
+</style>
+
+<style lang="less">
+/* 亮色主题换成深色 logo，与登录页保持一致；
+   必须写在非 scoped 块里，scoped 块里的 :global 后代选择器会被编译丢弃 */
+html[data-theme$='-light'] .reset-card__logo {
+  background-image: url('../../assets/windy.png');
 }
 </style>
