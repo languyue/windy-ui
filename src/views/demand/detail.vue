@@ -501,7 +501,7 @@ import {
   softColor,
   DEFAULT_DEMAND_TAGS,
 } from '../../lib/tag'
-// import richText from '../../components/RichText.vue'
+
 export default {
   props: {
     demand: {
