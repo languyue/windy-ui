@@ -554,9 +554,12 @@
     color: var(--wd-text-3);
   }
 
+  /* 固定列容器本身不铺底色：空态或行数撑不满视口时，容器白底会在固定列位置
+     露出一条与页面底色不一致的白带。遮挡横向滚动内容依赖下面
+     fixed-body-wrapper 里 td 的白底，与容器背景无关 */
   &__fixed,
   &__fixed-right {
-    background-color: var(--wd-surface);
+    background-color: transparent;
 
     &::before {
       background-color: var(--wd-border);
