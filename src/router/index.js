@@ -28,6 +28,8 @@ import Monitor from '../views/service/monitor.vue'
 import Pipeline from '../views/pipeline/pipeline.vue'
 import PipeAction from '../views/pipeline/action.vue'
 import CodeChange from '../views/pipeline/codechange.vue'
+import PipelineWorkbench from '../views/pipeline/workbench.vue'
+import PipelineTemplate from '../views/pipeline/template.vue'
 import DemandMetrics from '../views/metrics/demand-metrics.vue'
 
 Vue.use(VueRouter)
@@ -74,6 +76,20 @@ const subRoutes = [
     name: 'Pipeline',
     auth: 'm10005',
     component: Pipeline,
+  },
+  {
+    // 发布工作台：按服务 + 开发/预发/生产三个阶段的视角看执行历史
+    path: 'pipeline/workbench',
+    name: 'PipelineWorkbench',
+    auth: 'm10005',
+    component: PipelineWorkbench,
+  },
+  {
+    // 流水线模版：模版编排与复制到服务，暂复用 m10006 避免后端未授权码时被拦截
+    path: 'pipeline/template',
+    name: 'PipelineTemplate',
+    auth: 'm10006',
+    component: PipelineTemplate,
   },
   {
     path: 'pipe/action',

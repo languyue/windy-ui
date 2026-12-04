@@ -34,6 +34,8 @@ export default [
     auth: 'm10017',
     items: [
       { key: 'code-change', label: '变更列表', icon: 'el-icon-s-order', path: '/code/change', auth: 'm10004' },
+      { key: 'pipeline-workbench', label: '发布工作台', icon: 'el-icon-s-promotion', path: '/pipeline/workbench', auth: 'm10005' },
+      { key: 'pipeline-template', label: '流水线模版', icon: 'el-icon-copy-document', path: '/pipeline/template', auth: 'm10006' },
       { key: 'pipeline-list', label: '流水线', icon: 'el-icon-share', path: '/pipeline', auth: 'm10005' },
       { key: 'pipe-action', label: '流水线节点', icon: 'el-icon-coin', path: '/pipe/action', auth: 'm10006' },
     ],
