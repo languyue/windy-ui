@@ -94,6 +94,7 @@
         </el-table>
         <div>
           <el-pagination
+            hide-on-single-page
             :page-size="10"
             :current-page="taskCurrentPage"
             @current-change="taskPageChange"
@@ -167,6 +168,7 @@
         <!-- 执行记录表格结束 -->
         <div>
           <el-pagination
+            hide-on-single-page
             :page-size="10"
             :current-page="recordCurrentPage"
             @current-change="recordPageChange"

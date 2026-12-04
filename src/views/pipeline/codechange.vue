@@ -108,14 +108,14 @@
             </el-table-column>
           </el-table>
         </div>
-        <div class="pagination">
+        <div v-if="codeTotal > 10" class="pagination">
           <el-pagination
+            hide-on-single-page
             @size-change="handleSizeChange"
             @current-change="handlePageChange"
             :current-page.sync="currentPage"
             :page-sizes="[10, 20, 50]"
             :page-size="10"
-            :hide-on-single-page="false"
             layout="sizes, prev, pager, next"
             :total="codeTotal"
           >

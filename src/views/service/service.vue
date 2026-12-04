@@ -79,8 +79,9 @@
         </el-table-column>
       </el-table>
 
-      <div class="pager">
+      <div v-if="totalSize > 10" class="pager">
         <el-pagination
+          hide-on-single-page
           background
           layout="total, prev, pager, next"
           :page-size="10"

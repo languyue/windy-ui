@@ -71,6 +71,7 @@
                 </el-table-column>
               </el-table>
               <el-pagination
+                hide-on-single-page
                 @size-change="handleUserSizeChange"
                 @current-change="handleUserPageChange"
                 :current-page="groupUserPage"
@@ -105,6 +106,7 @@
                   </el-table-column>
                 </el-table>
                 <el-pagination
+                  hide-on-single-page
                   @size-change="handleUserSizeChange"
                   @current-change="handleUserPageChange"
                   :current-page="groupUserPage"

@@ -29,6 +29,7 @@
       </el-table-column>
     </el-table>
     <el-pagination
+      hide-on-single-page
       @size-change="handleRoleSizeChange"
       @current-change="handleRolePageChange"
       :current-page="rolePage"

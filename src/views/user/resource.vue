@@ -37,6 +37,7 @@
       </el-table-column>
     </el-table>
     <el-pagination
+      hide-on-single-page
       @size-change="handleResourceSizeChange"
       @current-change="handleResourcePageChange"
       :current-page="resourcePage"

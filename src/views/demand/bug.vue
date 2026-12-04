@@ -138,8 +138,9 @@
           </template>
         </el-table-column>
       </el-table>
-      <div class="pagination">
+      <div v-if="total > 10" class="pagination">
         <el-pagination
+          hide-on-single-page
           @size-change="handleSizeChange"
           @current-change="handlePageChange"
           :current-page.sync="currentPage"

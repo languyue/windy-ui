@@ -66,6 +66,7 @@
             </el-table-column>
           </el-table>
           <el-pagination
+            hide-on-single-page
             layout="prev, pager, next"
             :current-page="currentNodePage"
             @current-change="changeNodePage"
@@ -141,6 +142,7 @@
             </el-table-column>
           </el-table>
           <el-pagination
+            hide-on-single-page
             layout="prev, pager, next"
             :current-page="currentPage"
             @current-change="changePage"

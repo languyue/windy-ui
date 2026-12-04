@@ -533,6 +533,7 @@
         </el-table-column>
       </el-table>
       <el-pagination
+        hide-on-single-page
         @size-change="handleRecordSizeChange"
         @current-change="handleRecordPageChange"
         :current-page.sync="recordPage"

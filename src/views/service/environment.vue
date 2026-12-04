@@ -64,8 +64,9 @@
           </el-card>
         </el-col>
       </el-row>
-      <div class="page-index">
+      <div v-if="totalSize > 10" class="page-index">
         <el-pagination
+          hide-on-single-page
           :page-size="10"
           :current-page="currentPage"
           @current-change="pageChange"

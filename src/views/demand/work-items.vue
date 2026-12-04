@@ -330,8 +330,9 @@
         </div>
       </div>
 
-      <div class="pager">
+      <div v-if="total > pageSize" class="pager">
         <el-pagination
+          hide-on-single-page
           background
           layout="total, prev, pager, next"
           :page-size="pageSize"

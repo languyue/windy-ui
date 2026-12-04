@@ -184,6 +184,7 @@
       </el-table>
       <div>
         <el-pagination
+          hide-on-single-page
           :page-size="10"
           :current-page="currentPage"
           @current-change="pageChange"
