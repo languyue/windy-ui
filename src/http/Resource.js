@@ -39,6 +39,19 @@ export default {
         })
     })
   },
+  getUserResources() {
+    return new Promise((resolve, reject) => {
+      let url = `/v1/devops/user/resources`
+      http
+        .get(url)
+        .then((res) => {
+          resolve(res)
+        })
+        .catch((e) => {
+          reject(e)
+        })
+    })
+  },
   getRoleResources(roleId) {
     return new Promise((resolve, reject) => {
       let url = `/v1/devops/roles/${roleId}/resources`
