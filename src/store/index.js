@@ -11,6 +11,8 @@ export default new Vuex.Store({
     intervalIds: [],
     serviceId: '',
     rbacList: [],
+    // 菜单权限是否已拉取完成：未加载前不渲染菜单、不放行路由
+    rbacLoaded: false,
   },
   mutations: {
     UPDATE_CASE_CONTEXT(state, item) {
@@ -30,6 +32,9 @@ export default new Vuex.Store({
     },
     UPDATE_RBAC_LIST(state, item) {
       state.rbacList = item
+    },
+    UPDATE_RBAC_LOADED(state, loaded) {
+      state.rbacLoaded = !!loaded
     },
   },
   actions: {},

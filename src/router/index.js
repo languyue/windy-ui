@@ -18,6 +18,7 @@ import Task from '../views/feature/task-manage.vue'
 import Space from '../views/demand/space.vue'
 import WorkItems from '../views/demand/work-items.vue'
 import DemandPage from '../views/demand/demand-page.vue'
+import BoardPage from '../views/demand/board-page.vue'
 import IdeaPlugin from '../views/plugin/idea-plugin.vue'
 import RecordDetail from '../views/feature/record-detail.vue'
 import Service from '../views/service/service.vue'
@@ -25,10 +26,10 @@ import ServiceApi from '../views/service/api.vue'
 import Environment from '../views/service/environment.vue'
 import System from '../views/service/system.vue'
 import Monitor from '../views/service/monitor.vue'
-import Pipeline from '../views/pipeline/pipeline.vue'
 import PipeAction from '../views/pipeline/action.vue'
 import CodeChange from '../views/pipeline/codechange.vue'
 import PipelineWorkbench from '../views/pipeline/workbench.vue'
+import PipelineArtifact from '../views/pipeline/artifact.vue'
 import PipelineTemplate from '../views/pipeline/template.vue'
 import DemandMetrics from '../views/metrics/demand-metrics.vue'
 
@@ -72,17 +73,40 @@ const subRoutes = [
     component: CodeChange,
   },
   {
-    path: 'pipeline',
-    name: 'Pipeline',
-    auth: 'm10005',
-    component: Pipeline,
+    // 发布工作台：阶段按环境隔离成独立页面，默认进入开发阶段
+    path: 'pipeline/workbench',
+    redirect: '/pipeline/workbench/dev',
   },
   {
-    // 发布工作台：按服务 + 开发/预发/生产三个阶段的视角看执行历史
-    path: 'pipeline/workbench',
-    name: 'PipelineWorkbench',
+    // 发布工作台 - 开发环境：服务自主维护
+    path: 'pipeline/workbench/dev',
+    name: 'PipelineWorkbenchDev',
     auth: 'm10005',
     component: PipelineWorkbench,
+    meta: { stage: 'dev' },
+  },
+  {
+    // 发布工作台 - 预发环境：上线前验证，平台统一维护
+    path: 'pipeline/workbench/staging',
+    name: 'PipelineWorkbenchStaging',
+    auth: 'm10005',
+    component: PipelineWorkbench,
+    meta: { stage: 'staging' },
+  },
+  {
+    // 发布工作台 - 生产环境：线上发布，平台统一维护
+    path: 'pipeline/workbench/prod',
+    name: 'PipelineWorkbenchProd',
+    auth: 'm10005',
+    component: PipelineWorkbench,
+    meta: { stage: 'prod' },
+  },
+  {
+    // 制品库：按服务查看不可变制品与部署记录，归属发布管理模块
+    path: 'pipeline/artifact',
+    name: 'PipelineArtifact',
+    auth: 'm10005',
+    component: PipelineArtifact,
   },
   {
     // 流水线模版：模版编排与复制到服务，暂复用 m10006 避免后端未授权码时被拦截
@@ -173,6 +197,11 @@ const routes = [
     component: Login,
   },
   {
+    // 旧炫酷版预览地址重定向到正式登录页
+    path: '/login-cool',
+    redirect: '/login',
+  },
+  {
     path: '/permission',
     name: 'NoPermission',
     component: NoPermission,
@@ -194,6 +223,12 @@ const routes = [
     component: DemandPage,
   },
   {
+    // 看板独立页：新标签页打开，只展示看板，不套侧边栏 / 顶栏
+    path: '/board/:spaceId/:iterationId',
+    name: 'BoardPage',
+    component: BoardPage,
+  },
+  {
     path: '/user',
     name: 'User',
     component: User,
@@ -213,16 +248,16 @@ const router = new VueRouter({
 
 // 菜单权限只存在 Vuex 内存里，刷新后为空。此前守卫在列表为空时直接放行，
 // 意味着刷新后手输 URL 就能绕过前端权限，所以判定前补拉一次。
-// 并发导航共用同一个请求；拉取失败按空列表处理，权限的最终裁决仍在后端。
+// 并发导航共用同一个请求；只有接口成功返回且明确无权限才去 /permission，
+// token 过期/无效/请求异常等登录态失效一律去登录页。
 let rbacLoading = null
 
 function ensureRbacList() {
-  const cached = store.state.rbacList
-  if (cached && cached.length > 0) {
-    return Promise.resolve(cached)
+  if (store.state.rbacLoaded) {
+    return Promise.resolve({ status: 'ok', list: store.state.rbacList || [] })
   }
   if (!cookies.get('token')) {
-    return Promise.resolve([])
+    return Promise.resolve({ status: 'unauthorized', list: [] })
   }
   if (!rbacLoading) {
     rbacLoading = resourceApi
@@ -230,9 +265,18 @@ function ensureRbacList() {
       .then((res) => {
         const array = (res.data || []).map((element) => element.content)
         store.commit('UPDATE_RBAC_LIST', array)
-        return array
+        store.commit('UPDATE_RBAC_LOADED', true)
+        return { status: 'ok', list: array }
       })
-      .catch(() => [])
+      .catch((error) => {
+        const resData = error && error.response ? error.response.data : null
+        // 已登录但后端明确返回「用户没有权限」
+        if (resData && resData.code == 'Auth.000005') {
+          return { status: 'forbidden', list: [] }
+        }
+        // 其余失败都按登录态失效处理，不缓存空权限，也不误判为无权限
+        return { status: 'unauthorized', list: [] }
+      })
       .then((result) => {
         rbacLoading = null
         return result
@@ -248,9 +292,20 @@ router.beforeEach((to, from, next) => {
     next()
     return
   }
-  ensureRbacList().then((rbacList) => {
-    if (rbacList.length > 0 && !rbacList.includes(matched.auth)) {
-      // 没有该路由权限时跳到提示页，避免用户对着空白菜单猜
+  if (!cookies.get('token')) {
+    // 未登录时去登录页，不能误判为「没有权限」
+    next({ path: '/login', query: { redirect: to.fullPath } })
+    return
+  }
+  ensureRbacList().then((result) => {
+    if (result.status === 'unauthorized') {
+      // token 过期/异常或权限接口异常：清掉可能残留的 token，回登录页
+      cookies.remove('token')
+      next({ path: '/login', query: { redirect: to.fullPath } })
+      return
+    }
+    if (result.status === 'forbidden' || !result.list.includes(matched.auth)) {
+      // 已登录且后端明确无权限，或菜单权限列表里没有该路由权限码
       next('/permission')
       return
     }

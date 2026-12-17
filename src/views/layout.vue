@@ -87,9 +87,14 @@
                 </div>
               </div>
             </div>
-            <a slot="reference" class="app-theme-trigger" title="切换界面主题">
+            <a
+              slot="reference"
+              class="app-theme-trigger"
+              :title="`切换界面主题（当前：${currentTheme.name}）`"
+            >
               <i class="el-icon-brush"></i>
-              <span>主题</span>
+              <span class="app-theme-trigger__label">主题</span>
+              <span class="app-theme-trigger__name">{{ currentTheme.name }}</span>
             </a>
           </el-popover>
           <a
@@ -98,7 +103,7 @@
             target="_blank"
             rel="noopener"
           >
-            <img src="../assets/github-mark.svg" width="18" height="18" alt="GitHub" />
+            <img :src="githubMarkUrl" width="18" height="18" alt="GitHub" />
           </a>
           <el-divider direction="vertical"></el-divider>
           <el-dropdown trigger="click" @command="handleClick">
@@ -146,6 +151,9 @@ import cookies from 'js-cookie'
 // 侧边栏只显示 26px 高，用缩好的小图，避免每次刷新都要下载/解码 50~128KB 的大图
 import imageLogoLight from '../assets/windy-mark-white.png'
 import imageLogoDark from '../assets/windy-mark.png'
+// GitHub 官方 Invertocat 标志：白色用于暗色主题，黑色用于亮色主题
+import imageGithubLight from '../assets/github-mark.svg'
+import imageGithubDark from '../assets/github-mark-black.svg'
 import menuList from '../lib/menu'
 import { THEMES, getTheme, getThemeMeta, applyTheme } from '../lib/theme'
 import monitor from './service/monitor.vue'
@@ -164,9 +172,17 @@ export default {
     }
   },
   computed: {
+    // 当前主题元信息，用于顶栏按钮展示当前主题名称
+    currentTheme() {
+      return getThemeMeta(this.theme)
+    },
     // 暗色主题用白色 logo，亮色主题换回深色 logo
     logoUrl() {
       return getThemeMeta(this.theme).dark ? imageLogoLight : imageLogoDark
+    },
+    // 顶栏 GitHub 图标随主题明暗切换，避免亮色背景上看不见白色图标
+    githubMarkUrl() {
+      return getThemeMeta(this.theme).dark ? imageGithubLight : imageGithubDark
     },
     themeGroups() {
       return [
@@ -176,21 +192,32 @@ export default {
     },
     menuGroups() {
       const rbac = this.$store.state.rbacList || []
-      // rbac 为空（尚未加载）时全部展示，与 v-auth 指令的既有行为保持一致
-      const allow = (code) => rbac.length === 0 || !code || rbac.includes(code)
+      // 权限未加载完成前不渲染菜单项，加载后按实际权限码过滤，避免空列表时展示全部
+      if (!this.$store.state.rbacLoaded) return []
+      const allow = (code) => !code || rbac.includes(code)
       return menuList
         .filter((g) => allow(g.auth))
         .map((g) => ({ ...g, items: g.items.filter((i) => allow(i.auth)) }))
         .filter((g) => g.items.length > 0)
     },
+    // 当前命中的菜单项：子路由（如 /pipeline/workbench/dev）按最长前缀归属到所属菜单，
+    // 避免 /pipeline/workbench/dev 同时命中 /pipeline 与 /pipeline/workbench
+    activeMenu() {
+      const path = this.$route.path
+      const items = menuList.flatMap((g) =>
+        g.title
+          ? g.items.map((i) => ({ ...i, group: g.title }))
+          : g.items.map((i) => ({ ...i, group: '' }))
+      )
+      const exact = items.find((i) => i.path === path)
+      if (exact) return exact
+      const matched = items
+        .filter((i) => path.indexOf(i.path + '/') === 0)
+        .sort((a, b) => b.path.length - a.path.length)
+      return matched[0] || null
+    },
     breadcrumb() {
-      const hit = menuList
-        .flatMap((g) =>
-          g.title
-            ? g.items.map((i) => ({ ...i, group: g.title }))
-            : g.items.map((i) => ({ ...i, group: '' }))
-        )
-        .find((i) => i.path === this.$route.path)
+      const hit = this.activeMenu
       if (!hit) return this.$route.name ? [this.$route.name] : []
       return hit.group ? [hit.group, hit.label] : [hit.label]
     },
@@ -201,17 +228,21 @@ export default {
   },
   methods: {
     getUserMenus() {
-      resourceApi.getUserMenuList().then((res) => {
-        let array = []
-        res.data.forEach((element) => {
-          array.push(element.content)
+      resourceApi
+        .getUserMenuList()
+        .then((res) => {
+          const array = (res.data || []).map((element) => element.content)
+          this.$store.commit('UPDATE_RBAC_LIST', array)
+          this.$store.commit('UPDATE_RBAC_LOADED', true)
         })
-
-        this.$store.commit('UPDATE_RBAC_LIST', array)
-      })
+        .catch(() => {
+          // 拉取失败不缓存空权限，下一次导航由路由守卫重试
+          this.$store.commit('UPDATE_RBAC_LIST', [])
+          this.$store.commit('UPDATE_RBAC_LOADED', false)
+        })
     },
     isActive(item) {
-      return item.path === this.$route.path
+      return !!this.activeMenu && this.activeMenu.key === item.key
     },
     toggleAside() {
       this.collapsed = !this.collapsed
@@ -228,7 +259,7 @@ export default {
         this.showDrawer = true
         return
       }
-      if (item.path === this.$route.path) return // 避免重复导航报错
+      if (this.isActive(item)) return // 当前已在该菜单或其子页面，避免重复导航报错
       this.$router.push({ path: item.path })
     },
     handleClick(command) {
@@ -236,6 +267,8 @@ export default {
         userApi.logout().then(() => {
           cookies.remove('token')
           this.$store.commit('UPDATE_SERVICE_ID', '')
+          this.$store.commit('UPDATE_RBAC_LIST', [])
+          this.$store.commit('UPDATE_RBAC_LOADED', false)
           this.$router.push({ path: '/login' })
         })
       }
@@ -530,7 +563,7 @@ export default {
   opacity: 1;
 }
 
-/* 顶栏主题切换按钮：图标 + 文字，带描边的胶囊样式更醒目 */
+/* 顶栏主题切换按钮：图标 + 当前主题名，带描边的胶囊样式更醒目 */
 .app-theme-trigger {
   display: flex;
   align-items: center;
@@ -553,9 +586,32 @@ export default {
   font-size: 15px;
 }
 
+.app-theme-trigger__name {
+  position: relative;
+  padding-left: 7px;
+  font-weight: 500;
+  color: var(--wd-text-1);
+  transition: color 0.16s ease;
+}
+
+.app-theme-trigger__name::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 1px;
+  height: 11px;
+  transform: translateY(-50%);
+  background: var(--wd-border-strong);
+}
+
 .app-theme-trigger:hover {
   background: var(--wd-brand-soft);
   border-color: var(--wd-brand-ring);
+  color: var(--wd-brand-hover);
+}
+
+.app-theme-trigger:hover .app-theme-trigger__name {
   color: var(--wd-brand-hover);
 }
 

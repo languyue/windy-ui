@@ -34,10 +34,20 @@ export default [
     auth: 'm10017',
     items: [
       { key: 'code-change', label: '变更列表', icon: 'el-icon-s-order', path: '/code/change', auth: 'm10004' },
-      { key: 'pipeline-workbench', label: '发布工作台', icon: 'el-icon-s-promotion', path: '/pipeline/workbench', auth: 'm10005' },
       { key: 'pipeline-template', label: '流水线模版', icon: 'el-icon-copy-document', path: '/pipeline/template', auth: 'm10006' },
-      { key: 'pipeline-list', label: '流水线', icon: 'el-icon-share', path: '/pipeline', auth: 'm10005' },
       { key: 'pipe-action', label: '流水线节点', icon: 'el-icon-coin', path: '/pipe/action', auth: 'm10006' },
+    ],
+  },
+  {
+    // 发布模块独立成组：开发 / 预发 / 生产各自是一个菜单和独立页面
+    key: 'release',
+    title: '发布管理',
+    auth: 'm10005',
+    items: [
+      { key: 'release-dev', label: '开发环境', icon: 'el-icon-edit-outline', path: '/pipeline/workbench/dev', auth: 'm10005' },
+      { key: 'release-staging', label: '预发环境', icon: 'el-icon-s-claim', path: '/pipeline/workbench/staging', auth: 'm10005' },
+      { key: 'release-prod', label: '生产环境', icon: 'el-icon-warning-outline', path: '/pipeline/workbench/prod', auth: 'm10005' },
+      { key: 'release-artifact', label: '制品库', icon: 'el-icon-box', path: '/pipeline/artifact', auth: 'm10005' },
     ],
   },
   {
@@ -57,7 +67,7 @@ export default [
     auth: 'm10019',
     items: [
       { key: 'system', label: '系统配置', icon: 'el-icon-s-tools', path: '/system', auth: 'm10011' },
-      { key: 'rbac', label: '组织权限管理', icon: 'el-icon-s-check', path: '/rbac', auth: 'm10012' },
+      { key: 'rbac', label: '用户角色管理', icon: 'el-icon-user', path: '/rbac', auth: 'm10012' },
       { key: 'env', label: '环境管理', icon: 'el-icon-place', path: '/env', auth: 'm10013' },
       { key: 'monitor', label: '监控', icon: 'el-icon-monitor', path: '/monitor', auth: 'm10014', drawer: 'monitor' },
     ],
