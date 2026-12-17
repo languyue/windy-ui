@@ -63,10 +63,14 @@ export default {
         .then((res) => {
           const array = (res.data || []).map((element) => element.content)
           this.$store.commit('UPDATE_RBAC_LIST', array)
+          this.$store.commit('UPDATE_RBAC_LOADED', true)
         })
-        .catch(() => {})
+        .catch(() => {
+          this.$store.commit('UPDATE_RBAC_LIST', [])
+          this.$store.commit('UPDATE_RBAC_LOADED', false)
+        })
         .then(() => {
-          this.$router.replace('/')
+          this.$router.replace('/workbench')
         })
     },
   },
@@ -82,10 +86,10 @@ export default {
   display: flex;
   align-items: center;
   justify-content: center;
-  background-color: #f5f7fa;
+  background-color: var(--wd-bg);
 }
 .loading-text {
-  color: #909399;
+  color: var(--wd-text-2);
   font-size: 14px;
 }
 </style>
