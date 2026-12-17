@@ -92,9 +92,26 @@ export default {
         })
     })
   },
-  deleteMember(spaceId, userId) {
+  // 移除前检查成员在空间下未完成的需求、缺陷数量
+  checkMemberUnfinished(spaceId, userId) {
+    return new Promise((resolve, reject) => {
+      let url = `/v1/devops/spaces/${spaceId}/members/${userId}/unfinished`
+      http
+        .get(url)
+        .then((res) => {
+          resolve(res)
+        })
+        .catch((e) => {
+          reject(e)
+        })
+    })
+  },
+  deleteMember(spaceId, userId, force) {
     return new Promise((resolve, reject) => {
       let url = `/v1/devops/spaces/${spaceId}/members/${userId}`
+      if (force) {
+        url += '?force=true'
+      }
       http
         .delete(url)
         .then((res) => {

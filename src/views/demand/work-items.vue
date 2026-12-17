@@ -66,22 +66,45 @@
         </div>
 
         <div class="wi-toolbar__right">
-          <div class="wi-space">
+          <button
+            class="wi-expiry-tip"
+            :class="{
+              'is-overdue': expiryOverdue.length > 0,
+              'is-soon': !expiryOverdue.length && expirySoon.length > 0,
+            }"
+            @click="openExpiryDialog"
+          >
+            <i class="el-icon-warning-outline" />
+            <span class="wi-expiry-tip__label">临期提醒</span>
+            <b v-if="expiryOverdue.length" class="wi-expiry-tip__badge is-overdue">
+              已过期 {{ expiryOverdue.length }}
+            </b>
+            <b v-if="expirySoon.length" class="wi-expiry-tip__badge is-soon">
+              即将过期 {{ expirySoon.length }}
+            </b>
+          </button>
+
+          <div
+            class="wi-space"
+            :class="{ 'is-disabled': groupBy !== 'space' }"
+            :title="groupBy === 'space' ? '' : '优先级视图按全部空间统计'"
+          >
             <i class="el-icon-folder-opened wi-space__icon" />
             <span class="wi-space__label">空间：</span>
             <el-select
               v-model="filters.spaceId"
               size="mini"
               class="wi-space__select"
-              placeholder="所有"
+              :placeholder="allSpaces.length ? '所有' : '暂无可选空间'"
+              :disabled="groupBy !== 'space' || !allSpaces.length"
               @change="search"
             >
               <el-option label="所有" value="" />
               <el-option
-                v-for="s in spaceOptions"
-                :key="s.key"
-                :label="s.label"
-                :value="s.key"
+                v-for="s in allSpaces"
+                :key="s.spaceId"
+                :label="s.spaceName"
+                :value="s.spaceId"
               />
             </el-select>
           </div>
@@ -260,11 +283,7 @@
                 >
                   <span
                     class="status-pill is-editable"
-                    :style="{
-                      color: row.item.statusColor,
-                      borderColor: soft(row.item.statusColor, 0.45),
-                      backgroundColor: soft(row.item.statusColor, 0.12),
-                    }"
+                    :style="statusStyle(row.item.statusColor)"
                     >{{ row.item.statusName }}</span
                   >
                   <el-dropdown-menu slot="dropdown">
@@ -343,6 +362,83 @@
       </div>
     </data-card>
 
+    <!-- 临期提醒：用户点击提示后查看，按「已过期 / 3 天内即将过期」分区展示 -->
+    <el-dialog
+      :visible.sync="showExpiryDialog"
+      width="780px"
+      title="临期提醒"
+      class="wi-expiry-dialog"
+      append-to-body
+    >
+      <div v-loading="expiryLoading" class="wi-expiry-body">
+        <template v-if="expiryOverdue.length || expirySoon.length">
+          <div v-if="expiryOverdue.length" class="wi-expiry-section">
+            <div class="wi-expiry-section__head is-overdue">
+              <i class="el-icon-warning-outline" />
+              <span>已过期</span>
+              <em>{{ expiryOverdue.length }}</em>
+            </div>
+            <div
+              v-for="item in expiryOverdue"
+              :key="item.type + '-' + item.id"
+              class="wi-expiry-row"
+              @click="viewExpiryItem(item)"
+            >
+              <span class="type-chip" :class="'is-' + item.type">{{
+                item.type === 'bug' ? 'BUG' : 'STORY'
+              }}</span>
+              <span class="wi-expiry-row__title" :title="item.title">{{ item.title }}</span>
+              <span
+                class="status-pill"
+                :style="statusStyle(item.statusColor)"
+                >{{ item.statusName }}</span
+              >
+              <span class="wi-expiry-row__space" :title="item.spaceName">{{
+                item.spaceName || '-'
+              }}</span>
+              <span class="wi-expiry-row__date text-mono">{{ fmtDay(item.expectTime) }}</span>
+              <span class="wi-expiry-row__diff is-overdue">{{ expiryTagText(item) }}</span>
+            </div>
+          </div>
+
+          <div v-if="expirySoon.length" class="wi-expiry-section">
+            <div class="wi-expiry-section__head is-soon">
+              <i class="el-icon-time" />
+              <span>即将过期（3 天内）</span>
+              <em>{{ expirySoon.length }}</em>
+            </div>
+            <div
+              v-for="item in expirySoon"
+              :key="item.type + '-' + item.id"
+              class="wi-expiry-row"
+              @click="viewExpiryItem(item)"
+            >
+              <span class="type-chip" :class="'is-' + item.type">{{
+                item.type === 'bug' ? 'BUG' : 'STORY'
+              }}</span>
+              <span class="wi-expiry-row__title" :title="item.title">{{ item.title }}</span>
+              <span
+                class="status-pill"
+                :style="statusStyle(item.statusColor)"
+                >{{ item.statusName }}</span
+              >
+              <span class="wi-expiry-row__space" :title="item.spaceName">{{
+                item.spaceName || '-'
+              }}</span>
+              <span class="wi-expiry-row__date text-mono">{{ fmtDay(item.expectTime) }}</span>
+              <span class="wi-expiry-row__diff is-soon">{{ expiryTagText(item) }}</span>
+            </div>
+          </div>
+        </template>
+
+        <div v-else-if="!expiryLoading" class="wi-expiry-empty">
+          <i class="el-icon-circle-check" />
+          <span class="wi-expiry-empty__title">暂无临期数据</span>
+          <span class="wi-expiry-empty__sub">当前没有已过期或 3 天内即将过期的待办</span>
+        </div>
+      </div>
+    </el-dialog>
+
     <!-- 创建工作项：沿用需求/缺陷表单，空间在弹窗头部选 -->
     <el-dialog
       :visible.sync="showCreateDialog"
@@ -383,9 +479,14 @@
           </div>
         </div>
       </div>
+      <div v-if="!allSpaces.length" class="wi-create-dialog__empty">
+        <i class="el-icon-warning-outline" />
+        <span>暂无可选空间，请先创建空间或联系空间管理员邀请</span>
+      </div>
       <demand-create
         v-if="showCreateDialog && createType === 'story'"
         :space="createSpaceId"
+        :disabled="!allSpaces.length"
         @created="onWorkItemCreated"
         @cancel="showCreateDialog = false"
       />
@@ -393,6 +494,7 @@
         v-else-if="showCreateDialog"
         :edit="false"
         :space="createSpaceId"
+        :disabled="!allSpaces.length"
         @cancel="onWorkItemCreated"
       />
     </el-dialog>
@@ -431,10 +533,14 @@
       <bug-detail
         v-if="showBugDetail"
         :bug="bugId"
-        :edit="true"
+        :edit="false"
         :space="bugSpaceId"
         :iteration="bugIterationId"
+        :prev-id="prevBugId"
+        :next-id="nextBugId"
+        @change="onBugSwitch"
         @cancel="showBugDetail = false"
+        @updated="onDetailUpdated"
       />
     </el-dialog>
   </div>
@@ -451,6 +557,7 @@ import DemandApi from '../../http/DemandApi'
 import BugApi from '../../http/BugApi'
 import workbenchLocal from '../../lib/workbench-local'
 import source, { usingMock } from '../../lib/work-item-source'
+import { statusPillStyle } from '../../lib/tag'
 
 export default {
   name: 'WorkItems',
@@ -463,7 +570,6 @@ export default {
       counts: { todo: 0, done: 0, created: 0, all: 0 },
       groupCounts: [],
       statusOptions: [],
-      spaceOptions: [],
       loading: false,
       // 查询条件
       workType: 'story',
@@ -518,6 +624,11 @@ export default {
       createType: 'story',
       createSpaceId: '',
       allSpaces: [],
+      // 临期提醒：当前用户未完成且预计结束时间在 3 天内（含已过期）的工作项
+      showExpiryDialog: false,
+      expiryLoading: false,
+      expiryOverdue: [],
+      expirySoon: [],
     }
   },
   computed: {
@@ -561,6 +672,22 @@ export default {
       const index = this.demandNavList.indexOf(this.demandId)
       return index > -1 && index < this.demandNavList.length - 1
         ? this.demandNavList[index + 1]
+        : ''
+    },
+    // 缺陷详情头部上下切换：只在当前列表的缺陷行里找
+    bugNavList() {
+      return this.displayRows
+        .filter((row) => row.kind === 'row' && row.item.type === 'bug')
+        .map((row) => row.item.id)
+    },
+    prevBugId() {
+      const index = this.bugNavList.indexOf(this.bugId)
+      return index > 0 ? this.bugNavList[index - 1] : ''
+    },
+    nextBugId() {
+      const index = this.bugNavList.indexOf(this.bugId)
+      return index > -1 && index < this.bugNavList.length - 1
+        ? this.bugNavList[index + 1]
         : ''
     },
     moreLabel() {
@@ -620,10 +747,10 @@ export default {
   },
   created() {
     this.loadStatusOptions()
-    this.loadSpaceOptions()
     this.loadAllSpaces()
     this.fetchCounts()
     this.refresh()
+    this.loadExpiryReminder()
     window.addEventListener('keydown', this.handleHotkey)
   },
   beforeDestroy() {
@@ -640,7 +767,8 @@ export default {
         name: this.filters.name || '',
         status: this.filters.status || '',
         level: this.filters.level || '',
-        spaceId: this.filters.spaceId || '',
+        // 优先级视图查当前用户全部空间的需求 / 缺陷，不按空间过滤
+        spaceId: this.groupBy === 'space' ? this.filters.spaceId || '' : '',
         createTimeStart: created.start,
         createTimeEnd: created.end,
         expectTimeStart: expect.start,
@@ -678,7 +806,10 @@ export default {
     },
     fetchCounts() {
       source
-        .queryCounts({ type: this.workType, spaceId: this.filters.spaceId || '' })
+        .queryCounts({
+          type: this.workType,
+          spaceId: this.groupBy === 'space' ? this.filters.spaceId || '' : '',
+        })
         .then((counts) => {
           this.counts = counts || this.counts
         })
@@ -699,7 +830,12 @@ export default {
         if (keyword && !(item.title || '').toLowerCase().includes(keyword)) return false
         if (this.filters.status && item.status != this.filters.status) return false
         if (this.filters.level && item.level != this.filters.level) return false
-        if (this.filters.spaceId && item.spaceId !== this.filters.spaceId) return false
+        if (
+          this.groupBy === 'space' &&
+          this.filters.spaceId &&
+          item.spaceId !== this.filters.spaceId
+        )
+          return false
         return true
       })
       const start = (this.page - 1) * this.pageSize
@@ -716,9 +852,7 @@ export default {
     spaceNameOf(spaceId) {
       if (!spaceId) return ''
       const space = this.allSpaces.find((item) => item.spaceId === spaceId)
-      if (space) return space.spaceName
-      const group = this.spaceOptions.find((item) => item.key === spaceId)
-      return group ? group.label : ''
+      return space ? space.spaceName : ''
     },
     loadStatusOptions() {
       source
@@ -731,18 +865,7 @@ export default {
           this.statusOptions = []
         })
     },
-    // 空间下拉复用分组计数接口，避免为原型再引一个空间接口
-    loadSpaceOptions() {
-      source
-        .queryGroupCounts({ type: this.workType, scope: 'all', groupBy: 'space' })
-        .then((groups) => {
-          this.spaceOptions = groups || []
-        })
-        .catch(() => {
-          this.spaceOptions = []
-        })
-    },
-    // 创建工作项要落到具体空间，这里取空间全量列表（分组计数只包含有数据的空间）
+    // 创建工作项要落到具体空间，这里取空间全量列表；空间下拉筛选项也复用这份列表，不随需求/缺陷类型切换
     loadAllSpaces() {
       spaceApi
         .getSpaceList()
@@ -761,6 +884,92 @@ export default {
           this.allSpaces = []
         })
     },
+    // 临期提醒：查出当前用户（scope=todo，未完成）预计结束时间 <= 未来三天的需求/缺陷，
+    // 再按当前时间区分已过期与 3 天内即将过期
+    loadExpiryReminder() {
+      const deadline = Date.now() + 3 * 24 * 60 * 60 * 1000
+      this.expiryLoading = true
+      Promise.all([
+        this.fetchExpiryItems('story', deadline),
+        this.fetchExpiryItems('bug', deadline),
+      ])
+        .then(([storyItems, bugItems]) => {
+          const now = Date.now()
+          const overdue = []
+          const soon = []
+          storyItems.concat(bugItems).forEach((item) => {
+            if (!item.expectTime || item.expectTime > deadline) return
+            if (item.expectTime < now) overdue.push(item)
+            else soon.push(item)
+          })
+          const byExpectTime = (a, b) => a.expectTime - b.expectTime
+          this.expiryOverdue = overdue.sort(byExpectTime)
+          this.expirySoon = soon.sort(byExpectTime)
+        })
+        .catch(() => {})
+        .finally(() => {
+          this.expiryLoading = false
+        })
+    },
+    // 列表分页只切根节点，这里按 total 翻页把所有命中的根节点取全再展平子节点
+    fetchExpiryItems(type, deadline) {
+      const size = 100
+      const fetchPage = (page, acc) =>
+        source
+          .queryWorkItems({
+            type,
+            scope: 'todo',
+            expectTimeEnd: deadline,
+            page,
+            size,
+            sortBy: 'expectTime',
+            sortOrder: 'asc',
+          })
+          .then((pageData) => {
+            const roots = pageData.data || []
+            const total = pageData.total || 0
+            const next = acc.concat(roots)
+            if (roots.length && next.length < total) {
+              return fetchPage(page + 1, next)
+            }
+            return next
+          })
+      return fetchPage(1, []).then((roots) => this.flattenWorkItems(roots))
+    },
+    flattenWorkItems(list, result = []) {
+      list.forEach((item) => {
+        result.push(item)
+        if (item.children && item.children.length) {
+          this.flattenWorkItems(item.children, result)
+        }
+      })
+      return result
+    },
+    openExpiryDialog() {
+      this.showExpiryDialog = true
+      this.loadExpiryReminder()
+    },
+    // 弹窗里点击条目直接打开对应需求/缺陷详情
+    viewExpiryItem(item) {
+      this.showExpiryDialog = false
+      this.openDetail(item)
+    },
+    expiryTagText(item) {
+      const diff = item.expectTime - Date.now()
+      const abs = Math.abs(diff)
+      const day = 24 * 60 * 60 * 1000
+      const hour = 60 * 60 * 1000
+      let remain = ''
+      if (abs < hour) {
+        return diff < 0 ? '刚刚过期' : '即将到期'
+      }
+      if (abs >= day) {
+        remain = `${Math.floor(abs / day)} 天`
+      } else {
+        remain = `${Math.floor(abs / hour)} 小时`
+      }
+      return diff < 0 ? `已过期 ${remain}` : `剩余 ${remain}`
+    },
     // ------------------------------------------------------------ 查询交互
     changeType(key) {
       if (this.workType === key) return
@@ -769,8 +978,8 @@ export default {
       this.expandedRows = {}
       this.page = 1
       this.filters.status = ''
+      // 空间筛选与当前类型无关，保持用户已选的空间不变
       this.loadStatusOptions()
-      this.loadSpaceOptions()
       this.fetchCounts()
       this.refresh()
     },
@@ -787,7 +996,10 @@ export default {
       if (this.groupBy === key) return
       this.groupBy = key
       this.collapsedGroups = {}
+      this.page = 1
+      this.clearSelection()
       this.refresh()
+      this.fetchCounts()
     },
     search() {
       this.page = 1
@@ -882,9 +1094,13 @@ export default {
           this.clearSelection()
           this.refresh()
           this.fetchCounts()
+          this.loadExpiryReminder()
         })
         .catch(() => {
-          this.$message.error('批量修改状态失败')
+          // 错误提示由全局拦截器统一弹出，这里只刷新恢复真实状态
+          this.refresh()
+          this.fetchCounts()
+          this.loadExpiryReminder()
         })
     },
     batchDelete() {
@@ -896,6 +1112,7 @@ export default {
             this.clearSelection()
             this.refresh()
             this.fetchCounts()
+            this.loadExpiryReminder()
           })
         )
         .catch(() => {})
@@ -918,6 +1135,18 @@ export default {
     onDemandSwitch(id) {
       this.demandId = id
     },
+    onBugSwitch(id) {
+      if (!id) return
+      this.bugId = id
+      // 切换后同步行上的空间/迭代，避免继续编辑时归属错位
+      const row = this.displayRows.find(
+        (item) => item.kind === 'row' && String(item.item.id) === String(id)
+      )
+      if (row) {
+        this.bugSpaceId = row.item.spaceId || ''
+        this.bugIterationId = row.item.iterationId || ''
+      }
+    },
     // 弹窗打开后兜底：内容实例没拿到数据时重新拉一次
     reloadDemandDetail() {
       this.$nextTick(() => {
@@ -929,11 +1158,13 @@ export default {
       this.showDemandDetail = false
       this.refresh()
       this.fetchCounts()
+      this.loadExpiryReminder()
     },
     // 复制/移动/子需求/转缺陷后列表与角标可能变化
     onDetailUpdated() {
       this.refresh()
       this.fetchCounts()
+      this.loadExpiryReminder()
     },
     // 行内改状态：单条也走批量接口，成功后同步本地快照
     changeRowStatus(item, status) {
@@ -950,9 +1181,13 @@ export default {
           this.$message.success('状态已更新')
           this.refresh()
           this.fetchCounts()
+          this.loadExpiryReminder()
         })
         .catch(() => {
-          this.$message.error('状态更新失败')
+          // 错误提示由全局拦截器统一弹出，这里只刷新恢复真实状态
+          this.refresh()
+          this.fetchCounts()
+          this.loadExpiryReminder()
         })
     },
     // 行内改优先级：后端更新按非空字段生效，只传 id + level 不会覆盖其它字段
@@ -977,6 +1212,7 @@ export default {
     onDetailClosed() {
       this.refresh()
       this.fetchCounts()
+      this.loadExpiryReminder()
     },
     // 创建工作项：默认落在工具栏筛选的空间，没有则取第一个空间
     openCreate() {
@@ -997,6 +1233,7 @@ export default {
       this.showCreateDialog = false
       this.refresh()
       this.fetchCounts()
+      this.loadExpiryReminder()
     },
     levelText(level) {
       return { 1: '高', 2: '中', 3: '低' }[level] || '-'
@@ -1004,13 +1241,8 @@ export default {
     avatarOf(name) {
       return name ? name.charAt(0) : '?'
     },
-    soft(hex, alpha) {
-      if (!hex) return 'transparent'
-      const value = hex.replace('#', '')
-      const r = parseInt(value.substring(0, 2), 16)
-      const g = parseInt(value.substring(2, 4), 16)
-      const b = parseInt(value.substring(4, 6), 16)
-      return `rgba(${r}, ${g}, ${b}, ${alpha})`
+    statusStyle(hex) {
+      return statusPillStyle(hex)
     },
     fmtDay(ts) {
       const d = new Date(ts)
@@ -1167,6 +1399,10 @@ export default {
   color: var(--wd-text-2);
 }
 
+.wi-space.is-disabled {
+  opacity: 0.55;
+}
+
 .wi-space__icon {
   color: var(--wd-text-3);
 }
@@ -1186,6 +1422,100 @@ export default {
 
 .wi-space ::v-deep .el-input__inner:hover {
   border-color: var(--wd-border-strong);
+}
+
+.wi-expiry-tip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--wd-border);
+  border-radius: 15px;
+  background: var(--wd-surface-2);
+  color: var(--wd-text-2);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 0.16s ease, border-color 0.16s ease, background 0.16s ease,
+    box-shadow 0.16s ease;
+}
+
+.wi-expiry-tip:hover {
+  color: var(--wd-text-1);
+  border-color: var(--wd-border-strong);
+}
+
+.wi-expiry-tip__label {
+  white-space: nowrap;
+}
+
+.wi-expiry-tip__badge {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.wi-expiry-tip__badge.is-overdue {
+  color: var(--wd-on-danger);
+  background: var(--wd-danger-solid);
+  box-shadow: 0 0 0 3px var(--wd-danger-soft-strong);
+}
+
+.wi-expiry-tip__badge.is-soon {
+  color: var(--wd-on-warning);
+  background: var(--wd-warning);
+  box-shadow: 0 0 0 3px var(--wd-warning-soft);
+}
+
+.wi-expiry-tip.is-overdue {
+  color: var(--wd-danger);
+  border-color: var(--wd-danger-border);
+  background: var(--wd-danger-soft);
+  font-weight: 600;
+  box-shadow: 0 6px 18px -10px var(--wd-danger-border);
+}
+
+.wi-expiry-tip.is-overdue:hover {
+  color: var(--wd-danger);
+  border-color: var(--wd-danger);
+  background: var(--wd-danger-soft-strong);
+}
+
+.wi-expiry-tip.is-soon {
+  color: var(--wd-warning);
+  border-color: var(--wd-warning-border);
+  background: var(--wd-warning-soft);
+  font-weight: 600;
+  box-shadow: 0 6px 18px -10px var(--wd-warning-border);
+}
+
+.wi-expiry-tip.is-soon:hover {
+  color: var(--wd-warning);
+  border-color: var(--wd-warning);
+  background: var(--wd-warning-soft-strong);
+}
+
+.wi-expiry-tip.is-overdue > i,
+.wi-expiry-tip.is-soon > i {
+  animation: wi-expiry-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes wi-expiry-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.5;
+    transform: scale(1.18);
+  }
 }
 
 .wi-filter-btn {
@@ -1472,8 +1802,8 @@ export default {
 
 .type-chip.is-bug {
   color: var(--wd-danger);
-  background: rgba(248, 113, 113, 0.14);
-  border: 1px solid rgba(248, 113, 113, 0.3);
+  background: var(--wd-danger-soft);
+  border: 1px solid var(--wd-danger-border);
 }
 
 .type-chip.is-story {
@@ -1487,8 +1817,10 @@ export default {
   align-items: center;
   height: 22px;
   padding: 0 10px;
-  border: 1px solid transparent;
+  border: 1px solid var(--wd-border);
   border-radius: 11px;
+  background: var(--wd-surface-2);
+  color: var(--wd-text-2);
   font-size: 12px;
 }
 
@@ -1524,12 +1856,12 @@ export default {
 }
 
 .level-chip.is-l1 {
-  color: #fff;
-  background: var(--wd-danger);
+  color: var(--wd-on-danger);
+  background: var(--wd-danger-solid);
 }
 
 .level-chip.is-l2 {
-  color: #fff;
+  color: var(--wd-on-warning);
   background: var(--wd-warning);
 }
 
@@ -1553,6 +1885,145 @@ export default {
 
 .wi-empty-state {
   padding: var(--wd-s6) 0;
+}
+
+/* ------------------------------------------------------ 临期提醒弹窗 */
+.wi-expiry-dialog {
+  ::v-deep .el-dialog {
+    max-width: calc(100vw - 32px);
+  }
+
+  ::v-deep .el-dialog__body {
+    padding: 8px 20px 18px;
+  }
+}
+
+.wi-expiry-body {
+  min-height: 120px;
+}
+
+.wi-expiry-section + .wi-expiry-section {
+  margin-top: var(--wd-s4);
+}
+
+.wi-expiry-section__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: var(--wd-s2);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--wd-text-1);
+}
+
+.wi-expiry-section__head em {
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--wd-text-3);
+}
+
+.wi-expiry-section__head.is-overdue {
+  color: var(--wd-danger);
+}
+
+.wi-expiry-section__head.is-soon {
+  color: var(--wd-warning);
+}
+
+.wi-expiry-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: var(--wd-s6) 0 var(--wd-s5);
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--wd-text-3);
+}
+
+.wi-expiry-empty i {
+  margin-bottom: 4px;
+  font-size: 36px;
+  color: var(--wd-success);
+}
+
+.wi-expiry-empty__title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--wd-text-1);
+}
+
+.wi-expiry-empty__sub {
+  font-size: 12.5px;
+  color: var(--wd-text-3);
+}
+
+.wi-expiry-row {
+  display: flex;
+  align-items: center;
+  gap: var(--wd-s3);
+  padding: 9px var(--wd-s3);
+  border: 1px solid var(--wd-border);
+  border-radius: var(--wd-radius-xs);
+  background: var(--wd-surface-2);
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.wi-expiry-row + .wi-expiry-row {
+  margin-top: 6px;
+}
+
+.wi-expiry-row:hover {
+  border-color: var(--wd-border-strong);
+  background: var(--wd-surface-3);
+}
+
+.wi-expiry-row .status-pill {
+  flex-shrink: 0;
+}
+
+.wi-expiry-row__title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--wd-text-1);
+}
+
+.wi-expiry-row__space {
+  width: 92px;
+  flex-shrink: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--wd-text-3);
+}
+
+.wi-expiry-row__date {
+  width: 84px;
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--wd-text-2);
+}
+
+.wi-expiry-row__diff {
+  width: 82px;
+  flex-shrink: 0;
+  text-align: right;
+  font-size: 12px;
+}
+
+.wi-expiry-row__diff.is-overdue {
+  color: var(--wd-danger);
+}
+
+.wi-expiry-row__diff.is-soon {
+  color: var(--wd-warning);
 }
 
 /* ------------------------------------------------------ 创建工作项弹窗 */
@@ -1637,5 +2108,16 @@ export default {
 .wi-create-dialog__space ::v-deep .el-input__inner {
   height: 28px;
   line-height: 28px;
+}
+
+.wi-create-dialog__empty {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 20px;
+  background: var(--wd-warning-soft);
+  border-bottom: 1px solid var(--wd-warning-border);
+  font-size: 12.5px;
+  color: var(--wd-warning);
 }
 </style>

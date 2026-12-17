@@ -182,6 +182,15 @@
               <span v-if="comments.length" class="wd-panel__count">{{
                 comments.length
               }}</span>
+              <button
+                type="button"
+                class="comment-overview-btn"
+                title="连贯查看全部聊天记录"
+                @click="openCommentOverview"
+              >
+                <i class="el-icon-chat-dot-round" />
+                评论速览
+              </button>
             </div>
             <el-input
               type="textarea"
@@ -382,12 +391,14 @@
                 v-else
                 v-model="demandTags"
                 class="tag-select"
+                size="mini"
                 multiple
                 collapse-tags
                 filterable
                 allow-create
                 default-first-option
-                placeholder="选默认标签，或自定义后回车"
+                popper-class="tag-select-dropdown"
+                placeholder="选标签，或回车自定义"
               >
                 <el-option
                   v-for="item in tagList"
@@ -399,7 +410,7 @@
                     <i
                       v-if="item.color"
                       class="tag-option__dot"
-                      :style="{ backgroundColor: item.color }"
+                      :style="{ backgroundColor: statusReadableColor(item.color) }"
                     />
                     {{ item.name }}
                   </span>
@@ -481,6 +492,15 @@
         >
       </div>
     </el-dialog>
+
+    <comment-overview
+      v-if="demandId"
+      :visible.sync="commentOverviewVisible"
+      :relative-id="demandId"
+      :title="demandForm.demandName"
+      placeholder="写一条需求评论……（Ctrl + Enter 发送）"
+      @loaded="onCommentOverviewLoaded"
+    />
   </div>
 </template>
 <script>
@@ -492,13 +512,15 @@ import IterationApi from '../../http/Iteration'
 import userSearch from '../../components/user-search.vue'
 import demandCreate from './demand-create.vue'
 import bugDetail from './bug-detail.vue'
+import commentOverview from '../../components/comment-overview.vue'
 import workbenchLocal from '../../lib/workbench-local'
 import {
   parseTags,
   joinTags,
   tagOptions,
   tagLabel,
-  softColor,
+  statusPillStyle as buildStatusPillStyle,
+  statusReadableColor,
   DEFAULT_DEMAND_TAGS,
 } from '../../lib/tag'
 
@@ -523,6 +545,7 @@ export default {
     userSearch,
     demandCreate,
     bugDetail,
+    commentOverview,
     // richText,
   },
   watch: {
@@ -534,6 +557,7 @@ export default {
           return
         }
         this.demandId = val
+        this.commentOverviewVisible = false
         this.isEdit = false
         this.editBackup = null
         this.init()
@@ -579,6 +603,7 @@ export default {
       spaces: [],
       statusOptions: [],
       comments: [],
+      commentOverviewVisible: false,
       // 详情接口只存 spaceId / iterationId / parentId，这里按需补名称
       spaceName: '',
       iterationName: '',
@@ -591,7 +616,7 @@ export default {
     }
   },
   computed: {
-    // 状态胶囊：文字 / 描边 / 底色都从后端 statusColor 推导
+    // 状态胶囊：文字 / 描边 / 底色都从后端 statusColor 推导，并按主题明暗保证可读
     statusPillStyle() {
       const meta =
         this.statusOptions.find(
@@ -600,11 +625,7 @@ export default {
       if (!meta.statusColor) {
         return {}
       }
-      return {
-        color: meta.statusColor,
-        borderColor: softColor(meta.statusColor, 0.45),
-        backgroundColor: softColor(meta.statusColor, 0.12),
-      }
+      return buildStatusPillStyle(meta.statusColor)
     },
     statusName() {
       const meta =
@@ -621,6 +642,7 @@ export default {
   methods: {
     // 模板里直接调用，import 的函数不会自动挂到组件实例上
     tagLabel,
+    statusReadableColor,
     levelText(level) {
       return { 1: '高', 2: '中', 3: '低' }[level] || '-'
     },
@@ -735,6 +757,7 @@ export default {
     },
     // 关窗时清掉编辑态，避免下次打开还停在编辑中
     closeDetail() {
+      this.commentOverviewVisible = false
       this.isEdit = false
       this.editBackup = null
       this.$emit('close')
@@ -862,6 +885,14 @@ export default {
           this.getDemandDetail()
         })
     },
+    openCommentOverview() {
+      if (!this.demandId) return
+      this.commentOverviewVisible = true
+    },
+    // 速览里加载 / 发表评论后同步页面内评论列表
+    onCommentOverviewLoaded(list) {
+      this.comments = list || []
+    },
     getCommentsList() {
       if (!this.demandId) {
         return
@@ -874,8 +905,6 @@ export default {
       let data = {
         comment: this.commentMsg,
         relativeId: this.demandId,
-        userId: 'admin',
-        userName: 'admin',
       }
       CommentApi.createComment(data).then((res) => {
         if (res.data) {
@@ -925,6 +954,7 @@ export default {
       if (!id || id === this.demandId) {
         return
       }
+      this.commentOverviewVisible = false
       this.isEdit = false
       this.editBackup = null
       this.demandId = id
@@ -1421,6 +1451,32 @@ export default {
 }
 
 /* -------------------------------------------------------------- 讨论 */
+.comment-overview-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  margin-left: auto;
+  padding: 0 8px;
+  border: 1px solid var(--wd-border);
+  border-radius: var(--wd-radius-xs);
+  background: transparent;
+  color: var(--wd-text-2);
+  font-family: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.16s ease, color 0.16s ease, background 0.16s ease;
+
+  i {
+    font-size: 13px;
+  }
+  &:hover {
+    border-color: var(--wd-brand-ring);
+    background: var(--wd-brand-soft);
+    color: var(--wd-brand-hover);
+  }
+}
 .comment-editor__foot {
   margin-top: var(--wd-s2);
   text-align: right;
@@ -1491,6 +1547,30 @@ export default {
 /* -------------------------------------------------------------- 标签 */
 .tag-select {
   width: 100%;
+
+  ::v-deep .el-input__inner {
+    height: 28px;
+    padding: 0 24px 0 8px;
+    font-size: 12px;
+    line-height: 28px;
+  }
+
+  ::v-deep .el-input__icon {
+    line-height: 28px;
+  }
+
+  ::v-deep .el-select__tags {
+    max-width: calc(100% - 24px);
+  }
+
+  ::v-deep .el-tag {
+    box-sizing: border-box;
+    height: 20px;
+    margin: 1px 4px 1px 0;
+    padding: 0 5px;
+    font-size: 11px;
+    line-height: 18px;
+  }
 }
 .tag-option {
   display: flex;

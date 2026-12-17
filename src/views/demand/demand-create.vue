@@ -84,12 +84,14 @@
           <el-select
             v-model="tags"
             class="tag-select"
+            size="mini"
             multiple
             collapse-tags
             filterable
             allow-create
             default-first-option
-            placeholder="选默认标签，或自定义后回车"
+            popper-class="tag-select-dropdown"
+            placeholder="选标签，或回车自定义"
           >
             <el-option
               v-for="item in tagList"
@@ -101,7 +103,7 @@
                 <i
                   v-if="item.color"
                   class="tag-option__dot"
-                  :style="{ backgroundColor: item.color }"
+                  :style="{ backgroundColor: statusReadableColor(item.color) }"
                 />
                 {{ item.name }}
               </span>
@@ -113,7 +115,11 @@
 
     <div class="demand-form__footer">
       <el-button @click="$emit('cancel')">取 消</el-button>
-      <el-button type="primary" :loading="submitting" @click="submit"
+      <el-button
+        type="primary"
+        :loading="submitting"
+        :disabled="disabled"
+        @click="submit"
         >创建需求</el-button
       >
     </div>
@@ -122,7 +128,12 @@
 <script>
 import demandApi from '../../http/DemandApi'
 import userSearch from '../../components/user-search.vue'
-import { joinTags, tagOptions, DEFAULT_DEMAND_TAGS } from '../../lib/tag'
+import {
+  joinTags,
+  tagOptions,
+  statusReadableColor,
+  DEFAULT_DEMAND_TAGS,
+} from '../../lib/tag'
 export default {
   name: 'DemandCreate',
   components: {
@@ -136,6 +147,11 @@ export default {
     iteration: {
       type: String,
       default: '',
+    },
+    // 没有可选空间时禁用提交
+    disabled: {
+      type: Boolean,
+      default: false,
     },
     // 从需求详情「创建子需求」进来时带上父需求 ID
     parentId: {
@@ -197,6 +213,8 @@ export default {
     this.getDemandTags()
   },
   methods: {
+    // 模板里直接调用，import 的函数不会自动挂到组件实例上
+    statusReadableColor,
     getCustomerValue() {
       demandApi
         .getCustomerValue()
@@ -240,6 +258,7 @@ export default {
       })
     },
     submit() {
+      if (this.disabled) return
       this.$refs.demandForm.validate((valid) => {
         if (!valid) {
           return false
@@ -351,6 +370,30 @@ export default {
 
 .tag-select {
   width: 100%;
+
+  ::v-deep .el-input__inner {
+    height: 28px;
+    padding: 0 24px 0 8px;
+    font-size: 12px;
+    line-height: 28px;
+  }
+
+  ::v-deep .el-input__icon {
+    line-height: 28px;
+  }
+
+  ::v-deep .el-select__tags {
+    max-width: calc(100% - 24px);
+  }
+
+  ::v-deep .el-tag {
+    box-sizing: border-box;
+    height: 20px;
+    margin: 1px 4px 1px 0;
+    padding: 0 5px;
+    font-size: 11px;
+    line-height: 18px;
+  }
 }
 
 .tag-option {

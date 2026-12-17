@@ -15,9 +15,17 @@ const apiSource = {
       .addMember(spaceId, user.userId)
       .then(() => apiSource.queryMembers(spaceId))
   },
-  removeMember(spaceId, userId) {
+  checkUnfinished(spaceId, userId) {
     return spaceApi
-      .deleteMember(spaceId, userId)
+      .checkMemberUnfinished(spaceId, userId)
+      .then(
+        (res) =>
+          res.data || { userId: userId, demandCount: 0, bugCount: 0 }
+      )
+  },
+  removeMember(spaceId, userId, force) {
+    return spaceApi
+      .deleteMember(spaceId, userId, force)
       .then(() => apiSource.queryMembers(spaceId))
   },
 }

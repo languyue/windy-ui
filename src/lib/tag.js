@@ -1,6 +1,8 @@
 // 需求/缺陷标签统一处理
 // 后端 demand.tag / bug.tags 都是 TEXT 字段，这里约定用一个字符串保存多个标签：
 // 以英文逗号拼接，前端读写时统一解析成数组，避免同一字段出现「名称 / 数字字典值」两种形态。
+import { statusReadableColor } from './color'
+
 const SEPARATOR = ','
 const MAX_TAG_LENGTH = 12
 
@@ -69,12 +71,17 @@ export function tagColor(tag, options) {
   return hit ? hit.color : ''
 }
 
-// #RRGGBB -> rgba(r, g, b, alpha)，用于标签的浅色底
+// #RGB / #RRGGBB -> rgba(r, g, b, alpha)，用于标签的浅色底
 export function softColor(hex, alpha) {
   if (!hex) {
     return ''
   }
-  const value = String(hex).replace('#', '')
+  let value = String(hex)
+    .trim()
+    .replace('#', '')
+  if (/^[0-9a-fA-F]{3}$/.test(value)) {
+    value = value[0] + value[0] + value[1] + value[1] + value[2] + value[2]
+  }
   if (!/^[0-9a-fA-F]{6}$/.test(value)) {
     return hex
   }
@@ -83,3 +90,19 @@ export function softColor(hex, alpha) {
   const b = parseInt(value.slice(4, 6), 16)
   return `rgba(${r}, ${g}, ${b}, ${alpha})`
 }
+
+// 状态胶囊统一样式：文字色按主题明暗可读化，底色/描边跟随同色系
+// 模板中调用本方法即可随主题切换重新计算，无需刷新页面
+export function statusPillStyle(hex) {
+  if (!hex) {
+    return {}
+  }
+  const color = statusReadableColor(hex)
+  return {
+    color: color,
+    borderColor: softColor(color, 0.42),
+    backgroundColor: softColor(color, 0.12),
+  }
+}
+
+export { statusReadableColor }

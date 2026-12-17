@@ -5,6 +5,54 @@
         >创建</el-button
       >
 
+      <div class="wd-query">
+        <el-input
+          v-model="queryForm.name"
+          size="small"
+          class="wd-query__search"
+          placeholder="搜索需求名称"
+          prefix-icon="el-icon-search"
+          clearable
+          @keyup.enter.native="queryDemands"
+          @clear="queryDemands"
+        />
+        <el-select
+          v-model="queryForm.status"
+          size="small"
+          class="wd-query__select"
+          clearable
+          placeholder="需求状态"
+          @change="queryDemands"
+        >
+          <el-option
+            v-for="(item, index) in statusList"
+            :key="index"
+            :label="item.statusName"
+            :value="item.value"
+          />
+        </el-select>
+        <el-select
+          v-model="queryForm.acceptor"
+          size="small"
+          class="wd-query__select is-wide"
+          clearable
+          filterable
+          :remote-method="querySearchAsync"
+          placeholder="处理人"
+          @change="queryDemands"
+        >
+          <el-option
+            v-for="item in userList"
+            :key="item.userId"
+            :label="item.nickName || item.userName"
+            :value="item.userId"
+          />
+        </el-select>
+        <button type="button" class="wd-query__clear" @click="resetQuery">
+          <i class="el-icon-refresh-left" /> 清除条件
+        </button>
+      </div>
+
       <div class="wd-toolbar__right">
         <el-dropdown @command="selectQueryCommand" size="small">
           <span class="wd-view">
@@ -22,66 +70,8 @@
           </el-dropdown-menu>
         </el-dropdown>
 
-        <button
-          class="wd-filter"
-          :class="{ 'is-active': filterOpen }"
-          @click="filterOpen = !filterOpen"
-        >
-          <i class="el-icon-s-operation" />
-          <span>过滤</span>
-        </button>
-
         <span class="wd-count">共 {{ total }} 个</span>
       </div>
-    </div>
-
-    <div v-show="filterOpen" class="query-line">
-      <el-form :inline="true" v-model="queryForm" size="small">
-        <el-form-item label="需求名称">
-          <el-input
-            class="search-input"
-            v-model="queryForm.name"
-            placeholder="需求名称查询"
-            clearable
-          />
-        </el-form-item>
-        <el-form-item label="状态">
-          <el-select
-            v-model="queryForm.status"
-            class="search-input"
-            clearable
-            placeholder="需求状态"
-          >
-            <el-option
-              v-for="(item, index) in statusList"
-              :key="index"
-              :label="item.statusName"
-              :value="item.value"
-            >
-            </el-option>
-          </el-select>
-        </el-form-item>
-        <el-form-item label="处理人">
-          <el-select
-            v-model="queryForm.acceptor"
-            clearable
-            :remote-method="querySearchAsync"
-            filterable
-            placeholder="处理人"
-          >
-            <el-option
-              v-for="item in userList"
-              :key="item.userId"
-              :label="item.nickName"
-              :value="item.userId"
-            >
-            </el-option>
-          </el-select>
-        </el-form-item>
-        <el-form-item>
-          <el-button type="primary" @click="queryDemands">查询</el-button>
-        </el-form-item>
-      </el-form>
     </div>
     <div class="table-list">
       <el-table
@@ -201,6 +191,7 @@
 <script>
 import demandApi from '../../http/DemandApi'
 import userApi from '../../http/User'
+import { statusPillStyle } from '../../lib/tag'
 import detail from './detail.vue'
 import demandCreate from './demand-create.vue'
 export default {
@@ -240,9 +231,9 @@ export default {
       queryForm: {
         name: '',
         status: '',
+        acceptor: '',
         type: 1,
       },
-      filterOpen: false,
       statusList: [],
       demandId: '',
       showDemandDialog: false,
@@ -280,18 +271,7 @@ export default {
     statusStyle(status) {
       const meta = this.statusList.find((item) => item.value == status)
       if (!meta || !meta.statusColor) return {}
-      return {
-        color: meta.statusColor,
-        borderColor: this.soft(meta.statusColor, 0.45),
-        backgroundColor: this.soft(meta.statusColor, 0.12),
-      }
-    },
-    soft(hex, alpha) {
-      const value = hex.replace('#', '')
-      const r = parseInt(value.substring(0, 2), 16)
-      const g = parseInt(value.substring(2, 4), 16)
-      const b = parseInt(value.substring(4, 6), 16)
-      return `rgba(${r}, ${g}, ${b}, ${alpha})`
+      return statusPillStyle(meta.statusColor)
     },
     levelText(level) {
       return { 1: '高', 2: '中', 3: '低' }[level] || '-'
@@ -302,23 +282,23 @@ export default {
     selectQueryCommand(command) {
       this.queryForm.type = command
       if (this.queryForm.type != '1') {
-        this.$set(this.queryForm, 'acceptor', '')
+        this.queryForm.acceptor = ''
       }
       this.commandIndex = command - 1
-      this.getDemandList()
+      this.queryDemands()
     },
     querySearchAsync(queryString) {
       this.userList = []
       userApi.queryUserByName('').then((res) => {
-        if (!queryString) {
-          this.userList = res.data
+        const keyword = (queryString || '').toLowerCase()
+        const list = res.data || []
+        if (!keyword) {
+          this.userList = list
           return
         }
-
-        this.userList = res.data.filter((item) => {
-          return (
-            item.label.toLowerCase().indexOf(queryString.toLowerCase()) > -1
-          )
+        this.userList = list.filter((item) => {
+          const label = item.nickName || item.userName || item.label || ''
+          return label.toLowerCase().indexOf(keyword) > -1
         })
       })
     },
@@ -336,7 +316,14 @@ export default {
       return statusName
     },
     queryDemands() {
+      this.currentPage = 1
       this.getDemandList()
+    },
+    resetQuery() {
+      this.queryForm.name = ''
+      this.queryForm.status = ''
+      this.queryForm.acceptor = ''
+      this.queryDemands()
     },
     viewDemand(row) {
       this.demandDetail = row
@@ -435,19 +422,6 @@ export default {
 .bottm-page {
   margin-top: 10px;
 }
-.query-line {
-  margin: 0 0 var(--wd-s3);
-
-  ::v-deep .el-form-item {
-    margin-bottom: var(--wd-s3);
-  }
-
-  ::v-deep .el-input,
-  ::v-deep .el-select {
-    width: 168px;
-  }
-}
-
 /* ------------------------------------------ 创建需求弹窗：左内容 / 右属性 */
 .demand-dialog {
   ::v-deep .el-dialog {

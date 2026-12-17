@@ -53,6 +53,9 @@ export default {
     }
     return Promise.resolve(copy(list))
   },
+  checkUnfinished(spaceId, userId) {
+    return Promise.resolve({ userId: userId, demandCount: 0, bugCount: 0 })
+  },
   removeMember(spaceId, userId) {
     const all = ensure()
     all[spaceId] = membersOf(spaceId).filter((item) => item.userId !== userId)
