@@ -119,7 +119,7 @@
     >
       <h3>
         原测试集名称:
-        <span style="color: #f56c6c">{{ copyCase.testCaseName }}</span>
+        <span style="color: var(--wd-danger)">{{ copyCase.testCaseName }}</span>
       </h3>
       <div style="margin: 20px 40px">
         <el-row :gutter="20">

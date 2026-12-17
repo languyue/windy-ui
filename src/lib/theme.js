@@ -6,6 +6,8 @@
  * dark 字段用于区分暗色 / 亮色主题：主题面板分组、侧边栏 logo 取色都依赖它。
  * 亮色主题的 key 统一以 "-light" 结尾，登录页样式据此切换 logo（见 login.vue）。
  */
+import Vue from 'vue'
+
 const STORAGE_KEY = 'wd-theme'
 
 export const DEFAULT_THEME = 'deep-blue'
@@ -28,28 +30,12 @@ export const THEMES = [
       'radial-gradient(120% 120% at 0% 0%, rgba(212, 162, 78, 0.55), transparent 60%), linear-gradient(160deg, #1d1710, #070605)',
   },
   {
-    key: 'aurora',
-    name: '极光紫',
-    desc: '紫粉极光，灵动炫酷',
+    key: 'moonlight',
+    name: '月夜暖棕',
+    desc: 'Gruvbox 暖暗基调，低蓝光护眼',
     dark: true,
     swatch:
-      'radial-gradient(120% 120% at 0% 0%, rgba(139, 92, 246, 0.6), transparent 60%), radial-gradient(120% 120% at 100% 100%, rgba(244, 114, 182, 0.35), transparent 55%), linear-gradient(160deg, #1a1531, #070511)',
-  },
-  {
-    key: 'emerald',
-    name: '翡翠墨绿',
-    desc: '低饱和墨绿，克制高级',
-    dark: true,
-    swatch:
-      'radial-gradient(120% 120% at 0% 0%, rgba(16, 185, 129, 0.5), transparent 60%), linear-gradient(160deg, #10251c, #030c08)',
-  },
-  {
-    key: 'cyber',
-    name: '赛博霓虹',
-    desc: '洋红霓虹，最强赛博感',
-    dark: true,
-    swatch:
-      'radial-gradient(120% 120% at 0% 0%, rgba(217, 70, 239, 0.55), transparent 60%), radial-gradient(120% 120% at 100% 100%, rgba(34, 211, 238, 0.4), transparent 55%), linear-gradient(160deg, #190f2e, #05030d)',
+      'radial-gradient(120% 120% at 0% 0%, rgba(217, 142, 74, 0.52), transparent 60%), radial-gradient(120% 120% at 100% 100%, rgba(143, 192, 169, 0.28), transparent 55%), linear-gradient(160deg, #2e2924, #12100e)',
   },
   {
     key: 'intellij-light',
@@ -76,12 +62,12 @@ export const THEMES = [
       'radial-gradient(120% 120% at 0% 0%, rgba(180, 83, 9, 0.22), transparent 62%), linear-gradient(160deg, #fffdf7, #efe6d2)',
   },
   {
-    key: 'fog-light',
-    name: '冷雾灰',
-    desc: 'One Light 冷灰，清爽开发者风',
+    key: 'dawn-light',
+    name: '晨曦莫兰迪',
+    desc: 'Rosé Pine Dawn 暖雾，低饱和柔和',
     dark: false,
     swatch:
-      'radial-gradient(120% 120% at 0% 0%, rgba(64, 120, 242, 0.24), transparent 62%), linear-gradient(160deg, #ffffff, #e9ecf3)',
+      'radial-gradient(120% 120% at 0% 0%, rgba(40, 105, 131, 0.26), transparent 62%), radial-gradient(120% 120% at 100% 100%, rgba(144, 122, 169, 0.2), transparent 55%), linear-gradient(160deg, #fffaf3, #eee4da)',
   },
 ]
 
@@ -90,7 +76,7 @@ function isValid(key) {
 }
 
 /** 读取持久化的主题，异常（无痕模式等）时回退默认主题 */
-export function getTheme() {
+function readTheme() {
   try {
     const saved = localStorage.getItem(STORAGE_KEY)
     if (isValid(saved)) return saved
@@ -100,15 +86,33 @@ export function getTheme() {
   return DEFAULT_THEME
 }
 
+/**
+ * 当前主题的响应式镜像。
+ * 依赖主题明暗的动态计算结果（如后端下发的 statusColor 压暗）读取它建立依赖，
+ * 切换主题时即可自动重新渲染，无需刷新页面。
+ */
+export const themeState = Vue.observable({ key: readTheme() })
+
+export function getTheme() {
+  return themeState.key
+}
+
 /** 主题元信息（含 dark 标识），非法 key 回退默认主题 */
 export function getThemeMeta(key) {
   return THEMES.find((t) => t.key === key) || THEMES.find((t) => t.key === DEFAULT_THEME)
+}
+
+/** 当前（或指定）主题是否为亮色主题 */
+export function isLightTheme(key) {
+  const theme = key || themeState.key
+  return !getThemeMeta(theme).dark
 }
 
 /** 应用并持久化主题，返回实际生效的主题 key */
 export function applyTheme(key) {
   const theme = isValid(key) ? key : DEFAULT_THEME
   document.documentElement.setAttribute('data-theme', theme)
+  themeState.key = theme
   try {
     localStorage.setItem(STORAGE_KEY, theme)
   } catch (e) {

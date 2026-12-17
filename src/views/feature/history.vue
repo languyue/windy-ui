@@ -278,7 +278,7 @@ export default {
 }
 .icon-tag {
   font-size: 16px;
-  color: #409eff;
+  color: var(--wd-brand-hover);
 }
 .error-title {
   font-size: 20px;

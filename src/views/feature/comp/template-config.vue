@@ -444,7 +444,7 @@ export default {
   cursor: pointer;
 }
 .related-div {
-  color: #c0c4cc;
+  color: var(--wd-text-3);
   span {
     margin-left: 10px;
   }

@@ -223,8 +223,8 @@
         :disabled="!isEdit"
         v-model="data.value"
         @change="notifyData"
-        active-color="#13ce66"
-        inactive-color="#909399"
+        active-color="var(--wd-success)"
+        inactive-color="var(--wd-text-3)"
       >
       </el-switch>
       <el-checkbox
@@ -715,9 +715,9 @@ export default {
 
 .array-show-box {
   padding: 4px 8px;
-  background-color: #ecf8ff;
+  background-color: var(--wd-brand-soft);
   border-radius: 4px;
-  border-left: 10px solid #50bfff;
+  border-left: 10px solid var(--wd-brand);
   margin: 0px 10px 10px 10px;
 }
 .array-plus {
@@ -729,7 +729,7 @@ export default {
 .array-delete {
   cursor: pointer;
   display: flex;
-  color: #f56c6c;
+  color: var(--wd-danger);
   justify-content: center; /* 水平居中 */
   align-items: center; /* 垂直居中 */
 }
@@ -738,7 +738,7 @@ export default {
   line-height: 30px;
   float: right;
   margin-right: 10px;
-  color: #606266;
+  color: var(--wd-text-2);
   vertical-align: middle;
   text-align: center;
 }

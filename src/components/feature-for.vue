@@ -81,7 +81,7 @@
                   <el-popconfirm
                     v-if="isEdit"
                     title="确认删除用例的执行点？"
-                    icon-color="#F56C6C"
+                    icon-color="var(--wd-danger)"
                     @confirm="deleteExecutePoint(index, executePoint.pointId)"
                   >
                     <i slot="reference" class="el-icon-delete delete-point" />
@@ -336,7 +336,7 @@ export default {
 }
 .for-box {
   margin: 5px;
-  border: 2px dashed #dcdfe6;
+  border: 2px dashed var(--wd-border-strong);
   padding: 10px;
   margin: 10px;
   border-radius: 4px;
@@ -346,7 +346,7 @@ export default {
 }
 .for-start {
   margin: 1px;
-  border: 1px dashed #dcdfe6;
+  border: 1px dashed var(--wd-border-strong);
   padding: 5px;
 }
 .delete-point {
@@ -354,13 +354,13 @@ export default {
   margin-left: 20px;
 }
 .content-item {
-  background: #ffffff;
+  background: var(--wd-surface);
   margin: 10px 20px;
   border-radius: 5px;
   width: 90%;
   padding: 3px 10px;
-  border-bottom: 1px solid #ebeef5;
-  border-top: 1px solid #ebeef5;
+  border-bottom: 1px solid var(--wd-border);
+  border-top: 1px solid var(--wd-border);
 
   .content-item-title {
     height: 40px;
@@ -381,7 +381,7 @@ export default {
   }
 
   .icon-template {
-    color: #909399;
+    color: var(--wd-text-3);
   }
   .delete-point {
     font-size: 16px;

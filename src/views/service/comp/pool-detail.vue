@@ -140,30 +140,30 @@ export default {
   flex-wrap: wrap;
   margin-bottom: 10px;
   font-size: 12px;
-  color: #606266;
+  color: var(--wd-text-2);
 }
 .summary-item {
   margin-right: 18px;
 }
 .summary-item b {
-  color: #303133;
+  color: var(--wd-text-1);
 }
 .collect-time {
   margin-left: auto;
-  color: #909399;
+  color: var(--wd-text-3);
 }
 .is-danger {
-  color: #f56c6c;
+  color: var(--wd-danger);
   font-weight: 600;
 }
 .is-warning {
-  color: #e6a23c;
+  color: var(--wd-warning);
   font-weight: 600;
 }
 .empty-tip {
   padding: 16px;
   text-align: center;
-  color: #909399;
+  color: var(--wd-text-3);
   font-size: 13px;
 }
 </style>

@@ -58,7 +58,10 @@
               :value-style="{
                 fontSize: '40px',
                 fontWeight: 900,
-                color: statics.apiCoverage >= 90 ? '#67C23A' : '#F56C6C',
+                color:
+                  statics.apiCoverage >= 90
+                    ? 'var(--wd-success)'
+                    : 'var(--wd-danger)',
               }"
               :precision="0"
               title="用例覆盖率"
@@ -77,7 +80,10 @@
               :value-style="{
                 fontSize: '40px',
                 fontWeight: 900,
-                color: statics.uncoverSize >= 0 ? '#E6A23C' : '#909399',
+                color:
+                  statics.uncoverSize >= 0
+                    ? 'var(--wd-warning)'
+                    : 'var(--wd-info)',
               }"
               title="未覆盖接口"
             >
@@ -240,7 +246,7 @@
     >
       <h3>
         原测试集名称:
-        <span style="color: #f56c6c">{{ copyCase.testCaseName }}</span>
+        <span style="color: var(--wd-danger)">{{ copyCase.testCaseName }}</span>
       </h3>
       <div style="margin: 20px 40px">
         <el-row :gutter="20">
@@ -610,9 +616,9 @@ export default {
     cursor: pointer;
     margin-left: 40px;
     margin-bottom: 20px;
-    color: #909399;
+    color: var(--wd-text-3);
     font-weight: 800;
-    background-color: #f2f6fc;
+    background-color: var(--wd-surface-3);
   }
 
   .num-row {

@@ -119,7 +119,7 @@
                                     <el-popconfirm
                                       v-if="isEdit"
                                       title="确认删除用例的执行点？"
-                                      icon-color="#F56C6C"
+                                      icon-color="var(--wd-danger)"
                                       @confirm="
                                         deleteExecutePoint(
                                           index,
@@ -1162,7 +1162,7 @@ export default {
   right: 10px;
 }
 .content-item {
-  background: #ffffff;
+  background: var(--wd-surface);
   margin: 10px 20px;
   border-radius: 5px;
   width: 90%;
@@ -1184,25 +1184,24 @@ export default {
   padding: 2px 4px;
   border-radius: 5px;
   text-align: left;
-  border: 2px solid #f2f6fc;
   cursor: pointer;
-  background-color: #f2f6fc;
-  box-shadow: 1px 1px 2px #f2f6fc;
+  background-color: var(--wd-surface-2);
+  box-shadow: 1px 1px 2px var(--wd-surface-3);
   margin: 10px;
   font-size: 14px;
-  color: #606266;
-  border: 1px dashed #d4d6d8;
+  color: var(--wd-text-2);
+  border: 1px dashed var(--wd-border-strong);
 }
 .template-desc {
   font-size: 12px;
-  color: #909399;
+  color: var(--wd-text-3);
 }
 .template-name {
   height: 20px;
 }
 
 .feature-config-list {
-  background-color: #ffffff;
+  background-color: var(--wd-surface);
   height: 80vh;
   padding: 10px 20px;
   padding-right: 10px;
@@ -1228,15 +1227,15 @@ export default {
 .feature-content {
   min-height: 300px;
   padding: 0 10px;
-  background-color: #fff;
+  background-color: var(--wd-surface);
 }
 
 .gridBackground {
-  background: #dcdfe6;
-  background-image: linear-gradient(white 0px, transparent 0),
-    linear-gradient(90deg, white 0px, transparent 0),
-    linear-gradient(hsla(0, 0%, 100%, 0.3) 1px, transparent 0),
-    linear-gradient(90deg, hsla(0, 0%, 100%, 0.3) 1px, transparent 0);
+  background: var(--wd-border-strong);
+  background-image: linear-gradient(var(--wd-surface) 0px, transparent 0),
+    linear-gradient(90deg, var(--wd-surface) 0px, transparent 0),
+    linear-gradient(var(--wd-overlay) 1px, transparent 0),
+    linear-gradient(90deg, var(--wd-overlay) 1px, transparent 0);
   background-size: 75px 75px, 75px 75px, 15px 15px, 15px 15px;
 }
 .tool-list {
@@ -1256,10 +1255,10 @@ export default {
 }
 .service-title {
   position: relative;
-  color: #fff;
+  color: var(--wd-text-1);
   height: 40px;
   line-height: 40px;
-  background: #606266;
+  background: var(--wd-surface-3);
   padding-left: 20px;
   vertical-align: middle;
   cursor: pointer;
@@ -1271,19 +1270,19 @@ export default {
   font-size: 15px;
 }
 .icon-template {
-  color: #909399;
+  color: var(--wd-text-3);
 }
 .top-show-icon {
   font-size: 13px;
   cursor: pointer;
-  border-color: #409eff;
+  border: 1px solid transparent;
   color: #fff;
   display: inline-block;
   height: 30px;
   padding: 0 8px;
   margin: 15px 10px;
   line-height: 30px;
-  background-color: #409eff;
+  background-color: var(--wd-brand);
   font-size: 12px;
   border-radius: 30px;
   box-sizing: border-box;

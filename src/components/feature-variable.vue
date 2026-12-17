@@ -104,12 +104,12 @@ export default {
   margin: 10px 20px;
 }
 .disable-select {
-  color: #c0c4cc;
-  border-color: #f2f6fc;
+  color: var(--wd-text-3);
+  border-color: var(--wd-surface-3);
   pointer-events: none;
 }
 .add-button {
-  border: 1px dashed #dcdfe6;
+  border: 1px dashed var(--wd-border-strong);
   border-radius: 3px;
   width: 200px;
   height: 30px;
@@ -128,7 +128,7 @@ export default {
 .delete-icon {
   cursor: pointer;
   font-size: 16px;
-  color: #f56c6c;
+  color: var(--wd-danger);
   padding-left: 10px;
 }
 .input-line {

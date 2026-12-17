@@ -1462,7 +1462,7 @@ export default {
 }
 .step-line {
   margin-top: 10px;
-  border: 1px solid #dcdfe6;
+  border: 1px solid var(--wd-border-strong);
   border-radius: 5px;
   padding: 10px;
   max-height: 300px;
@@ -1498,13 +1498,13 @@ export default {
 .delete-icon {
   margin-left: 10px;
   font-size: 16px;
-  color: #f56c6c;
+  color: var(--wd-danger);
 }
 .delete-icon i {
   cursor: pointer;
 }
 .feature-config-list {
-  background-color: #ffffff;
+  background-color: var(--wd-surface);
   height: 80vh;
   padding: 10px 5px;
 }
@@ -1522,7 +1522,7 @@ export default {
 }
 .feature-add {
   cursor: pointer;
-  color: #409eff;
+  color: var(--wd-brand-hover);
   font-size: 14px;
 }
 .step-edit {
@@ -1534,10 +1534,10 @@ export default {
 }
 
 .step-delete:hover {
-  color: #f56c6c;
+  color: var(--wd-danger);
 }
 .tips {
-  color: #909399;
+  color: var(--wd-text-3);
   margin-bottom: 20px;
 }
 .config-body {
@@ -1562,7 +1562,7 @@ export default {
   height: 40px;
 }
 .folder-Text i {
-  color: #70c745;
+  color: var(--wd-success);
   font-size: 16px;
 }
 .edit-name-icon {
@@ -1570,6 +1570,6 @@ export default {
   cursor: pointer;
 }
 .disable-feature {
-  color: #c0c4cc;
+  color: var(--wd-text-3);
 }
 </style>

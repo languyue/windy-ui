@@ -316,7 +316,7 @@
             <div class="api-title">生成配置</div>
             <el-form v-model="generateForm" label-width="80px" size="mini">
               <el-form-item label="是否覆盖"
-                ><el-switch v-model="generateForm.cover" active-color="#13ce66">
+                ><el-switch v-model="generateForm.cover" active-color="var(--wd-success)">
                 </el-switch>
               </el-form-item>
               <el-form-item label="调用方式">

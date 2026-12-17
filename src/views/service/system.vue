@@ -566,12 +566,12 @@ export default {
   left: 0;
   width: 100%;
 
-  color: #c0c4cc;
+  color: var(--wd-text-3);
   text-align: center;
   font-size: 12px;
 }
 .form-box {
-  border-left: 4px solid #409eff;
+  border-left: 4px solid var(--wd-brand);
   padding-left: 5px;
 }
 .delete-icon {
@@ -583,7 +583,7 @@ export default {
   line-height: 30px;
   text-align: center;
   vertical-align: middle;
-  border: 1px dashed #c0c4cc;
+  border: 1px dashed var(--wd-border-strong);
   margin-top: 20px;
   width: 200px;
   margin-left: 50%;

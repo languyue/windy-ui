@@ -111,6 +111,7 @@ body {
   margin-left: auto;
   display: flex;
   align-items: center;
+  flex-shrink: 0;
   gap: var(--wd-s3);
 }
 
@@ -160,6 +161,50 @@ body {
   white-space: nowrap;
 }
 
+/* 空间列表的常驻查询条：复用工作台筛选行的扁平控件，
+   与创建按钮同排展示，宽度不足时内部自动换行 */
+.wd-query {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  flex: 0 0 auto;
+  max-width: 100%;
+  gap: var(--wd-s2);
+}
+
+.wd-query__search {
+  width: 220px;
+}
+
+.wd-query__select {
+  width: 128px;
+}
+
+.wd-query__select.is-wide {
+  width: 144px;
+}
+
+.wd-query__clear {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 var(--wd-s2);
+  border: none;
+  border-radius: var(--wd-radius-xs);
+  background: transparent;
+  color: var(--wd-text-3);
+  font-family: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: color 0.16s ease, background 0.16s ease;
+
+  &:hover {
+    color: var(--wd-text-1);
+    background: var(--wd-overlay-hover);
+  }
+}
+
 /* 两字以内的类型徽标，例如 STORY / BUG */
 .wd-chip {
   display: inline-flex;
@@ -178,20 +223,22 @@ body {
 
   /* 缺陷徽标与需求区分开 */
   &.is-bug {
-    border-color: var(--wd-danger-soft);
+    border-color: var(--wd-danger-border);
     background: var(--wd-danger-soft);
     color: var(--wd-danger);
   }
 }
 
-/* 状态胶囊：文字/描边/底色都由后端 statusColor 推导 */
+/* 状态胶囊：文字/描边/底色由后端 statusColor 推导，缺失时用中性色兜底 */
 .wd-pill {
   display: inline-flex;
   align-items: center;
   height: 22px;
   padding: 0 10px;
-  border: 1px solid transparent;
+  border: 1px solid var(--wd-border);
   border-radius: 11px;
+  background: var(--wd-surface-2);
+  color: var(--wd-text-2);
   font-size: 12px;
 }
 
@@ -208,12 +255,12 @@ body {
   font-weight: 500;
 
   &.is-high {
-    color: #fff;
-    background: var(--wd-danger);
+    color: var(--wd-on-danger);
+    background: var(--wd-danger-solid);
   }
 
   &.is-middle {
-    color: #fff;
+    color: var(--wd-on-warning);
     background: var(--wd-warning);
   }
 

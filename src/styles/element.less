@@ -44,42 +44,42 @@
 }
 
 .el-button--danger {
-  background: linear-gradient(135deg, #f87171, #dc2626);
+  background: linear-gradient(135deg, var(--wd-danger), var(--wd-danger-solid));
   border-color: transparent;
-  color: #fff;
-  box-shadow: 0 4px 14px -6px rgba(248, 113, 113, 0.35);
+  color: var(--wd-on-danger);
+  box-shadow: 0 4px 14px -6px var(--wd-danger-soft-strong);
 
   &:hover,
   &:focus {
-    background: linear-gradient(135deg, #fca5a5, #ef4444);
+    background: linear-gradient(135deg, var(--wd-danger-solid), var(--wd-danger-solid-hover));
     border-color: transparent;
-    color: #fff;
+    color: var(--wd-on-danger);
   }
 }
 
 .el-button--success {
-  background: linear-gradient(135deg, #34d399, #059669);
+  background: linear-gradient(135deg, var(--wd-success), var(--wd-success-solid));
   border-color: transparent;
-  color: #fff;
+  color: var(--wd-on-success);
 
   &:hover,
   &:focus {
-    background: linear-gradient(135deg, #6ee7b7, #10b981);
+    background: linear-gradient(135deg, var(--wd-success-solid), var(--wd-success-solid-hover));
     border-color: transparent;
-    color: #fff;
+    color: var(--wd-on-success);
   }
 }
 
 .el-button--warning {
-  background: linear-gradient(135deg, #fbbf24, #d97706);
+  background: linear-gradient(135deg, var(--wd-warning), var(--wd-warning-solid));
   border-color: transparent;
-  color: #1a1205;
+  color: var(--wd-on-warning);
 
   &:hover,
   &:focus {
-    background: linear-gradient(135deg, #fcd34d, #f59e0b);
+    background: linear-gradient(135deg, var(--wd-warning-solid), var(--wd-warning-solid-hover));
     border-color: transparent;
-    color: #1a1205;
+    color: var(--wd-on-warning);
   }
 }
 
@@ -126,13 +126,13 @@
 
 .el-button--danger.is-plain {
   background: transparent;
-  border-color: rgba(248, 113, 113, 0.5);
+  border-color: var(--wd-danger-border);
   color: var(--wd-danger);
   box-shadow: none;
 
   &:hover,
   &:focus {
-    background: rgba(248, 113, 113, 0.14);
+    background: var(--wd-danger-soft);
     border-color: var(--wd-danger);
     color: var(--wd-danger);
   }
@@ -140,16 +140,30 @@
 
 .el-button--success.is-plain {
   background: transparent;
-  border-color: rgba(52, 211, 153, 0.5);
+  border-color: var(--wd-success-border);
   color: var(--wd-success);
   box-shadow: none;
+
+  &:hover,
+  &:focus {
+    background: var(--wd-success-soft);
+    border-color: var(--wd-success);
+    color: var(--wd-success);
+  }
 }
 
 .el-button--warning.is-plain {
   background: transparent;
-  border-color: rgba(251, 191, 36, 0.5);
+  border-color: var(--wd-warning-border);
   color: var(--wd-warning);
   box-shadow: none;
+
+  &:hover,
+  &:focus {
+    background: var(--wd-warning-soft);
+    border-color: var(--wd-warning);
+    color: var(--wd-warning);
+  }
 }
 
 .el-button--info.is-plain {
@@ -290,6 +304,20 @@
 
 .el-select-dropdown.is-multiple .el-select-dropdown__item.selected.hover {
   background-color: var(--wd-surface-3);
+}
+
+/* 标签多选下拉：与右侧基础信息同密度，避免弹层选项过大 */
+.tag-select-dropdown {
+  .el-select-dropdown__list {
+    padding: 4px 0;
+  }
+
+  .el-select-dropdown__item {
+    height: 28px;
+    padding: 0 10px;
+    font-size: 12px;
+    line-height: 28px;
+  }
 }
 
 .el-select-dropdown__empty,
@@ -720,26 +748,26 @@
   }
 
   &--success {
-    background-color: rgba(52, 211, 153, 0.14);
-    border-color: rgba(52, 211, 153, 0.3);
+    background-color: var(--wd-success-soft);
+    border-color: var(--wd-success-border);
     color: var(--wd-success);
   }
 
   &--danger {
-    background-color: rgba(248, 113, 113, 0.14);
-    border-color: rgba(248, 113, 113, 0.3);
+    background-color: var(--wd-danger-soft);
+    border-color: var(--wd-danger-border);
     color: var(--wd-danger);
   }
 
   &--warning {
-    background-color: rgba(251, 191, 36, 0.14);
-    border-color: rgba(251, 191, 36, 0.3);
+    background-color: var(--wd-warning-soft);
+    border-color: var(--wd-warning-border);
     color: var(--wd-warning);
   }
 
   &--info {
-    background-color: rgba(148, 163, 184, 0.14);
-    border-color: rgba(148, 163, 184, 0.3);
+    background-color: var(--wd-info-soft);
+    border-color: var(--wd-info-border);
     color: var(--wd-info);
   }
 }
@@ -1079,7 +1107,14 @@
     background-color: var(--wd-surface-2);
   }
 
-  &-node.is-current > .el-tree-node__content {
+  /* 点击节点后节点会获得焦点，Element 默认焦点底色是浅色，暗色主题下会闪白 */
+  &-node:focus > &-node__content {
+    background-color: var(--wd-brand-soft);
+    color: var(--wd-text-1);
+  }
+
+  &-node.is-current > &-node__content,
+  &-node.is-current:focus > &-node__content {
     background-color: var(--wd-brand-soft);
     color: var(--wd-text-1);
   }
@@ -1087,6 +1122,11 @@
   &-node__label {
     color: inherit;
   }
+}
+
+.el-tree--highlight-current .el-tree-node.is-current > .el-tree-node__content {
+  background-color: var(--wd-brand-soft);
+  color: var(--wd-text-1);
 }
 
 .el-descriptions {
@@ -1208,7 +1248,8 @@
 }
 
 .el-badge__content {
-  background-color: var(--wd-danger);
+  background-color: var(--wd-danger-solid);
+  color: var(--wd-on-danger);
   border: none;
 }
 
@@ -1242,22 +1283,26 @@
   }
 
   &--info.is-light {
-    background-color: var(--wd-surface-2);
-    color: var(--wd-text-2);
+    background-color: var(--wd-info-soft);
+    border-color: var(--wd-info-border);
+    color: var(--wd-info);
   }
 
   &--success.is-light {
-    background-color: rgba(52, 211, 153, 0.1);
+    background-color: var(--wd-success-soft);
+    border-color: var(--wd-success-border);
     color: var(--wd-success);
   }
 
   &--warning.is-light {
-    background-color: rgba(251, 191, 36, 0.1);
+    background-color: var(--wd-warning-soft);
+    border-color: var(--wd-warning-border);
     color: var(--wd-warning);
   }
 
   &--error.is-light {
-    background-color: rgba(248, 113, 113, 0.1);
+    background-color: var(--wd-danger-soft);
+    border-color: var(--wd-danger-border);
     color: var(--wd-danger);
   }
 }

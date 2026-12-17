@@ -121,7 +121,7 @@ export default {
   line-height: 30px;
   float: right;
   margin-right: 10px;
-  color: #606266;
+  color: var(--wd-text-2);
 }
 .cover-glocal {
   margin: 5px;

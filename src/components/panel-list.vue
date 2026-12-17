@@ -275,7 +275,7 @@ export default {
   margin: 5px 60px;
 }
 .error-icon {
-  color: #f56c6c;
+  color: var(--wd-danger);
 }
 .execute-name {
   font-size: 15px;
@@ -284,22 +284,22 @@ export default {
   margin-left: 20px;
 }
 .warning {
-  color: #e6a23c;
+  color: var(--wd-warning);
 }
 .success {
-  color: #67c23a;
+  color: var(--wd-success);
 }
 .danger {
-  color: #f56c6c;
+  color: var(--wd-danger);
 }
 .info {
-  color: #909399;
+  color: var(--wd-info);
 }
 .primary {
-  color: #409eff;
+  color: var(--wd-brand-hover);
 }
 .compare-info {
-  color: #f56c6c;
+  color: var(--wd-danger);
   font-size: 16px;
   font-weight: 900;
   white-space: normal; /* 允许文字自动换行 */

@@ -450,7 +450,7 @@ export default {
   vertical-align: middle;
   line-height: 50px;
 
-  color: #303133;
+  color: var(--wd-text-1);
   font-weight: 900;
   font-size: 18px;
 }
@@ -467,10 +467,9 @@ export default {
   margin-right: 20px;
 }
 .config-line {
-  color: #c0c4cc;
+  color: var(--wd-text-3);
   font-weight: 500;
   margin: 2px;
-  opacity: 0.5;
 }
 .env-card {
   height: 150px;

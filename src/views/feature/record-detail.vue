@@ -306,17 +306,17 @@ export default {
             this.errorList.push(e.featureId)
           }
 
-          e.status = '#67C23A'
+          e.status = 'var(--wd-success)'
           if (e.executeStatus == 2) {
-            e.status = '#F56C6C'
+            e.status = 'var(--wd-danger)'
           } else if (e.executeStatus == 3) {
-            e.status = '#E6A23C'
+            e.status = 'var(--wd-warning)'
           } else if (e.executeStatus == 4) {
-            e.status = '#409EFF'
+            e.status = 'var(--wd-brand-hover)'
           }
         }
         if (e.skip) {
-          e.status = '#C0C4CC'
+          e.status = 'var(--wd-text-3)'
         }
 
         if (e.children && e.children.length > 0) {
@@ -410,19 +410,19 @@ export default {
   font-weight: bold;
 }
 .ui-success {
-  color: #67c23a;
+  color: var(--wd-success);
 }
 
 .ui-error {
-  color: #f56c6c;
+  color: var(--wd-danger);
 }
 .ui-result {
-  color: #409eff;
+  color: var(--wd-brand-hover);
 }
 
 .ui-label {
   font-size: 14px;
-  color: #909399;
+  color: var(--wd-text-3);
 }
 .percent-box {
   margin-bottom: 50px;

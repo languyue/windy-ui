@@ -162,7 +162,7 @@ export default {
 }
 .for-title {
   margin: 5px;
-  border: 2px dashed #dcdfe6;
+  border: 2px dashed var(--wd-border-strong);
   padding: 10px;
   width: 500px;
   border-radius: 4px;
@@ -172,7 +172,7 @@ export default {
 }
 .for-start {
   margin: 1px;
-  border: 1px dashed #dcdfe6;
+  border: 1px dashed var(--wd-border-strong);
   padding: 5px;
 }
 </style>

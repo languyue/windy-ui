@@ -2421,24 +2421,24 @@ export default {
   letter-spacing: 0.02em;
 }
 .method-badge.is-get {
-  color: #4ade80;
-  background: rgba(74, 222, 128, 0.12);
-  border-color: rgba(74, 222, 128, 0.28);
+  color: var(--wd-success);
+  background: var(--wd-success-soft);
+  border-color: var(--wd-success-border);
 }
 .method-badge.is-post {
-  color: #60a5fa;
-  background: rgba(96, 165, 250, 0.12);
-  border-color: rgba(96, 165, 250, 0.28);
+  color: var(--wd-brand-hover);
+  background: var(--wd-brand-soft);
+  border-color: var(--wd-brand-ring);
 }
 .method-badge.is-put {
-  color: #fbbf24;
-  background: rgba(251, 191, 36, 0.12);
-  border-color: rgba(251, 191, 36, 0.28);
+  color: var(--wd-warning);
+  background: var(--wd-warning-soft);
+  border-color: var(--wd-warning-border);
 }
 .method-badge.is-del {
-  color: #f87171;
-  background: rgba(248, 113, 113, 0.12);
-  border-color: rgba(248, 113, 113, 0.28);
+  color: var(--wd-danger);
+  background: var(--wd-danger-soft);
+  border-color: var(--wd-danger-border);
 }
 .method-badge.is-other {
   color: var(--wd-text-2);
@@ -2446,9 +2446,9 @@ export default {
   border-color: var(--wd-border-strong);
 }
 .method-badge.is-rpc {
-  color: #c4b5fd;
-  background: rgba(167, 139, 250, 0.12);
-  border-color: rgba(167, 139, 250, 0.3);
+  color: var(--wd-purple);
+  background: var(--wd-purple-soft);
+  border-color: var(--wd-purple-border);
   letter-spacing: 0.06em;
 }
 .method-badge--lg {
@@ -2512,18 +2512,18 @@ export default {
 }
 .api-status.is-dev {
   color: var(--wd-warning);
-  background: rgba(251, 191, 36, 0.12);
-  border-color: rgba(251, 191, 36, 0.28);
+  background: var(--wd-warning-soft);
+  border-color: var(--wd-warning-border);
 }
 .api-status.is-done {
   color: var(--wd-success);
-  background: rgba(52, 211, 153, 0.12);
-  border-color: rgba(52, 211, 153, 0.28);
+  background: var(--wd-success-soft);
+  border-color: var(--wd-success-border);
 }
 .api-status.is-deprecated {
-  color: var(--wd-text-3);
-  background: rgba(148, 163, 184, 0.12);
-  border-color: rgba(148, 163, 184, 0.24);
+  color: var(--wd-info);
+  background: var(--wd-info-soft);
+  border-color: var(--wd-info-border);
 }
 .api-head__ops {
   flex: none;
@@ -2656,9 +2656,9 @@ export default {
   font-weight: 600;
 }
 .param-pos.is-path {
-  color: var(--wd-brand-cyan);
-  background: var(--wd-brand-cyan-soft);
-  border-color: var(--wd-brand-cyan-ring);
+  color: var(--wd-info);
+  background: var(--wd-info-soft);
+  border-color: var(--wd-info-border);
 }
 .param-pos.is-query {
   color: var(--wd-brand-hover);
@@ -2666,9 +2666,9 @@ export default {
   border-color: var(--wd-brand-ring);
 }
 .param-pos.is-body {
-  color: #c4b5fd;
-  background: rgba(167, 139, 250, 0.12);
-  border-color: rgba(167, 139, 250, 0.28);
+  color: var(--wd-purple);
+  background: var(--wd-purple-soft);
+  border-color: var(--wd-purple-border);
 }
 .param-name {
   font-family: var(--wd-font-mono);
