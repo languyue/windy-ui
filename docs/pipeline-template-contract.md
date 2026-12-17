@@ -4,6 +4,8 @@
 > 关联文档：`docs/pipeline-param-model-contract.md`（参数/断言模型，可单独排期）
 >
 > 本文按后端评估口径组织：先给数据模型，再给接口（明确标注「新增」还是「在现有接口上扩展」），最后给迁移与工作量评估点。所有接口前缀沿用现有 `/v1/devops`，路径命名沿用现有 `pipeline` 域风格。
+>
+> **当前定稿模型**：预发 / 生产阶段**默认所有应用共用一条**系统流水线；系统管理员可**按应用指定专用流水线（灰度）**，同一应用同一阶段多次指定时**只保留最新一条**；应用负责人不可配置预发 / 生产流水线。
 
 ---
 
@@ -18,8 +20,8 @@
 本次改造目标：
 
 1. 引入**流水线模版**，模版是一次完整编排，是平台统一流程的沉淀
-2. **开发阶段**流水线由服务自主管理：服务从模版拉取（复制）出自己的一条流水线，也可继续手工维护
-3. **预发 / 生产阶段**流水线由平台统一维护，**每个阶段只有一条**，所有服务共用；服务侧只能覆盖节点参数（如用例成功率阈值），不能改编排
+2. **开发阶段**流水线由服务自主管理：服务可关联多个开发流水线模版，关联即从模版复制创建一条属于服务自己的流水线（也可继续手工维护）
+3. **预发 / 生产阶段**流水线由系统管理员通过模版应用维护：**默认每个阶段全公司共用一条**，也可**为某个应用指定专用流水线**（灰度场景）；同一应用同一阶段重复指定只保留最新一条；预发 / 生产流水线的编排与节点参数均不可编辑，服务侧仅可查看
 4. 提供执行历史列表与阶段明细，支撑「按服务看三次发布进展」
 
 ---
@@ -28,18 +30,18 @@
 
 | 改造项 | 类型 | 数量 |
 | --- | --- | --- |
-| 模版表与模版 CRUD | 新增 | 1 张表 + 4 个接口 |
+| 模版表与模版 CRUD | 新增 | 1 张表 + 5 个接口 |
 | 模版复制到服务（仅开发阶段） | 新增 | 1 个接口 |
-| 模版应用为系统流水线（预发 / 生产） | 新增 | 1 个接口 |
-| 系统流水线展示（模版管理页单独成区） | 新增 | 1 个接口 |
+| 模版应用（预发 / 生产：全局共用或指定应用专用） | 新增 | 1 个接口 |
+| 全公司共用流水线 / 应用专用流水线展示与移除 | 新增 | 3 个接口 |
 | 服务阶段绑定（含节点参数） | 新增 | 1 张表 + 2 个接口 |
 | 执行历史列表 | **扩展现有接口** | 1 个（`GET /pipeline/{pipelineId}/histories`） |
 | 历史阶段明细 | **扩展现有接口** | 1 个（`GET /pipeline/histories/{historyId}/status`） |
 | 按分支运行 | **扩展现有接口** | 1 个（`POST /pipeline/{pipelineId}`） |
-| 字段补充 | 扩列 | `pipeline`、`pipeline_history` 各 2~3 列 |
+| 字段补充 | 扩列 | `pipeline`（+`scope`/`stage`）、`pipeline_history`（+`service_id`）、`pipeline_service_binding`（`pipeline_id` 默认空串） |
 | 变更创建 / 删除 | 扩展返回值 | 2 个接口，不改请求体 |
 
-**明确不新增的接口**：`GET /pipeline/{serviceId}/histories`。原因见 §三.3。
+**明确不新增的接口**：`GET /pipeline/{serviceId}/histories`。原因见 §3.3。
 
 ---
 
@@ -48,20 +50,25 @@
 ### 3.1 对象关系
 
 ```
-pipeline_template（模版，带适用阶段）
+pipeline_template（模版，适用阶段 dev / staging / prod）
+        │  模版内部 stage.pipelineId / node.pipelineId 一律指向模版自身 templateId
         │
-        ├─ ① 服务自助拉取（仅 dev）──▶ pipeline(scope=service)  服务私有，owner 可增删改
+        ├─ ① 服务自助复制（仅 dev）──▶ pipeline(scope=service, stage=dev)  服务私有，可保留多条，当前使用的一条写入绑定
         │
-        └─ ② 平台应用（仅 staging/prod）─▶ pipeline(scope=system) 平台统一，每阶段仅一条
+        ├─ ② 管理员应用（staging / prod，serviceId 为空）
+        │        ──▶ pipeline(scope=system, serviceId="", stage=...)  全公司共用，每阶段仅一条（应用时删除旧实例）
+        │
+        └─ ③ 管理员指定应用（staging / prod，serviceId 非空）
+                 ──▶ pipeline(scope=service, stage=...)  应用专用，同一应用同阶段仅保留最新一条（应用时删除旧专用实例）
 
-pipeline(scope=service/system)
+pipeline(scope=service/system, stage)
         │ 被服务按阶段引用
         ▼
-pipeline_service_binding（service_id + stage → pipeline_id + node_params）
-        │  dev          ：pipeline_id 由服务选择
-        │  staging/prod ：pipeline_id 由平台给定，本表只承载 node_params
+pipeline_service_binding（service_id + stage 唯一）
+        │  dev          ：pipeline_id = 服务当前使用的开发流水线（可切换，旧流水线保留）
+        │  staging/prod ：pipeline_id = 应用专用流水线 ID；空串表示跟随全局共用流水线（scope=system）
         ▼
-pipeline_history（一次执行，含 branch/commit_id/commit_user）
+pipeline_history（一次执行，记录 pipeline_id / service_id / branch / commit_*）
         │ 明细
         ▼
 node 执行状态（现有 node_status 表，按 nodeId 关联）
@@ -69,31 +76,34 @@ node 执行状态（现有 node_status 表，按 nodeId 关联）
 
 ### 3.2 阶段取值与职责划分
 
-`stage` 枚举固定为 `dev` / `staging` / `prod`（开发 / 预发 / 生产）。模版侧额外允许 `common`（通用，不限阶段）。
+`stage` 枚举固定为 `dev` / `staging` / `prod`（开发 / 预发 / 生产）。模版适用阶段同样只有这三个；历史遗留的 `common` 在读取 / 保存时归一为 `dev`，迁移脚本将存量 `common` 更新为 `dev`。
 
 | 阶段 | 流水线归属 | 条数 | 谁可以改编排 | 服务可改什么 |
 | --- | --- | --- | --- | --- |
-| `dev` | 服务私有（`scope=service`） | 每服务 1 条 | 服务 owner | 编排 + 节点参数 |
-| `staging` | 平台统一（`scope=system`） | 全局 1 条 | 平台管理员（改模版后重新应用） | 仅节点参数 |
-| `prod` | 平台统一（`scope=system`） | 全局 1 条 | 平台管理员（改模版后重新应用） | 仅节点参数 |
+| `dev` | 服务私有（`scope=service`、`stage=dev`） | 每服务可保留多条（每次从模版复制新建一条） | 服务 owner | 编排 + 节点参数 |
+| `staging` | 默认全公司共用（`scope=system`、`stage=staging`）；可按应用专用（`scope=service`、`stage=staging`） | 全局 1 条 + 每应用至多 1 条专用 | 系统管理员（通过模版应用） | 仅节点参数 |
+| `prod` | 默认全公司共用（`scope=system`、`stage=prod`）；可按应用专用（`scope=service`、`stage=prod`） | 全局 1 条 + 每应用至多 1 条专用 | 系统管理员（通过模版应用） | 仅节点参数 |
 
 约束：
 
-1. `dev`：一个服务只引用一条流水线，重复拉取/选择会覆盖引用关系（旧流水线保留，不删除，避免历史丢失）
-2. `staging` / `prod`：全局各一条系统流水线；服务提交的 `pipelineId` 与系统当前值不一致时**直接忽略**（不报错），避免服务侧配置漂移
-3. 系统流水线重新应用（模版改动后）会重新生成 `stageId`，**所有服务该阶段的 `node_params` 随之失效**，接口返回受影响服务数供平台确认
-4. 平台统一流水线的编排修改入口只有「模版 → 应用为系统流水线」，不允许服务侧通过任何接口修改
+1. **模版独立**：模版内 stage / node 的 `pipelineId` 指向模版自身 `templateId`；模版保存时复用已有 `stageId`，复制 / 应用时深拷贝并重新生成全部 `stageId` / `nodeId`，不回写模版
+2. **dev**：一个服务可关联多个开发流水线模版，每次关联（`copy`）都创建一条全新流水线并设为当前 dev 绑定；旧开发流水线保留，不删除，避免历史丢失；**同一服务同一模版不可重复关联**（已关联的模版在关联弹窗中不可再选，后端返回 `TEMPLATE_ALREADY_LINKED`）
+3. **staging / prod 默认共用**：每个阶段只有一条全局系统流水线（`scope=system`、`service_id=''`），所有应用默认使用它；管理员重新应用会删除旧全局实例并生成新实例（**只保留最新一条**），同时重置跟随默认绑定的服务的 `node_params`（拥有有效专用流水线的服务跳过），返回受影响服务数
+4. **应用专用（灰度）**：管理员可指定某应用在某阶段使用专用流水线（`scope=service`、`stage=该阶段`）；同一应用同阶段重复指定时会先删除旧专用实例，**只保留最新一条**，并重置该应用的 `node_params`；不影响其他应用及全局默认；移除专用流水线后该应用恢复跟随全局默认
+5. **应用负责人不可配置预发 / 生产**：服务提交 `staging` / `prod` 绑定时提交的 `pipelineId` 一律忽略（有有效专用沿用专用，否则保存空串表示跟随全局默认）；未配置全局流水线且无专用时返回 `SYSTEM_PIPELINE_NOT_CONFIGURED`
+6. **阶段流水线锁定**：`scope=system` 或 `stage ∈ {staging, prod}` 的流水线不允许通过流水线 CRUD 修改 / 删除（返回 `SYSTEM_PIPELINE_LOCKED`）；编排修改唯一入口是模版复制 / 应用
+7. **运行约束**：运行全局系统流水线必须传 `serviceId`；若该服务在该阶段已有专用流水线，则不能走全局系统流水线运行（应使用专用流水线，否则返回 `SERVICE_DEDICATED_PIPELINE_EXIST`）
 
 ### 3.3 关于「按服务查历史」的设计决策
 
-**不新增 `GET /pipeline/{serviceId}/histories`**，直接复用现有 `GET /pipeline/{pipelineId}/histories`（仅增加 `serviceId` 筛选参数），理由：
+**不新增 `GET /pipeline/{serviceId}/histories`**，直接复用现有 `GET /pipeline/{pipelineId}/histories`（增加 `serviceId` 筛选参数），理由：
 
-1. `dev` 流水线归属单服务，一条历史必然归属唯一 `pipelineId`；`staging` / `prod` 是平台统一流水线，**必须在原接口上加 `serviceId` 筛选**才能只看本服务执行
+1. `dev` 流水线和应用专用流水线归属单服务，一条历史必然归属唯一 `pipelineId`；全局系统流水线被多个服务共用，**必须在原接口上加 `serviceId` 筛选**才能只看本服务执行
 2. 跨流水线分页在 SQL 层需要 union + 二次排序，成本高且语义模糊（不同阶段的记录混在一页里没有意义）
-3. 前端按「开发 / 预发 / 生产」三个 tab 展示，每个 tab 独立分页，查询路径即 `binding.stage → binding.pipelineId → histories[?serviceId]`
+3. 前端按「开发 / 预发 / 生产」三个菜单展示，每个页面独立分页，查询路径即 `binding.stage → binding.pipelineId → histories[?serviceId]`
 4. 现有该接口无调用方（前端 `getPipelienHistories` 只有定义、无调用），改造无兼容包袱
 
-**代价**：工作台进入时需先查一次 `GET /pipeline/{serviceId}/bindings` 拿到三个阶段实际生效的 `pipelineId`，然后按 tab 懒加载历史。属于前端职责，不增加后端接口。
+**代价**：工作台进入时需先查一次 `GET /pipeline/{serviceId}/bindings` 拿到三个阶段实际生效的 `pipelineId`，然后按阶段懒加载历史。属于前端职责，不增加后端接口。
 
 ---
 
@@ -105,11 +115,11 @@ node 执行状态（现有 node_status 表，按 nodeId 关联）
 CREATE TABLE `pipeline_template` (
   `template_id`      VARCHAR(64)  NOT NULL COMMENT '模版ID',
   `template_name`    VARCHAR(128) NOT NULL COMMENT '模版名称',
-  `stage`            VARCHAR(16)  NOT NULL DEFAULT 'common' COMMENT '适用阶段：dev/staging/prod/common',
+  `stage`            VARCHAR(16)  NOT NULL DEFAULT 'dev' COMMENT '适用阶段：dev/staging/prod',
   `description`      VARCHAR(512) DEFAULT NULL COMMENT '模版说明',
   `stage_list`       LONGTEXT     NOT NULL COMMENT '编排JSON，与 pipeline.stage_list 结构一致',
   `built_in`         TINYINT      NOT NULL DEFAULT 0 COMMENT '1=内置模版，不可删除',
-  `copy_count`       INT          NOT NULL DEFAULT 0 COMMENT '被复制次数',
+  `copy_count`       INT          NOT NULL DEFAULT 0 COMMENT '被复制/应用次数',
   `create_user`      VARCHAR(64)  DEFAULT NULL,
   `create_user_name` VARCHAR(128) DEFAULT NULL,
   `create_time`      BIGINT       DEFAULT NULL,
@@ -122,9 +132,9 @@ CREATE TABLE `pipeline_template` (
 
 设计要点：
 
-- `stage_list` 与 `pipeline.stage_list` **同构**，复制即深拷贝，后端不需要两套序列化逻辑
+- `stage_list` 与 `pipeline.stage_list` **同构**；模版内部 `stage.pipelineId` / `node.pipelineId` 指向模版自身 `templateId`，`node.stageId` 指向所属 stage
 - 内置模版（`built_in=1`）由现有 `system/config/pipe` 那份全局配置迁移而来，保证改造后仍有开箱即用的模版
-- 不做版本号：模版修改不影响已复制的流水线（快照语义）
+- 不做版本号：模版修改不影响已复制 / 已应用的流水线（快照语义）
 
 ### 4.2 新增表 `pipeline_service_binding`
 
@@ -133,7 +143,7 @@ CREATE TABLE `pipeline_service_binding` (
   `id`          BIGINT      NOT NULL AUTO_INCREMENT,
   `service_id`  VARCHAR(64) NOT NULL COMMENT '服务ID',
   `stage`       VARCHAR(16) NOT NULL COMMENT 'dev/staging/prod',
-  `pipeline_id` VARCHAR(64) NOT NULL COMMENT '该阶段使用的流水线',
+  `pipeline_id` VARCHAR(64) NOT NULL DEFAULT '' COMMENT 'dev=服务当前开发流水线；staging/prod=应用专用流水线ID，空串=跟随全局共用流水线',
   `node_params` LONGTEXT    DEFAULT NULL COMMENT '节点参数覆盖 JSON，结构见 §5.5',
   `create_time` BIGINT      DEFAULT NULL,
   `update_time` BIGINT      DEFAULT NULL,
@@ -144,28 +154,31 @@ CREATE TABLE `pipeline_service_binding` (
 
 `uk_service_stage` 保证「一个服务一个阶段一条记录」，同时避免并发写入产生两条。
 
-同一张表两种语义：
+同一张表三种语义：
 
-- `dev`：`pipeline_id` 是服务自己选择的流水线，服务可改
-- `staging` / `prod`：`pipeline_id` 是平台统一流水线（同阶段所有服务相同），仅用于 `node_params` 定位与历史回查；服务提交时忽略
+- `dev`：`pipeline_id` 是服务当前选择的开发流水线，服务可改
+- `staging` / `prod` + `pipeline_id` 非空：该应用在该阶段使用专用流水线（由管理员通过模版应用写入）
+- `staging` / `prod` + `pipeline_id` 为空串：跟随全局共用系统流水线
+
+查询接口额外返回非持久化字段 `mode`（`service` / `system` / `dedicated`），由服务端解析得出。
 
 ### 4.3 既有表扩列
 
 ```sql
--- 流水线：记录来源模版与归属
+-- 流水线：记录来源模版、归属与阶段
 ALTER TABLE `pipeline`
   ADD COLUMN `template_id`   VARCHAR(64)  DEFAULT NULL COMMENT '来源模版ID，手工创建为空',
   ADD COLUMN `template_name` VARCHAR(128) DEFAULT NULL COMMENT '模版名称快照，模版删除后仍可展示',
-  ADD COLUMN `scope`         VARCHAR(16)  NOT NULL DEFAULT 'service' COMMENT 'service=服务私有 system=平台统一',
-  ADD COLUMN `stage`         VARCHAR(16)  DEFAULT NULL COMMENT 'scope=system 时表示所属阶段：staging/prod',
-  ADD UNIQUE KEY `uk_pipeline_system_stage` (`scope`, `stage`);
+  ADD COLUMN `scope`         VARCHAR(16)  NOT NULL DEFAULT 'service' COMMENT 'service=服务私有 system=全局共用',
+  ADD COLUMN `stage`         VARCHAR(16)  DEFAULT NULL COMMENT '所属阶段：dev/staging/prod；手工流水线可为空（视为 dev）';
 ```
 
-`uk_pipeline_system_stage` 保证 `staging` / `prod` 各只有一条系统流水线（MySQL 唯一索引允许多个 NULL，`scope=service` 不受影响）。
+**不新增 `uk_pipeline_system_stage` 唯一索引**：全局共用流水线每阶段仅一条由应用层保证——`apply` 时删除旧全局实例再创建新实例（只保留最新一条）；应用专用流水线同一应用同阶段同样先删除旧实例再创建。索引数量保持不变（58 张表 / 110 个索引）。
 
 ```sql
--- 执行历史：工作台列表核心字段
+-- 执行历史：记录执行服务与工作台列表核心字段
 ALTER TABLE `pipeline_history`
+  ADD COLUMN `service_id`       VARCHAR(64)  DEFAULT NULL COMMENT '执行归属服务（全局系统流水线必填）',
   ADD COLUMN `commit_id`        VARCHAR(64)  DEFAULT NULL COMMENT '提交ID（40位）',
   ADD COLUMN `commit_user`      VARCHAR(128) DEFAULT NULL COMMENT '提交人',
   ADD COLUMN `commit_message`   VARCHAR(512) DEFAULT NULL COMMENT '提交说明',
@@ -175,6 +188,7 @@ ALTER TABLE `pipeline_history`
 
 说明：
 
+- `service_id` 在调度写历史时落库：全局共用流水线取本次运行请求的 `serviceId`；开发 / 专用流水线取 `pipeline.service_id`；`resume` 优先沿用历史 `service_id`，为空回退 `pipeline.service_id`
 - `current_stage_id` 落库后，列表页无需 N+1 查询即可展示「执行阶段」；阶段名称与「第几/共几阶段」通过 join `pipeline_stage` 与计数子查询得到
 - 若现有表已有 `trigger_type` / `trigger_user` / `start_time` / `end_time`，直接复用，不重复加列
 - `commit_*` 三列在运行时取一次分支最新提交写入，重跑不覆盖历史
@@ -196,54 +210,66 @@ ALTER TABLE `pipeline_history`
 列表返回字段：`templateId / templateName / stage / description / builtIn / copyCount / stageCount / createUserName / createTime / updateTime`。
 
 - 列表**不返回** `stageList`，`stageCount` 由后端解析后返回
-- `stage` 支持逗号分隔多值（如 `dev,common` / `staging,prod`），后端按 `IN` 查询；模版管理页用「开发流水线模版」与「预发 / 生产流水线」两个页签分别请求
-- 更新时按前端回传的 `stageId` 复用，缺失则新建，`stage_list` 中不存在的阶段删除
-- `stageId` 生命周期约定：由后端生成后，在模版 / 流水线的每次保存中**必须复用**（前端原样回传），仅在复制（`copy`）/ 应用（`apply`）时重新生成。服务级节点参数依赖该约定定位阶段
+- `stage` 支持逗号分隔多值（如 `dev` / `staging,prod`），后端按 `IN` 查询；模版管理页用「开发流水线模版」与「预发 / 生产流水线」两个页签分别请求
+- 模版 `stage` 只允许 `dev` / `staging` / `prod`；历史 `common` 读取与保存时归一为 `dev`（`common` 不再出现在枚举中）
+- 更新时按前端回传的 `stageId` 复用，缺失则新建，`stage_list` 中不存在的阶段删除；后端同时校正 `stage.pipelineId` / `node.pipelineId = templateId`、`node.stageId` 指向所属阶段
+- `stageId` 生命周期约定：模版保存**复用**，仅在复制（`copy`）/ 应用（`apply`）时重新生成。服务级节点参数依赖该约定定位阶段
 
-### 5.2 模版落地到流水线（两条路径）
+### 5.2 模版落地到流水线
 
-模版本身不直接对外提供服务，需要实例化成 `pipeline`，两条路径职责不同：
+模版本身不直接对外提供服务，需要实例化成 `pipeline`，三条业务路径共用同一套深拷贝规则：
 
-| 路径 | 接口 | 使用人 | 目标阶段 | 产物 scope |
+| 路径 | 接口 | 使用人 | 目标阶段 | 产物 |
 | --- | --- | --- | --- | --- |
-| 服务自助拉取 | `POST /pipeline/template/{id}/copy` | 服务 owner（工作台「发布配置」内触发） | 仅 `dev` | `service` |
-| 平台统一应用 | `POST /pipeline/template/{id}/apply` | 平台管理员（模版管理页触发） | `staging` / `prod` | `system` |
+| 服务自助复制 | `POST /pipeline/template/{id}/copy` | 服务 owner（工作台开发环境「应用配置 - 关联流水线」，或模版管理页开发模版「关联到服务」） | 仅 `dev` | 新建 `pipeline(scope=service, stage=dev)`（名称默认 `模版名-dev`），旧开发流水线保留；同一服务同一模版不可重复关联 |
+| 管理员应用（默认共用） | `POST /pipeline/template/{id}/apply`，`serviceId` 为空 | 系统管理员（模版管理页触发） | `staging` / `prod` | 删除旧全局实例后新建 `pipeline(scope=system, serviceId="", stage=目标阶段)`，只保留最新一条 |
+| 管理员指定应用 | `POST /pipeline/template/{id}/apply`，`serviceId` 非空 | 系统管理员（模版管理页「按应用指定专用流水线」） | `staging` / `prod` | 删除该应用该阶段旧专用实例后新建 `pipeline(scope=service, serviceId=应用ID, stage=目标阶段)`，只保留最新一条 |
 
-#### 5.2.1 服务自助拉取（仅开发阶段）
+#### 5.2.1 服务自助复制（仅开发阶段）
 
 `POST /v1/devops/pipeline/template/{templateId}/copy`
 
 ```json
-{ "serviceId": "S-1", "stage": "dev", "pipelineName": "订单服务-开发" }
+{ "serviceId": "S-1", "stage": "dev" }
 ```
+
+`pipelineName` 可选，不传时默认 `模版名-dev`（前端关联弹窗不再自定义流水线名称）。
 
 后端实现步骤：
 
-1. 校验：目标阶段只能是 `dev`（`staging` / `prod` 调此接口返回业务错误）
-2. 深拷贝 `stage_list`，重新生成 `stageId` / `nodeId`，保留 `configId`
-3. 创建 `pipeline` 记录：`service_id`、`pipeline_name`、`pipeline_type=1`、`execute_type=1`、`scope=service`、`template_id`、`template_name`
-4. 按 §六 白名单处理 `configDetail.paramList`
-5. `INSERT ... ON DUPLICATE KEY UPDATE pipeline_id` 写入 `pipeline_service_binding`（同服务 `dev` 覆盖）
-6. `pipeline_template.copy_count + 1`
+1. 校验：目标阶段只能是 `dev`（`staging` / `prod` 返回 `COPY_STAGE_INVALID`）；模版 `stage` 必须为 `dev`（否则 `TEMPLATE_STAGE_MISMATCH`）；服务必须存在；该服务同阶段已基于此模版创建过流水线时返回 `TEMPLATE_ALREADY_LINKED`（不可重复关联）
+2. 深拷贝 `stage_list`，重新生成 `stageId` / `nodeId`，保留 `configId`，清空 `envId` / `taskId` 等跨服务资源参数
+3. **每次复制都新建一条 `pipeline`**（`pipelineId` 新生成）：`service_id`、`pipeline_name`（默认 `模版名-dev`）、`pipeline_type=STAGE`、`execute_type=1`、`scope=service`、`stage=dev`、`template_id`、`template_name`
+4. 写入 `pipeline_service_binding`（同服务 `dev` 覆盖 `pipeline_id` 指向新流水线，`node_params` 清空）；旧开发流水线保留，不删除
+5. `pipeline_template.copy_count + 1`
 
 返回：`{ "pipelineId": "P-10086" }`
 
-#### 5.2.2 平台统一应用（预发 / 生产）
+#### 5.2.2 管理员应用（预发 / 生产；全局共用或指定应用专用）
 
-`POST /v1/devops/pipeline/template/{templateId}/apply`
+`POST /v1/devops/pipeline/template/{templateId}/apply`（权限沿用 `PIPELINE_WRITE`）
 
 ```json
-{ "stage": "staging", "pipelineName": "预发环境统一流水线" }
+// serviceId 为空：生成 / 替换全公司共用流水线
+{ "stage": "staging", "serviceId": "", "pipelineName": "预发环境统一流水线" }
+// serviceId 非空：为指定应用生成 / 替换专用流水线
+{ "stage": "staging", "serviceId": "S-1", "pipelineName": "订单服务-预发流水线" }
 ```
 
 后端实现步骤：
 
-1. 校验：目标阶段只能是 `staging` / `prod`；操作人需具备平台管理员权限
-2. 深拷贝 `stage_list`，重新生成 `stageId` / `nodeId`，保留 `configId`
-3. 按 `(scope=system, stage)` upsert `pipeline` 记录（同一阶段永远只有一条），旧记录保留但不再被引用
-4. 按 §六 白名单处理 `configDetail.paramList`
-5. 统计受影响的服务数（该阶段已有 `node_params` 的服务），**旧参数因 `stageId` 变化而失效**，返回给前端做二次确认/提示
-6. `pipeline_template.copy_count + 1`
+1. 校验：目标阶段只能是 `staging` / `prod`（否则 `APPLY_STAGE_INVALID`）；模版 `stage` 必须等于目标阶段（否则 `TEMPLATE_STAGE_MISMATCH`）
+2. 深拷贝 `stage_list`，重新生成 `stageId` / `nodeId`，保留 `configId`，按白名单处理 `configDetail.paramList`
+3. `serviceId` 为空（全局共用）：
+   - 重置跟随默认绑定的服务：遍历该阶段已有绑定，跳过拥有有效专用流水线的服务；对其余绑定重置为 `pipeline_id=''`、`node_params=[]`，统计原本有参数被重置的服务数
+   - 删除旧的全局系统流水线（`scope=system AND stage=目标阶段`，级联删除阶段 / 节点 / 绑定 / 执行历史）
+   - 新建全局流水线（`service_id=''`、`scope=system`、`stage=目标阶段`、`template_id` / `template_name` 记录来源模版）
+4. `serviceId` 非空（应用专用）：
+   - 校验服务存在
+   - 收集该应用该阶段旧专用流水线（`scope=service AND service_id=应用ID AND stage=目标阶段`，并兼容旧数据中绑定指向的专用实例），逐一级联删除（只保留最新一条）
+   - 新建专用流水线（`service_id=应用ID`、`scope=service`、`stage=目标阶段`、`template_id` / `template_name`）
+   - 写入该应用该阶段绑定：`pipeline_id=新专用流水线ID`、`node_params=[]`；`resetAffected` 为原绑定存在参数时的 `1`，否则 `0`
+5. `pipeline_template.copy_count + 1`
 
 返回：
 
@@ -251,28 +277,41 @@ ALTER TABLE `pipeline_history`
 { "pipelineId": "P-SYS-STAGING", "resetAffected": 12 }
 ```
 
-> 系统流水线不对服务提供「改为另一条」的能力，服务提交的 `pipelineId` 在 `staging` / `prod` 阶段一律忽略。
+> 说明：**不再复用旧 `pipelineId`**。重新应用时旧全局（或旧专用）实例会被级联删除，新实例生成全新 `pipelineId` / `stageId` / `nodeId`；全局应用只影响跟随默认的服务（返回 `resetAffected` 为被重置参数的服务数），专用应用只影响该应用（`resetAffected` 为 0 或 1）。应用负责人提交的 `staging` / `prod` 绑定 `pipelineId` 一律忽略。
 
-#### 5.2.3 查询当前系统流水线（模版管理页展示）
+#### 5.2.3 查询全公司共用系统流水线（模版管理页展示）
 
 `GET /v1/devops/pipeline/system/pipelines`
 
-模版管理页把预发 / 生产单独成区展示，不跟开发模版混排，需要能直接看到当前生效的系统流水线。固定返回两条（`staging` / `prod`），未配置时 `pipelineId` 为空：
+模版管理页把预发 / 生产单独成区展示，不跟开发模版混排，需要能直接看到当前生效的全局共用流水线。固定返回两条（`staging` / `prod`），未配置时 `pipelineId` 为空：
 
 ```json
 {
   "data": [
     { "stage": "staging", "pipelineId": "P-SYS-STAGING", "pipelineName": "预发环境统一流水线",
-      "templateId": "T-1", "templateName": "预发标准发布", "stageCount": 3, "updateTime": 1796285000000 },
+      "serviceId": "", "templateId": "T-1", "templateName": "预发标准发布", "stageCount": 3,
+      "updateTime": 1796285000000, "scope": "system" },
     { "stage": "prod", "pipelineId": null, "pipelineName": null,
-      "templateId": null, "templateName": null, "stageCount": 0, "updateTime": null }
+      "serviceId": null, "templateId": null, "templateName": null, "stageCount": 0,
+      "updateTime": null, "scope": "system" }
   ]
 }
 ```
 
-- 只返回 `scope=system` 且为当前生效的那一条（`apply` 覆盖后的新记录）
+- 只返回 `scope=system` 且 `stage=该阶段` 的最新一条（应用层已保证只有一条）
 - 不返回 `stageList`；管理员点「查看当前编排」时前端再调 `GET /pipeline/detail/{pipelineId}`
-- `stageCount` 由后端解析 `stage_list` 后返回
+- `stageCount` 由后端按 `pipeline_stage` 统计后返回
+
+#### 5.2.4 应用专用流水线查询与移除
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/v1/devops/pipeline/system/service-pipelines?stage=&serviceId=` | 查询应用专用流水线；`stage` 必传且只能 `staging` / `prod`；`serviceId` 可选（为空返回全部应用） |
+| DELETE | `/v1/devops/pipeline/system/service-pipeline/{serviceId}/{stage}` | 移除某应用某阶段的专用流水线，恢复跟随全局共用流水线 |
+
+查询返回项字段：`stage / pipelineId / pipelineName / serviceId / serviceName / templateId / templateName / stageCount / updateTime / scope=service`，按 `updateTime` 倒序。
+
+移除逻辑：校验阶段为 `staging` / `prod`、服务存在；级联删除该应用该阶段的旧专用流水线；将绑定重置为 `pipeline_id=''`、`nodeParams=[]`（跟随全局默认）；返回 `true`。
 
 ### 5.3 执行历史（扩展现有接口，不新增）
 
@@ -283,7 +322,7 @@ ALTER TABLE `pipeline_history`
 | 参数 | 类型 | 说明 |
 | --- | --- | --- |
 | `page` / `size` | int | **新增**，默认 1 / 10 |
-| `serviceId` | string | **新增**，可选；传入时只返回该服务的历史（系统流水线必须传） |
+| `serviceId` | string | **新增**，可选；全局系统流水线作为过滤条件只返回该服务的历史；开发 / 专用流水线忽略该条件（历史天然归属单服务，传入时需与流水线归属一致） |
 | `branch` | string | **新增**，分支模糊匹配 |
 | `status` | int | **新增**，1成功/2失败/3超时/4运行中 |
 
@@ -291,7 +330,7 @@ ALTER TABLE `pipeline_history`
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `serviceId` | string | **新增**，所属服务（系统流水线共享时用于区分） |
+| `serviceId` | string | **新增**，执行归属服务（`pipeline_history.service_id`） |
 | `commitId` | string | 40 位，前端截 8 位 |
 | `commitUser` | string | |
 | `commitMessage` | string | |
@@ -339,42 +378,50 @@ ALTER TABLE `pipeline_history`
 }
 ```
 
-- `serviceId`：**系统流水线必传**。`scope=system` 的流水线被多个服务共用，后端需用它定位该服务的 `node_params`、并写入 `history.service_id`；`scope=service` 时可不传（取流水线自身的 `service_id`）
-- 传 `branch` 时：写入 `history.branch`，并取该分支最新提交写入 `commit_id / commit_user / commit_message`；**不修改** `git_bind.is_choose`
+- `serviceId`：
+  - 全局系统流水线（`scope=system`）**必传**（否则 `PIPELINE_SERVICE_REQUIRED`），后端校验服务存在，并用于定位该服务的 `node_params`、写入 `history.service_id`；若该服务在同阶段已有专用流水线，则拒绝运行全局流水线并返回 `SERVICE_DEDICATED_PIPELINE_EXIST`（应运行专用流水线）
+  - 开发 / 应用专用流水线（`scope=service`）以 `pipeline.service_id` 为准，可不传；若传入且与流水线归属不一致则返回 `PIPELINE_NOT_BELONG_SERVICE`
+- 传 `branch` 时：写入 `history.branch`，并取该分支最新提交写入 `commit_id / commit_user / commit_message`；**不修改** `git_bind.is_choose`；取提交失败只告警不阻塞运行
 - 不传时：沿用现有逻辑，旧页面不受影响
+- 防重入：最新历史按 `(pipelineId, 生效serviceId)` 查询（系统流水线按服务隔离，开发 / 专用流水线仍按流水线）；最新历史 `RUNNING` 返回 `PIPELINE_IS_RUNNING`
 - 返回 `historyId` 语义不变
-- 系统流水线不提供编排修改接口，运行是服务侧唯一能触发它的动作
+- 阶段流水线不提供编排修改接口，运行是服务侧唯一能触发它的动作
 
 ### 5.5 服务阶段绑定（新增）
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/v1/devops/pipeline/{serviceId}/bindings` | 查服务三个阶段绑定 |
+| GET | `/v1/devops/pipeline/{serviceId}/bindings` | 查服务三个阶段绑定（固定返回 3 条） |
 | PUT | `/v1/devops/pipeline/{serviceId}/binding` | 保存某阶段节点参数（dev 额外可改 `pipelineId`） |
 
-GET 返回（后端把 `scope=system` 的当前流水线一并带出，前端无需再查）：
+GET 返回（后端解析出当前生效流水线与模式，前端无需再查）：
 
 ```json
 {
   "data": [
     { "stage": "dev", "mode": "service", "pipelineId": "P-1", "pipelineName": "订单服务-开发", "nodeParams": [] },
     { "stage": "staging", "mode": "system", "pipelineId": "P-SYS-STAGING", "pipelineName": "预发环境统一流水线", "nodeParams": [] },
-    { "stage": "prod", "mode": "system", "pipelineId": "P-SYS-PROD", "pipelineName": "生产环境统一流水线", "nodeParams": [ ... ] }
+    { "stage": "prod", "mode": "dedicated", "pipelineId": "P-PROD-S1", "pipelineName": "订单服务-生产流水线", "nodeParams": [ ... ] }
   ]
 }
 ```
 
-- `pipelineId` 为空 + `mode=system`：表示平台尚未应用系统流水线，服务侧展示「待平台配置」，不可编辑
-- `mode` 决定前端交互：`service` 可改 `pipelineId`，`system` 只展示不可改；写权限（服务 owner / 平台管理员）由后端在 PUT 时裁决
+`mode` 取值与含义：
+
+- `service`：`dev` 阶段，取服务绑定的开发流水线（未选择时 `pipelineId` 为空）
+- `system`：`staging` / `prod` 阶段，应用无专用流水线，取当前全局共用系统流水线；平台尚未配置时 `pipelineId` 为空，前端展示「待平台配置」，不可编辑
+- `dedicated`：`staging` / `prod` 阶段，该应用已配置专用流水线，`pipelineId` / `pipelineName` 为专用流水线
+
+`nodeParams` 返回前会过滤掉不属于当前生效流水线的 `stageId` / `nodeId` 条目。
 
 PUT 请求体：
 
 ```json
 {
   "stage": "prod",
-  "pipelineId": "P-SYS-PROD",
+  "pipelineId": "P-PROD-S1",
   "nodeParams": [
-    { "pipelineId": "P-SYS-PROD", "stageId": "ST-3", "nodeId": "EN-31",
+    { "pipelineId": "P-PROD-S1", "stageId": "ST-3", "nodeId": "EN-31",
       "scope": "assertions", "key": "percent", "value": 95 }
   ]
 }
@@ -383,11 +430,12 @@ PUT 请求体：
 约束：
 
 1. `nodeParams` 整存整取，前端每次提交完整数组
-2. `stage` 为 `staging` / `prod` 时，`pipelineId` **以后端当前系统流水线为准**，与提交值不一致时静默忽略
-3. `stageId` 必须属于实际生效的 `pipelineId`，否则忽略该条并记录 warn
-4. `nodeId` 为空表示「该阶段所有同 `key` 的节点」，非空表示精确到节点
-5. `scope` 取 `inputs` / `assertions`
-6. 运行时合并顺序：Action 默认值 → stage 实例值 → `nodeParams` → 运行参数（详见参数模型文档）
+2. `stage=dev`：`pipelineId` 必须归属当前服务、非系统流水线且阶段匹配（否则 `BINDING_PIPELINE_INVALID`）
+3. `stage=staging/prod`：**忽略提交的 `pipelineId`**；已有有效专用流水线则沿用专用（保存 `pipeline_id=专用ID`），否则必须存在全局共用系统流水线（不存在返回 `SYSTEM_PIPELINE_NOT_CONFIGURED`）并保存 `pipeline_id=''` 表示跟随默认
+4. `stageId` 必须属于实际生效流水线，`nodeId` 非空时必须属于该阶段，否则忽略该条并记录 warn
+5. `nodeId` 为空表示「该阶段所有同 `key` 的节点」，非空表示精确到节点
+6. `scope` 取 `inputs` / `assertions`，缺省为 `inputs`
+7. 运行时合并顺序：Action 默认值 → stage 实例值 → `nodeParams` → 运行参数（详见参数模型文档）
 
 ### 5.6 变更接口（扩展现有返回值）
 
@@ -409,20 +457,24 @@ PUT 请求体：
 
 ## 六、模版实例化规则（服务端实现）
 
-`copy`（服务开发阶段）与 `apply`（平台系统流水线）**共用同一套深拷贝规则**，差异只在产物 `scope` 与目标阶段校验。
+`copy`（服务开发阶段）与 `apply`（全局共用 / 应用专用）**共用同一套深拷贝规则**，差异只在产物 `scope`、目标阶段与旧实例处理。
 
-| 字段 | 处理 |
-| --- | --- |
-| `stageName` / `type` / `configId` | 原样保留 |
-| `stageId` / `nodeId` | 重新生成 |
-| `configDetail.actionId` / `compareInfo` | 原样保留 |
-| `configDetail.paramList.taskId`（TEST） | 置空 |
-| `configDetail.paramList.envId`（DEPLOY） | 置空 |
-| `configDetail.paramList.pomPath`（BUILD） | 保留 |
-| `configDetail.paramList.waitTime`（WAIT） | 保留 |
-| `configDetail.paramList.maxWait`（APPROVAL） | 保留 |
-| `configDetail.paramList.deleteBranch`（MERGE） | 保留 |
-| HTTP 动态参数 | 保留 |
+模版保存与实例化时的引用处理：
+
+| 字段 | 模版保存 | 复制 / 应用生成流水线 |
+| --- | --- | --- |
+| `stage.pipelineId` / `node.pipelineId` | 统一指向模版自身 `templateId` | 由 `createNewStage` 重建为流水线 `pipelineId` |
+| `stage.stageId` | 已有值复用，缺失生成 | 全新生成 |
+| `node.nodeId` / `node.stageId` | 已有 `nodeId` 复用，`stageId` 指向所属 stage | 全新生成 |
+| `stageName` / `type` / `configId` | 原样保留 | 原样保留 |
+| `configDetail.actionId` / `compareInfo` | 原样保留 | 原样保留 |
+| `configDetail.paramList.taskId`（TEST） | 保留 | 置空 |
+| `configDetail.paramList.envId`（DEPLOY） | 保留 | 置空 |
+| `configDetail.paramList.pomPath`（BUILD） | 保留 | 保留 |
+| `configDetail.paramList.waitTime`（WAIT） | 保留 | 保留 |
+| `configDetail.paramList.maxWait`（APPROVAL） | 保留 | 保留 |
+| `configDetail.paramList.deleteBranch`（MERGE） | 保留 | 保留 |
+| HTTP 动态参数 | 保留 | 保留 |
 
 置空的键为「服务相关资源」，跨服务复制后必然失效；其余为流程参数，可直接复用。前端在配置页对空值必填项做前置校验。
 
@@ -443,18 +495,22 @@ PUT 请求体：
 
 | 项 | 处理 |
 | --- | --- |
-| 现有全局默认配置 | 迁移为 `built_in=1` 的模版，`stage='common'`；旧接口 `GET /pipeline/system/config/pipe` **保留不删**，旧页面继续使用 |
-| 系统流水线初始状态 | `staging` / `prod` 初始不存在，需平台管理员从模版「应用」一次；在此之前服务侧工作台对应 tab 展示「待平台配置」 |
-| 现有流水线 | `template_id` 为空、`scope='service'`，列表展示「手工创建」；`dev` 阶段可直接被服务选中，不强制来自模版 |
-| 现有历史 | `commit_*` 为空，列表展示 `-`；`current_stage_id` 为空时回退为「取 node 状态中最后一个非成功节点所属阶段」或直接展示 `-` |
-| 流水线重建 | 重新从模版复制/应用会生成新的 `stageId`，原有 `nodeParams` 自动失效；服务侧覆盖前提示「阶段参数将重置」，平台侧应用后返回 `resetAffected` 服务数 |
-| 旧接口 | `POST /pipeline/{pipelineId}` 不传 body 时行为不变；`GET /pipeline/histories/{historyId}/status` 保留 `nodeStatusList`；`GET /pipeline/{pipelineId}/histories` 返回结构变为分页对象，**改造前旧页面无调用方**（仅新工作台使用），风险为零 |
+| 现有全局默认配置 | 迁移为 `built_in=1` 的模版，`stage='dev'`；旧接口 `GET /pipeline/system/config/pipe` **保留不删**，旧页面继续使用 |
+| 历史 `common` 模版 | 读取 / 保存归一为 `dev`；SQLite 迁移脚本执行 `UPDATE pipeline_template SET stage='dev' WHERE stage='common'`，MySQL 脚本同步 |
+| 系统流水线初始状态 | `staging` / `prod` 初始不存在全局共用流水线，需系统管理员从模版「应用」一次；在此之前绑定返回 `mode=system` 且 `pipelineId` 为空，服务侧工作台对应页面展示「待平台配置」 |
+| 应用专用流水线 | 无初始数据；管理员在模版管理页「按应用指定专用流水线」中应用，同一应用同阶段只保留最新一条；移除后恢复跟随全局默认 |
+| 现有流水线 | `template_id` 为空、`scope='service'`；`stage` 为空的手工流水线只视为 `dev`，可直接被服务选中，不强制来自模版；旧阶段复制流水线（`stage` 为空但 `template_id` 非空）兼容识别为对应阶段流水线 |
+| 现有历史 | `service_id` 为空，列表展示按流水线维度即可；`commit_*` 为空展示 `-`；`current_stage_id` 为空时回退展示 `-` |
+| 流水线重建 | 重新从模版复制（dev）会生成新流水线且旧流水线保留；重新应用（staging / prod）会**级联删除旧全局或旧专用实例**（阶段、节点、绑定、执行历史）并生成全新 `stageId`，原 `nodeParams` 失效并按范围返回 `resetAffected` |
+| 旧接口 | `POST /pipeline/{pipelineId}` 不传 body 时行为不变（开发流水线）；`GET /pipeline/histories/{historyId}/status` 保留 `nodeStatusList`；`GET /pipeline/{pipelineId}/histories` 返回结构变为分页对象，**改造前旧页面无调用方**（仅新工作台使用），风险为零 |
+| 隔离 | 全局系统流水线 `service_id=''`，不会进入服务私有流水线列表；应用专用流水线归属对应服务，可随服务列表展示，但 `updatePipeline` / `deletePipeline` 对 `scope=system` 或 `stage ∈ {staging, prod}` 一律返回 `SYSTEM_PIPELINE_LOCKED` |
 
 迁移脚本要求：
 
 1. 幂等，可重复执行
-2. 只做「默认配置 → 内置模版」一件事，其余扩列均为 nullable，不需要数据回填
-3. 执行后校验：`SELECT COUNT(*) FROM pipeline_template WHERE built_in=1` 应为 1，且 `stage_list` 可被现有 `stageList` 结构解析
+2. 默认配置 → 内置模版、`stage='common'` → `'dev'`、扩列（`scope` / `stage` / `service_id`）均可重复执行
+3. SQLite：`SqliteDataSourceFactory.SCHEMA_VERSION = 12`，`fromVersion < 12` 时用 `addColumnIfMissing` 补列并更新 `pipeline_template.stage`；`windy-sqlite-{schema,data}.sql` 由 `shell/tools/gen_sqlite_schema.py` 生成，表 58 / 索引 110 不变
+4. 执行后校验：`SELECT COUNT(*) FROM pipeline_template WHERE built_in=1` 应为 1，且 `stage_list` 可被现有 `stageList` 结构解析
 
 ---
 
@@ -462,20 +518,20 @@ PUT 请求体：
 
 | 项 | 内容 | 依赖 |
 | --- | --- | --- |
-| DDL | 2 张新表 + 2 张表扩列 + 2 个索引 | 无 |
-| 模版 CRUD | 5 个接口 + `stage_list` 解析复用流水线现有逻辑 | DDL |
-| 模版实例化 | 2 个接口（`copy` / `apply`），共用深拷贝 + id 重生成 + 参数白名单 | 模版 CRUD |
-| 系统流水线展示 | 1 个查询接口，按 `scope=system` + `stage` 取当前生效记录 | `apply` |
-| 服务绑定 | 2 个接口，唯一键 upsert | DDL |
-| 历史列表 | 现有接口加分页与 4~6 个字段，需 join stage 统计 | DDL |
+| DDL | 2 张新表 + 扩列（`pipeline` 2 列、`pipeline_history` 1 列、`binding.pipeline_id` 默认空串、模版 `stage` 默认 `dev`），**无索引变更** | 无 |
+| 模版 CRUD | 5 个接口 + `stage_list` 解析与引用归一复用流水线现有逻辑 | DDL |
+| 模版实例化 | 2 个接口（`copy` / `apply`），`apply` 分全局共用 / 应用专用两分支，共用深拷贝 + id 重生成 + 参数白名单 | 模版 CRUD |
+| 系统 / 专用流水线展示 | 3 个接口：全局共用查询、应用专用查询、应用专用移除 | `apply` |
+| 服务绑定 | 2 个接口，固定返回 3 条 + `mode` 解析（`service` / `system` / `dedicated`）+ 唯一键 upsert | DDL |
+| 历史列表 | 现有接口加分页、`serviceId` 筛选与 4~6 个字段，需 join stage 统计 | DDL |
 | 历史明细 | 现有接口追加 `stageList`，按 `stageId` 分组现有 node 状态 | 历史列表 |
-| 运行 | 现有接口支持可选 body（含 `serviceId`），取分支最新提交 | 历史字段 |
+| 运行 | 现有接口支持可选 body（含 `serviceId`），系统共享流水线校验专用冲突，取分支最新提交 | 历史字段 |
 | 变更 | 2 个接口补返回值，涉及 git 分支创建/删除 | 无 |
 | 迁移脚本 | 1 个 | DDL |
 
 **可分期建议**：
 
-- P1（必须先做）：DDL + 模版 CRUD + `copy` + `apply` + 服务绑定 —— 前端模版管理与发布配置依赖
+- P1（必须先做）：DDL + 模版 CRUD + `copy` + `apply`（全局 / 专用）+ 系统 / 专用流水线查询与移除 + 服务绑定 —— 前端模版管理与应用配置依赖
 - P2：历史列表扩展 + 运行 body —— 前端工作台依赖
 - P3：变更返回值 + 参数模型（独立文档）
 
@@ -485,19 +541,27 @@ PUT 请求体：
 
 ### 模版
 
-- [ ] 新建模版后 `stageCount` 正确，详情 `stageList` 与保存内容一致
+- [ ] 新建模版后 `stageCount` 正确，详情 `stageList` 与保存内容一致；模版内 `stage.pipelineId` / `node.pipelineId` 等于 `templateId`
+- [ ] 模版 `stage` 只接受 `dev` / `staging` / `prod`；历史 `common` 归一为 `dev`
 - [ ] 内置模版不可删除；可编辑但 `templateName` 不可改
-- [ ] 修改模版后，已复制的流水线内容不变
-- [ ] 复制到同一服务的 `dev` 阶段两次，`pipeline_service_binding` 只有一条记录且指向新流水线
-- [ ] 对 `staging` / `prod` 调 `copy` 接口返回业务错误
+- [ ] 修改模版后，已复制 / 已应用的流水线内容不变
+- [ ] 复制到同一服务的 `dev` 阶段两次，生成两条不同流水线，`pipeline_service_binding` 指向最新一条，旧流水线保留
+- [ ] 对 `staging` / `prod` 调 `copy` 接口返回 `COPY_STAGE_INVALID`；用非 dev 模版调 `copy` 返回 `TEMPLATE_STAGE_MISMATCH`
 
-### 系统流水线
+### 全局共用与应用专用流水线
 
-- [ ] 对同一阶段 `apply` 两次，`pipeline` 表中 `scope=system` 且同阶段的记录只有一条
-- [ ] `apply` 后 `stageId` 全新，返回 `resetAffected` 等于该阶段已有参数配置的服务数
-- [ ] 服务提交 `staging` / `prod` 的 `pipelineId` 与系统值不一致时，保存不报错且实际未变
-- [ ] 运行系统流水线时传入 `serviceId`，`history.service_id` 与 `node_params` 均按该服务生效
+- [ ] 对同一阶段不带 `serviceId` 调 `apply` 两次，`pipeline` 表中 `scope=system` 且同阶段的记录只有一条，旧全局实例被删除
+- [ ] 全局 `apply` 返回的 `resetAffected` 等于该阶段跟随默认且原有参数被重置的服务数，拥有有效专用流水线的服务不计入且参数保留
+- [ ] 对同一应用同一阶段带 `serviceId` 调 `apply` 两次，该应用该阶段只有一条专用流水线（旧实例被删除），绑定指向最新一条；其他应用与全局默认不受影响
+- [ ] 应用专用 `apply` 的 `resetAffected` 为该应用原绑定有参数则 `1`，否则 `0`
 - [ ] `GET /pipeline/system/pipelines` 固定返回 `staging` / `prod` 两条，未配置时 `pipelineId` 为空而不是 404
+- [ ] `GET /pipeline/system/service-pipelines?stage=staging` 返回应用专用流水线列表，`stage` 非 `staging` / `prod` 返回业务错误
+- [ ] `DELETE /pipeline/system/service-pipeline/{serviceId}/{stage}` 删除专用流水线并将绑定重置为跟随全局默认（`pipeline_id=''`、`nodeParams=[]`）
+- [ ] 服务提交 `staging` / `prod` 的 `pipelineId` 与当前值不一致时，保存不报错且实际未变；无全局且无专用时返回 `SYSTEM_PIPELINE_NOT_CONFIGURED`
+- [ ] 对 `scope=system` 或 `stage ∈ {staging, prod}` 的流水线执行更新 / 删除返回 `SYSTEM_PIPELINE_LOCKED`
+- [ ] 运行全局系统流水线时不传 `serviceId` 返回 `PIPELINE_SERVICE_REQUIRED`；传入已有专用流水线的服务返回 `SERVICE_DEDICATED_PIPELINE_EXIST`
+- [ ] 运行全局系统流水线时传入 `serviceId`，`history.service_id` 与 `node_params` 均按该服务生效；`resume` 沿用历史 `service_id`
+- [ ] 运行应用专用流水线时 `history.service_id` 为该应用，历史列表按该流水线只看到该应用记录
 
 ### 复制规则
 
@@ -506,15 +570,15 @@ PUT 请求体：
 
 ### 历史
 
-- [ ] `GET /pipeline/{pipelineId}/histories` 分页正确，`branch`/`status` 筛选生效
-- [ ] `commitId`、`commitUser`、`currentStageName`、`stageDone/stageTotal` 正确
+- [ ] `GET /pipeline/{pipelineId}/histories` 分页正确，`branch`/`status` 筛选生效，系统流水线 `serviceId` 筛选生效
+- [ ] `commitId`、`commitUser`、`currentStageName`、`stageDone/stageTotal` 正确，返回项带 `serviceId`
 - [ ] `status` 接口返回 `stageList` 且 `nodeStatusList` 仍在，旧页面轮询不受影响
-- [ ] 运行时不传 body，`git_bind.is_choose` 行为与改造前一致
+- [ ] 运行时不传 body（开发流水线），`git_bind.is_choose` 行为与改造前一致
 
 ### 服务绑定
 
-- [ ] 三阶段绑定查询固定返回三条（`dev` / `staging` / `prod`），`mode` 正确
-- [ ] 平台未应用系统流水线时，`staging` / `prod` 返回 `pipelineId=null` 且不报错
+- [ ] 三阶段绑定查询固定返回三条（`dev` / `staging` / `prod`），`mode` 为 `service` / `system` / `dedicated`
+- [ ] 平台未应用全局系统流水线且应用无专用时，`staging` / `prod` 返回 `mode=system`、`pipelineId` 为空且查询不报错；保存参数返回 `SYSTEM_PIPELINE_NOT_CONFIGURED`
 - [ ] `nodeParams` 中 `stageId` 不属于实际生效流水线的条目被忽略，其余正常保存
 - [ ] 运行生产阶段时，`percent` 按服务配置覆盖值判定
 
@@ -531,11 +595,13 @@ PUT 请求体：
 | --- | --- |
 | 新增 | `GET /pipeline/templates`、`GET /pipeline/template/{id}`、`POST /pipeline/template`、`PUT /pipeline/template`、`DELETE /pipeline/template/{id}` |
 | 新增 | `POST /pipeline/template/{id}/copy`（服务，仅 `dev`） |
-| 新增 | `POST /pipeline/template/{id}/apply`（平台，仅 `staging` / `prod`） |
-| 新增 | `GET /pipeline/system/pipelines`（预发 / 生产各一条的当前系统流水线） |
+| 新增 | `POST /pipeline/template/{id}/apply`（`staging` / `prod`；`serviceId` 空=全局共用，非空=应用专用，只保留最新一条） |
+| 新增 | `GET /pipeline/system/pipelines`（`staging` / `prod` 全公司共用流水线各一条或空） |
+| 新增 | `GET /pipeline/system/service-pipelines?stage&serviceId`（应用专用流水线列表） |
+| 新增 | `DELETE /pipeline/system/service-pipeline/{serviceId}/{stage}`（移除应用专用流水线，恢复跟随全局默认） |
 | 新增 | `GET /pipeline/{serviceId}/bindings`、`PUT /pipeline/{serviceId}/binding` |
-| 扩展 | `GET /pipeline/{pipelineId}/histories`（+分页、+筛选、+字段） |
+| 扩展 | `GET /pipeline/{pipelineId}/histories`（+分页、+`serviceId` 筛选、+字段） |
 | 扩展 | `GET /pipeline/histories/{historyId}/status`（+`stageList`） |
-| 扩展 | `POST /pipeline/{pipelineId}`（+可选 body，系统流水线需 `serviceId`） |
+| 扩展 | `POST /pipeline/{pipelineId}`（+可选 body，全局系统流水线需 `serviceId`） |
 | 扩展 | `POST /pipeline/change`、`DELETE /pipeline/{serviceId}/change/{changeId}`（+返回值） |
 | 不变 | `GET /pipeline/{serviceId}/list`、`GET /pipeline/detail/{pipelineId}`、`GET /pipeline/{serviceId}/{pipelineId}/latest/history`、`GET /pipeline/{pipelineId}/git/binds`、`GET /pipeline/nodes`、`GET /pipeline/actions`、`GET /pipeline/system/config/pipe` |

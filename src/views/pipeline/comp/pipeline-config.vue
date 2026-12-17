@@ -735,7 +735,7 @@ export default {
 .item-list ul {
   list-style: none;
   padding: 3px;
-  border: 1px solid #dcdfe6;
+  border: 1px solid var(--wd-border-strong);
   border-radius: 3px;
   margin: 0px;
   min-height: 300px;
@@ -745,10 +745,10 @@ export default {
   line-height: 30px;
   vertical-align: middle;
   cursor: pointer;
-  color: #606266;
+  color: var(--wd-text-2);
 }
 .item:hover {
-  background-color: #67c23a;
-  color: #fff;
+  background-color: var(--wd-success-soft);
+  color: var(--wd-success);
 }
 </style>

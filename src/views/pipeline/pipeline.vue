@@ -967,7 +967,7 @@ export default {
         let notify = this.$message.warning({
           dangerouslyUseHTMLString: true,
           message:
-            '当前流水线未绑定分支，请先绑定 <span style="cursor: pointer;color:#409EFF" @click="showGitConfig = !showGitConfig">去绑定>></span>',
+            '当前流水线未绑定分支，请先绑定 <span style="cursor: pointer;color:var(--wd-brand-hover)" @click="showGitConfig = !showGitConfig">去绑定>></span>',
         })
 
         let that = this
@@ -1234,7 +1234,7 @@ export default {
 .item-list ul {
   list-style: none;
   padding: 3px;
-  border: 1px solid #dcdfe6;
+  border: 1px solid var(--wd-border-strong);
   border-radius: 3px;
   margin: 0px;
   min-height: 300px;
@@ -1244,11 +1244,11 @@ export default {
   line-height: 30px;
   vertical-align: middle;
   cursor: pointer;
-  color: #606266;
+  color: var(--wd-text-2);
 }
 .item:hover {
-  background-color: #67c23a;
-  color: #fff;
+  background-color: var(--wd-success-soft);
+  color: var(--wd-success);
 }
 .step-title {
   margin: 5px 5px;
@@ -1262,29 +1262,30 @@ export default {
   margin-top: 20px;
 }
 .left-content {
-  border-right: 1px solid #dcdfe6;
+  border-right: 1px solid var(--wd-border-strong);
   height: calc(100vh - 130px);
 }
 .pipeline-item {
   cursor: pointer;
-  border: 1px dashed #dcdfe6;
+  border: 1px dashed var(--wd-border-strong);
   margin: 5px 10px;
   height: 20px;
   line-height: 20px;
   vertical-align: middle;
   border-radius: 3px;
   padding: 5px 10px;
-  background: #f2f6fc;
+  background: var(--wd-surface-2);
 }
 
 .pipeline-item:hover {
-  background: rgb(102, 177, 255);
-  color: #fff;
+  background: var(--wd-brand-soft);
+  border-color: var(--wd-brand);
+  color: var(--wd-brand-hover);
 }
 
 .selected-line {
-  background: rgb(102, 177, 255);
-  color: #fff;
+  background: var(--wd-brand-soft);
+  color: var(--wd-brand-hover);
 }
 
 .title-icon {
@@ -1301,7 +1302,7 @@ export default {
   margin: 10px;
 }
 .pipeline-detail {
-  border: 1px dashed #dcdfe6;
+  border: 1px dashed var(--wd-border-strong);
   border-radius: 3px;
   padding: 5px 10px;
   min-height: 100px;
@@ -1334,7 +1335,7 @@ ul {
   margin: 10px;
 }
 .banch-name {
-  color: #409eff;
+  color: var(--wd-brand-hover);
   font-size: 900;
 }
 

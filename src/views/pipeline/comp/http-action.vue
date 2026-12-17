@@ -315,7 +315,7 @@ export default {
   text-align: center;
 }
 .delete-icon {
-  color: #f56c6c;
+  color: var(--wd-danger);
   padding-left: 10px;
   cursor: pointer;
 }
@@ -324,7 +324,7 @@ export default {
   line-height: 30px;
   text-align: center;
   vertical-align: middle;
-  border: 1px dashed #ccc;
+  border: 1px dashed var(--wd-border-strong);
   margin: 10px 20%;
   cursor: pointer;
 }

@@ -481,7 +481,6 @@ export const STAGE_OPTIONS = [
   { value: 'dev', label: '开发' },
   { value: 'staging', label: '预发' },
   { value: 'prod', label: '生产' },
-  { value: 'common', label: '通用' },
 ]
 
 export function stageLabel(stage) {

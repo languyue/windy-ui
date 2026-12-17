@@ -72,7 +72,7 @@
           v-if="hasOverride(item)"
           size="mini"
           type="warning"
-          closable
+          :closable="editable(item)"
           @close="resetToDefault(item)"
           >已覆盖</el-tag
         >
@@ -235,6 +235,10 @@ export default {
     editable(item) {
       if (this.disabled) {
         return false
+      }
+      // all：不限 editableAt 声明，全部可编辑（开发环境参数配置）
+      if (this.editableAt == 'all') {
+        return true
       }
       return (item.editableAt || []).includes(this.editableAt)
     },

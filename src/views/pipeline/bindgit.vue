@@ -203,9 +203,9 @@ export default {
   height: 20px;
   line-height: 20px;
   vertical-align: middle;
-  border: 1px solid #dcdfe6;
+  border: 1px solid var(--wd-border-strong);
   border-radius: 5px;
-  background-color: #f2f6fc;
+  background-color: var(--wd-surface-2);
   margin: 20px 10px;
   padding: 5px;
   position: relative;
@@ -225,9 +225,9 @@ export default {
 .choose-item {
   font-size: 20px;
   font-weight: 900;
-  color: #67c23a;
+  color: var(--wd-success);
 }
 .delete-icon {
-  color: #f56c6c;
+  color: var(--wd-danger);
 }
 </style>

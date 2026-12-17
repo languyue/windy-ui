@@ -126,6 +126,10 @@ export default {
       if (this.disabled || !item.showCompare) {
         return false
       }
+      // all：不限 editableAt 声明，全部可编辑（开发环境参数配置）
+      if (this.editableAt == 'all') {
+        return true
+      }
       return (item.editableAt || []).includes(this.editableAt)
     },
     onChange(item, value) {

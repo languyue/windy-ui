@@ -114,16 +114,16 @@ export default {
   display: flex;
   align-items: center;
   padding: 0 6px;
-  color: #c0c4cc;
+  color: var(--wd-text-3);
   font-size: 18px;
 }
 .stage-card {
   min-width: 180px;
   max-width: 240px;
-  border: 1px solid #ebeef5;
+  border: 1px solid var(--wd-border);
   border-radius: 6px;
   padding: 8px;
-  background: #fafafa;
+  background: var(--wd-surface-2);
   flex-shrink: 0;
 }
 .stage-head {
@@ -135,7 +135,7 @@ export default {
 .stage-name {
   font-size: 13px;
   font-weight: 500;
-  color: #303133;
+  color: var(--wd-text-1);
 }
 .node-list {
   display: flex;
@@ -146,11 +146,11 @@ export default {
   align-items: center;
   padding: 4px 6px;
   margin-bottom: 4px;
-  background: #fff;
-  border: 1px solid #ebeef5;
+  background: var(--wd-surface);
+  border: 1px solid var(--wd-border);
   border-radius: 4px;
   font-size: 12px;
-  color: #606266;
+  color: var(--wd-text-2);
 }
 .node-chip:last-child {
   margin-bottom: 0;
@@ -159,7 +159,7 @@ export default {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #c0c4cc;
+  background: var(--wd-text-3);
   margin-right: 6px;
   flex-shrink: 0;
 }
@@ -172,40 +172,47 @@ export default {
 .node-type {
   margin-left: 6px;
   font-size: 11px;
-  color: #c0c4cc;
+  color: var(--wd-text-3);
 }
 .is-success .dot {
-  background: #67c23a;
+  background: var(--wd-success);
 }
 .is-failure .dot {
-  background: #f56c6c;
+  background: var(--wd-danger);
 }
 .is-timeout .dot,
 .is-unstable .dot {
-  background: #e6a23c;
+  background: var(--wd-warning);
 }
 .is-paused .dot {
-  background: #909399;
+  background: var(--wd-info);
 }
 .is-running .dot {
-  background: #409eff;
+  background: var(--wd-brand);
   animation: blink 1s infinite;
 }
 .is-success {
-  border-color: #c2e7b0;
+  border-color: var(--wd-success-border);
 }
 .is-failure {
-  border-color: #fbc4c4;
+  border-color: var(--wd-danger-border);
+}
+.is-timeout,
+.is-unstable {
+  border-color: var(--wd-warning-border);
+}
+.is-paused {
+  border-color: var(--wd-info-border);
 }
 .is-running {
-  border-color: #b3d8ff;
+  border-color: var(--wd-brand-ring);
 }
 .empty-node {
-  color: #c0c4cc;
+  color: var(--wd-text-3);
   font-size: 12px;
 }
 .empty-tip {
-  color: #909399;
+  color: var(--wd-text-2);
   font-size: 12px;
   padding: 12px 0;
 }

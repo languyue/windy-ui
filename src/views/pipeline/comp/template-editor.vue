@@ -414,7 +414,7 @@ export default {
     // 新建时的默认适用阶段：从哪个页签进入就落到哪个阶段
     defaultStage: {
       type: String,
-      default: 'common',
+      default: 'dev',
     },
   },
   data() {
@@ -425,7 +425,7 @@ export default {
       form: {
         templateId: '',
         templateName: '',
-        stage: 'common',
+        stage: 'dev',
         description: '',
         builtIn: 0,
       },
@@ -515,7 +515,7 @@ export default {
       this.form = {
         templateId: this.templateId || '',
         templateName: '',
-        stage: this.defaultStage || 'common',
+        stage: this.defaultStage || 'dev',
         description: '',
         builtIn: 0,
       }
@@ -557,7 +557,7 @@ export default {
           this.form = {
             templateId: data.templateId,
             templateName: data.templateName,
-            stage: data.stage || 'common',
+            stage: data.stage || 'dev',
             description: data.description || '',
             builtIn: data.builtIn || 0,
           }

@@ -11,7 +11,7 @@
           type="info"
           :closable="false"
           show-icon
-          title="开发流水线由服务在工作台「发布配置」中从模版拉取，创建后可继续增删节点"
+          title="开发流水线由服务在工作台「开发环境」中主动关联模版创建（可关联多个），也可点击下方「关联到服务」为指定服务创建；创建后可继续编排节点"
         ></el-alert>
         <div class="toolbar">
           <el-input
@@ -79,10 +79,16 @@
               <span class="muted">{{ scope.row.updateTime | dateFormat }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="140" fixed="right">
+          <el-table-column label="操作" width="200" fixed="right">
             <template slot-scope="scope">
               <el-button type="text" size="mini" @click="startEdit(scope.row)"
                 >编排</el-button
+              >
+              <el-button
+                type="text"
+                size="mini"
+                @click="openDevLink(scope.row)"
+                >关联到服务</el-button
               >
               <el-button
                 type="text"
@@ -159,8 +165,105 @@
           type="warning"
           :closable="false"
           show-icon
-          title="预发 / 生产流水线全公司各一条，所有服务共用；服务只能覆盖节点参数，不能改编排"
+          title="预发 / 生产流水线默认全公司共用一条，可按应用指定专用流水线（灰度）；同一应用重复指定只保留最新一条，服务只能覆盖节点参数，不能改编排"
         ></el-alert>
+
+        <!-- 应用专用流水线：默认共用上方系统流水线，按应用可指定专用（灰度），只保留最新一条 -->
+        <div class="dedicated-card">
+          <div class="dedicated-head">
+            <div class="dedicated-title">
+              <i class="el-icon-s-operation"></i> 按应用指定专用流水线
+              <span class="dedicated-count"
+                >共 {{ filteredDedicatedPipelines.length }} 条</span
+              >
+            </div>
+            <div class="spacer"></div>
+            <el-select
+              v-model="dedicatedStageFilter"
+              clearable
+              size="mini"
+              placeholder="全部阶段"
+              style="width: 120px"
+            >
+              <el-option
+                v-for="item in systemStages"
+                :key="item.value"
+                :label="item.label"
+                :value="item.value"
+              ></el-option>
+            </el-select>
+            <el-button
+              type="primary"
+              size="mini"
+              plain
+              icon="el-icon-circle-plus-outline"
+              @click="openDedicatedApply"
+              >为应用指定流水线</el-button
+            >
+          </div>
+          <div class="dedicated-sub">
+            默认所有应用共用上方系统流水线；可为单个应用指定专用流水线用于灰度等场景，同一应用同一阶段重复指定只保留最新一条，应用负责人不可自行修改。
+          </div>
+          <el-table
+            v-loading="dedicatedLoading"
+            :data="filteredDedicatedPipelines"
+            size="mini"
+            style="width: 100%"
+          >
+            <template slot="empty">
+              <span class="muted">
+                暂无应用专用流水线，所有应用均使用全公司共用的默认流水线
+              </span>
+            </template>
+            <el-table-column label="应用" min-width="160">
+              <template slot-scope="scope">
+                <span>{{ scope.row.serviceName || scope.row.serviceId }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="阶段" width="80">
+              <template slot-scope="scope">
+                <el-tag size="mini" :type="stageTagType(scope.row.stage)">{{
+                  stageLabel(scope.row.stage)
+                }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column
+              prop="pipelineName"
+              label="专用流水线"
+              min-width="180"
+            ></el-table-column>
+            <el-table-column label="来源模版" min-width="150">
+              <template slot-scope="scope">
+                <span class="muted">{{ scope.row.templateName || '-' }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column prop="stageCount" label="阶段数" width="80">
+            </el-table-column>
+            <el-table-column label="更新时间" width="150">
+              <template slot-scope="scope">
+                <span class="muted">{{
+                  scope.row.updateTime | dateFormat
+                }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="140" fixed="right">
+              <template slot-scope="scope">
+                <el-button
+                  type="text"
+                  size="mini"
+                  @click="openSystemView(scope.row)"
+                  >查看编排</el-button
+                >
+                <el-button
+                  type="text"
+                  size="mini"
+                  @click="removeDedicated(scope.row)"
+                  >移除</el-button
+                >
+              </template>
+            </el-table-column>
+          </el-table>
+        </div>
 
         <div class="toolbar">
           <el-input
@@ -253,7 +356,7 @@
                 >编排</el-button
               >
               <el-button type="text" size="mini" @click="startApply(scope.row)"
-                >应用为系统流水线</el-button
+                >应用模版</el-button
               >
               <el-button
                 type="text"
@@ -288,9 +391,18 @@
       @saved="onTemplateSaved"
     />
 
-    <!-- 应用到预发 / 生产流水线 -->
+    <!-- 开发模版关联到服务：选择服务并新建一条开发流水线 -->
+    <template-picker
+      :visible.sync="linkVisible"
+      :services="services"
+      :preset-template="linkTemplate"
+      title="关联开发流水线模版到服务"
+      @created="onDevLinked"
+    />
+
+    <!-- 应用到预发 / 生产流水线（默认全公司共用，也可指定应用专用） -->
     <el-dialog
-      title="应用到预发 / 生产流水线"
+      :title="applyDialogTitle"
       :visible.sync="applyVisible"
       width="560px"
       @close="resetApply"
@@ -325,10 +437,26 @@
             ></el-option>
           </el-select>
         </el-form-item>
+        <el-form-item label="应用范围" required>
+          <el-select
+            v-model="applyForm.serviceId"
+            filterable
+            style="width: 100%"
+            @change="onApplyServiceChange"
+          >
+            <el-option label="全部应用共用（默认）" value=""></el-option>
+            <el-option
+              v-for="item in services"
+              :key="item.serviceId"
+              :label="item.serviceName"
+              :value="item.serviceId"
+            ></el-option>
+          </el-select>
+        </el-form-item>
         <el-form-item label="流水线名称" required>
           <el-input
             v-model="applyForm.pipelineName"
-            placeholder="应用后生成的系统流水线名称"
+            placeholder="应用后生成的流水线名称"
           ></el-input>
         </el-form-item>
       </el-form>
@@ -336,8 +464,8 @@
         type="warning"
         :closable="false"
         show-icon
-        title="应用会覆盖该阶段当前系统流水线"
-        description="阶段 ID 会重新生成，各服务在该阶段已配置的节点参数将失效，需要服务 owner 重新确认。"
+        :title="applyAlertTitle"
+        :description="applyAlertDesc"
       ></el-alert>
       <span slot="footer">
         <el-button size="mini" @click="applyVisible = false">取 消</el-button>
@@ -381,7 +509,9 @@
 <script>
 import templateApi from '../../http/PipelineTemplate'
 import pipelineApi from '../../http/Pipeline'
+import serviceApi from '../../http/Service'
 import TemplateEditor from './comp/template-editor.vue'
+import TemplatePicker from './comp/template-picker.vue'
 import StageFlow from './comp/stage-flow.vue'
 import { stageLabel } from '../../lib/pipeline-schema'
 
@@ -393,22 +523,22 @@ const SYSTEM_STAGES = [
     value: 'staging',
     label: '预发',
     icon: 'el-icon-s-claim',
-    color: '#f5b544',
-    soft: 'rgba(245, 181, 68, 0.14)',
+    color: 'var(--wd-stage-staging)',
+    soft: 'var(--wd-stage-staging-soft)',
   },
   {
     stage: 'prod',
     value: 'prod',
     label: '生产',
     icon: 'el-icon-warning-outline',
-    color: '#ff6b6b',
-    soft: 'rgba(255, 107, 107, 0.15)',
+    color: 'var(--wd-stage-prod)',
+    soft: 'var(--wd-stage-prod-soft)',
   },
 ]
 
 export default {
   name: 'PipelineTemplateManage',
-  components: { TemplateEditor, StageFlow },
+  components: { TemplateEditor, TemplatePicker, StageFlow },
   data() {
     return {
       activeTab: 'dev',
@@ -423,6 +553,9 @@ export default {
       editorVisible: false,
       currentTemplateId: '',
       editorDefaultStage: 'dev',
+      // 开发模版关联到服务
+      linkVisible: false,
+      linkTemplate: null,
       // 系统流水线概览
       systemLoading: false,
       systemPipelines: {},
@@ -434,8 +567,15 @@ export default {
       applyForm: {
         templateId: '',
         stage: 'staging',
+        serviceId: '',
         pipelineName: '',
       },
+      // 应用列表
+      services: [],
+      // 应用专用流水线（预发 / 生产）
+      dedicatedLoading: false,
+      dedicatedPipelines: [],
+      dedicatedStageFilter: '',
       // 查看系统流水线编排
       systemViewVisible: false,
       systemViewLoading: false,
@@ -458,13 +598,34 @@ export default {
         })
       })
     },
-    // 只允许用目标阶段或通用模版应用
+    // 只允许用目标阶段模版应用
     applyTemplateOptions() {
       return this.applyTemplates.filter(
-        (item) =>
-          !item.stage ||
-          item.stage == this.applyForm.stage ||
-          item.stage == 'common'
+        (item) => item.stage == this.applyForm.stage
+      )
+    },
+    applyDialogTitle() {
+      return this.applyForm.serviceId
+        ? '为应用指定专用流水线'
+        : '应用到预发 / 生产流水线'
+    },
+    applyAlertTitle() {
+      return this.applyForm.serviceId
+        ? '将替换该应用在该阶段的专用流水线'
+        : '应用会覆盖该阶段当前的全公司共用流水线'
+    },
+    applyAlertDesc() {
+      if (this.applyForm.serviceId) {
+        return '同一应用同一阶段只保留最新一条专用流水线，旧专用流水线会被删除；阶段 ID 会重新生成，该应用已配置的节点参数将失效，需要重新确认；其他应用不受影响。'
+      }
+      return '原全公司共用流水线会被删除，阶段 ID 会重新生成；跟随默认流水的应用已配置的节点参数将失效，需要服务 owner 重新确认；已配置专用流水线的应用不受影响。'
+    },
+    filteredDedicatedPipelines() {
+      if (!this.dedicatedStageFilter) {
+        return this.dedicatedPipelines
+      }
+      return this.dedicatedPipelines.filter(
+        (item) => item.stage == this.dedicatedStageFilter
       )
     },
   },
@@ -493,14 +654,14 @@ export default {
     stageStyle(stage) {
       let item = SYSTEM_STAGES.find((e) => e.stage == stage) || {}
       return {
-        '--stage-color': item.color || '#9aa4b2',
-        '--stage-soft': item.soft || 'rgba(154, 164, 178, 0.14)',
+        '--stage-color': item.color || 'var(--wd-info)',
+        '--stage-soft': item.soft || 'var(--wd-info-soft)',
       }
     },
-    // 开发页签拉 dev+common，系统页签拉 staging+prod
+    // 开发页签拉 dev，系统页签拉 staging+prod
     listStages() {
       if (this.activeTab == 'dev') {
-        return 'dev,common'
+        return 'dev'
       }
       return this.systemStageFilter || 'staging,prod'
     },
@@ -545,6 +706,36 @@ export default {
           this.systemLoading = false
         })
     },
+    loadServices() {
+      serviceApi
+        .getServices()
+        .then((res) => {
+          this.services = res.data || []
+        })
+        .catch(() => {
+          this.services = []
+        })
+    },
+    getDedicatedPipelines() {
+      this.dedicatedLoading = true
+      Promise.all([
+        templateApi.getServicePipelines('staging'),
+        templateApi.getServicePipelines('prod'),
+      ])
+        .then((results) => {
+          let list = []
+          results.forEach((res) => {
+            list = list.concat((res && res.data) || [])
+          })
+          this.dedicatedPipelines = list
+        })
+        .catch(() => {
+          this.dedicatedPipelines = []
+        })
+        .finally(() => {
+          this.dedicatedLoading = false
+        })
+    },
     startQuery() {
       this.currentPage = 1
       this.getTemplates()
@@ -569,12 +760,13 @@ export default {
     },
     startEdit(row) {
       this.currentTemplateId = row.templateId
-      this.editorDefaultStage = row.stage || 'common'
+      this.editorDefaultStage = row.stage || 'dev'
       this.editorVisible = true
     },
     onTemplateSaved() {
       this.getTemplates()
       this.getSystemPipelines()
+      this.getDedicatedPipelines()
     },
     removeTemplate(row) {
       this.$confirm(
@@ -588,10 +780,19 @@ export default {
         })
       })
     },
-    openApply(templateId, stage) {
+    // 开发模版：关联到指定服务（新建一条开发流水线并设为当前使用）
+    openDevLink(row) {
+      this.linkTemplate = row
+      this.linkVisible = true
+    },
+    onDevLinked() {
+      this.getTemplates()
+    },
+    openApply(templateId, stage, serviceId) {
       this.applyForm = {
         templateId: templateId || '',
         stage: stage == 'prod' ? 'prod' : 'staging',
+        serviceId: serviceId || '',
         pipelineName: '',
       }
       this.fillPipelineName()
@@ -599,14 +800,17 @@ export default {
       this.loadApplyTemplates()
     },
     startApply(row) {
-      this.openApply(row.templateId, row.stage)
+      this.openApply(row.templateId, row.stage, '')
     },
     startApplyFromCard(stage) {
-      this.openApply('', stage)
+      this.openApply('', stage, '')
+    },
+    openDedicatedApply() {
+      this.openApply('', this.dedicatedStageFilter || 'staging', '')
     },
     loadApplyTemplates() {
       templateApi
-        .getTemplatePage(1, 100, '', 'staging,prod,common')
+        .getTemplatePage(1, 100, '', 'staging,prod')
         .then((res) => {
           let page = res.data || {}
           this.applyTemplates = page.data || []
@@ -625,27 +829,44 @@ export default {
       }
       this.fillPipelineName()
     },
-    // 默认名：预发 / 生产环境统一流水线，避免手输
+    onApplyServiceChange() {
+      this.fillPipelineName()
+    },
+    // 默认名：全部应用共用为阶段统一流水线，指定应用为「应用-阶段流水线」
     fillPipelineName() {
       let stage = this.applyForm.stage
-      this.applyForm.pipelineName = stage
-        ? `${stageLabel(stage)}环境统一流水线`
-        : ''
+      if (!stage) {
+        this.applyForm.pipelineName = ''
+        return
+      }
+      let service = this.services.find(
+        (item) => item.serviceId == this.applyForm.serviceId
+      )
+      if (service) {
+        this.applyForm.pipelineName = `${service.serviceName}-${stageLabel(stage)}流水线`
+      } else {
+        this.applyForm.pipelineName = `${stageLabel(stage)}环境统一流水线`
+      }
     },
     submitApply() {
       this.applying = true
+      let serviceId = this.applyForm.serviceId || ''
       templateApi
         .applyTemplate(this.applyForm.templateId, {
           stage: this.applyForm.stage,
+          serviceId: serviceId,
           pipelineName: this.applyForm.pipelineName,
         })
         .then((res) => {
           let data = res.data || {}
-          let tip = data.pipelineId
-            ? `已应用，系统流水线 ${data.pipelineId}`
-            : '应用成功'
+          let prefix = serviceId
+            ? '已为该应用生成专用流水线'
+            : '已应用，全公司共用流水线'
+          let tip = data.pipelineId ? `${prefix} ${data.pipelineId}` : '应用成功'
           if (data.resetAffected) {
-            tip += `；${data.resetAffected} 个服务的节点参数已失效`
+            tip += serviceId
+              ? '；该应用已配置的节点参数已失效'
+              : `；${data.resetAffected} 个跟随默认流水线的服务节点参数已失效`
             this.$notify.warning({
               title: '请通知相关服务重新确认参数',
               message: tip,
@@ -665,9 +886,27 @@ export default {
       this.applyForm = {
         templateId: '',
         stage: 'staging',
+        serviceId: '',
         pipelineName: '',
       }
       this.applyTemplates = []
+    },
+    removeDedicated(row) {
+      let name = row.serviceName || row.serviceId
+      this.$confirm(
+        `确认移除应用【${name}】在${stageLabel(
+          row.stage
+        )}环境的专用流水线？移除后该应用将恢复使用全公司共用的默认流水线，该专用流水线会被删除。`,
+        '提示',
+        { type: 'warning' }
+      ).then(() => {
+        templateApi
+          .removeServicePipeline(row.serviceId, row.stage)
+          .then(() => {
+            this.$notify.success('已移除，恢复使用默认流水线')
+            this.getDedicatedPipelines()
+          })
+      })
     },
     openSystemView(item) {
       this.systemView = item
@@ -694,6 +933,8 @@ export default {
   created() {
     this.getTemplates()
     this.getSystemPipelines()
+    this.getDedicatedPipelines()
+    this.loadServices()
   },
 }
 </script>
@@ -703,6 +944,35 @@ export default {
 }
 .tab-tip {
   margin-bottom: 10px;
+}
+/* 应用专用流水线区域 */
+.dedicated-card {
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--wd-border);
+  border-radius: var(--wd-radius);
+  background: var(--wd-surface);
+}
+.dedicated-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dedicated-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--wd-text-1);
+}
+.dedicated-count {
+  margin-left: 6px;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--wd-text-3);
+}
+.dedicated-sub {
+  margin: 6px 0 10px;
+  font-size: 12px;
+  color: var(--wd-text-3);
 }
 .toolbar {
   display: flex;

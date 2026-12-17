@@ -474,7 +474,7 @@ export default {
   padding: 0 5px;
   line-height: 20px;
   font-size: 12px;
-  color: #fff;
+  color: var(--wd-text-2);
   border-radius: 4px;
   box-sizing: border-box;
   white-space: nowrap;
@@ -484,13 +484,16 @@ export default {
   margin-left: 10px;
 }
 .demand {
-  background-color: #409eff;
+  background-color: var(--wd-brand-soft);
+  color: var(--wd-brand-hover);
 }
 .bug {
-  background-color: #f56c6c;
+  background-color: var(--wd-danger-soft);
+  color: var(--wd-danger);
 }
 .work {
-  background-color: #909399;
+  background-color: var(--wd-info-soft);
+  color: var(--wd-info);
 }
 .link-icon {
   margin-left: 10px;
@@ -498,7 +501,7 @@ export default {
   cursor: pointer;
 
   &:hover {
-    color: #409eff;
+    color: var(--wd-brand-hover);
   }
 }
 .pagination{
