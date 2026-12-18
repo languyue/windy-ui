@@ -1124,14 +1124,14 @@
 </template>
 <script>
 import history from './history.vue'
-import FeatureConfig from './comp/feature-config-v2.vue'
+import FeatureConfig from './comp/feature-config.vue'
 import DataCard from '../../components/data-card.vue'
 import featureApi from '../../http/Feature'
 import serviceApi from '../../http/Service'
 import taskApi from '../../http/Task'
 import testCaseApi from '../../http/TestCase'
 import { resetAuthRedirect } from '../../lib/http'
-import { getNodeMeta } from './comp/v2/node-meta'
+import { getNodeMeta } from './comp/canvas/node-meta'
 
 const WAIT_INVOKER_SERVICE =
   'com.zj.client.handler.feature.ability.wait.WaitInvoker'
