@@ -1,0 +1,611 @@
+<template>
+  <div class="fgc">
+    <div class="fgc__intro">
+      <i class="el-icon-info"></i>
+      <span>
+        本说明介绍断言与「条件」组件共用的比较运算符，以及 IF、FOR、等待执行、异步线程四类流程控制组件的执行逻辑。
+      </span>
+    </div>
+
+    <section class="fgc__section">
+      <div class="fgc__sec-head">
+        <span class="fgc__sec-icon is-brand">
+          <i class="el-icon-s-operation"></i>
+        </span>
+        <div class="fgc__sec-text">
+          <div class="fgc__sec-title">比较运算符</div>
+          <div class="fgc__sec-sub">
+            断言与「条件」组件的运算符下拉框与下表一一对应
+          </div>
+        </div>
+      </div>
+
+      <div class="fgc__rules">
+        <div class="fgc__rule">
+          <span class="fgc__rule-k">比较参数</span>
+          <span class="fgc__rule-v">
+            断言中填写响应字段路径，如 <code>data.code</code>、<code>list[0].id</code>；<code>$code</code>
+            表示 HTTP 状态码，<code>$body.data.id</code> 取响应体字段。IF 条件中填写上下文变量，如
+            <code>$status</code>。
+          </span>
+        </div>
+        <div class="fgc__rule">
+          <span class="fgc__rule-k">期望值</span>
+          <span class="fgc__rule-v">
+            支持 <code>${变量名}</code>，执行时替换为上下文变量的实际值。
+          </span>
+        </div>
+        <div class="fgc__rule">
+          <span class="fgc__rule-k">数值比较</span>
+          <span class="fgc__rule-v">
+            等于、大于、大于等于、小于、小于等于先按整数比较，整数解析失败时按小数比较；期望值请填写纯数字。
+          </span>
+        </div>
+        <div class="fgc__rule">
+          <span class="fgc__rule-k">数组匹配</span>
+          <span class="fgc__rule-v">
+            「数组内容匹配」与「数组内容不存在」可在属性 Key 中指定数组项字段（如
+            <code>id</code>、<code>user.name</code>），不填则直接比较数组项本身，对象数组建议填写。
+          </span>
+        </div>
+      </div>
+
+      <div class="fgc__ops">
+        <div class="fgc__ops-head">
+          <span class="fgc__ops-name">运算符</span>
+          <span class="fgc__ops-desc">说明</span>
+        </div>
+        <div
+          v-for="op in operators"
+          :key="op.value"
+          class="fgc__ops-row"
+        >
+          <div class="fgc__ops-name">
+            <span class="fgc__op-label">{{ op.label }}</span>
+            <code class="fgc__op-code">{{ op.value }}</code>
+          </div>
+          <div class="fgc__ops-desc">{{ op.desc }}</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="fgc__section">
+      <div class="fgc__sec-head">
+        <span class="fgc__sec-icon is-info">
+          <i class="el-icon-set-up"></i>
+        </span>
+        <div class="fgc__sec-text">
+          <div class="fgc__sec-title">流程控制组件</div>
+          <div class="fgc__sec-sub">
+            IF、FOR、异步线程的分支内不支持再嵌套 IF、FOR、异步线程
+          </div>
+        </div>
+      </div>
+
+      <div class="fgc__cards">
+        <article
+          v-for="item in controls"
+          :key="item.badge"
+          class="fgc__card"
+          :class="'is-' + item.tone"
+        >
+          <div class="fgc__card-head">
+            <span class="fgc__card-badge">{{ item.badge }}</span>
+            <span class="fgc__card-name">{{ item.name }}</span>
+            <span class="fgc__card-summary">{{ item.summary }}</span>
+          </div>
+          <ul class="fgc__card-list">
+            <li v-for="(line, i) in item.lines" :key="i">
+              <span class="fgc__dot"></span>
+              <span class="fgc__line">
+                <span
+                  v-for="(seg, j) in line"
+                  :key="j"
+                  :class="{ 'fgc__inline-code': seg.c }"
+                >{{ seg.c || seg.t }}</span>
+              </span>
+            </li>
+          </ul>
+        </article>
+      </div>
+    </section>
+  </div>
+</template>
+
+<script>
+export default {
+  name: 'FeatureGuideContent',
+  data() {
+    return {
+      operators: [
+        {
+          label: '等值比对',
+          value: 'equal',
+          desc: '比较值转成字符串后与期望值完全相等，例如 "200" 与 200 视为相等。',
+        },
+        {
+          label: '值不相同',
+          value: 'not_equal',
+          desc: '比较值转成字符串后与期望值不相等。',
+        },
+        {
+          label: '值不为空',
+          value: 'not_null',
+          desc: '比较值不为 null 且转成字符串后不是空白字符，无需填写期望值。',
+        },
+        {
+          label: '数组内容匹配',
+          value: 'array_item_match',
+          desc: '比较值为数组，数组中任意一项与期望值一致即成立；可填属性 Key 指定比较数组项的哪个字段。',
+        },
+        {
+          label: '数组内容不存在',
+          value: 'none_item_match',
+          desc: '与「数组内容匹配」相反：数组中没有任何一项与期望值一致时成立。',
+        },
+        {
+          label: '枚举匹配(逗号隔开)',
+          value: 'enum_match',
+          desc: '期望值用英文逗号分隔多个候选值（不要加空格），如 success,ok；比较值等于其中之一即成立。',
+        },
+        {
+          label: 'json对象比对',
+          value: 'json_equal',
+          desc: '比较值为 JSON 对象，按期望 JSON 给出的字段逐层比对，全部一致即成立；响应中多出的字段不影响结果。',
+        },
+        {
+          label: 'json数组比对',
+          value: 'json_list_equal',
+          desc: '比较值为 JSON 数组，按顺序与期望数组逐项比对；期望数组长度不能大于实际数组，多出的元素不参与比对。',
+        },
+        {
+          label: '等于',
+          value: '=',
+          desc: '按数值比较，比较值等于期望值。',
+        },
+        {
+          label: '大于',
+          value: '>',
+          desc: '按数值比较，比较值大于期望值。',
+        },
+        {
+          label: '大于等于',
+          value: '>=',
+          desc: '按数值比较，比较值大于或等于期望值。',
+        },
+        {
+          label: '小于',
+          value: '<',
+          desc: '按数值比较，比较值小于期望值。',
+        },
+        {
+          label: '小于等于',
+          value: '<=',
+          desc: '按数值比较，比较值小于或等于期望值。',
+        },
+      ],
+      controls: [
+        {
+          badge: 'IF',
+          name: '条件',
+          tone: 'warning',
+          summary: '满足条件才执行分支内步骤',
+          lines: [
+            [{ t: '条件成立时，依次执行分支内的步骤。' }],
+            [
+              {
+                t: '条件不成立时，跳过分支内步骤，继续执行后续执行点，不会中断用例。',
+              },
+            ],
+            [
+              {
+                t: '结构化条件：填写比较参数、运算符与期望值。比较参数写上下文变量，如 ',
+              },
+              { c: '$status' },
+              { t: '；运算符规则与上方「比较运算符」一致。' },
+            ],
+            [
+              { t: '自定义条件：勾选「自定义条件」后填写 OGNL 表达式，如 ' },
+              { c: '$status == 1' },
+              { t: '，结果为 true 时条件成立。' },
+            ],
+          ],
+        },
+        {
+          badge: 'FOR',
+          name: '循环',
+          tone: 'purple',
+          summary: '按指定次数重复执行分支内步骤',
+          lines: [
+            [{ t: '在「循环次数」中填写 N，分支内的步骤从头到尾完整执行 N 次。' }],
+            [
+              { t: '每次循环注入下标变量 ' },
+              { c: '$index' },
+              { t: '（从 0 开始），在请求参数、请求头、期望值中通过 ' },
+              { c: '${$index}' },
+              { t: ' 引用当前循环序号。' },
+            ],
+            [{ t: '上一轮循环的全部步骤执行完成后，才会开始下一轮循环。' }],
+          ],
+        },
+        {
+          badge: 'WAIT',
+          name: '等待执行',
+          tone: 'info',
+          summary: '阻塞当前用例指定时长',
+          lines: [
+            [
+              { t: '从「流程与脚本」分组拖入「等待执行」，在参数 ' },
+              { c: 'timeout' },
+              { t: '（等待时间，单位秒）中填写等待时长。' },
+            ],
+            [
+              {
+                t: '执行到该组件时用例会阻塞等待，时间结束后自动继续下一个执行点，执行结果固定为成功。',
+              },
+            ],
+            [
+              {
+                t: '适用于两个动作之间需要间隔的场景，如服务部署后等待服务启动完成再执行功能测试。',
+              },
+            ],
+          ],
+        },
+        {
+          badge: 'ASYNC',
+          name: '异步线程',
+          tone: 'brand',
+          summary: '分支在异步线程执行，不阻塞主流程',
+          lines: [
+            [
+              {
+                t: '执行到异步线程组件时，分支内步骤提交到独立线程执行，当前节点立即返回「运行中」，主流程继续往下执行。',
+              },
+            ],
+            [
+              { t: '可设置「异步运行最长时间」（秒，最小 5 秒），该值记录在异步执行点的请求信息 ' },
+              { c: 'timeout' },
+              { t: ' 中。' },
+            ],
+            [
+              {
+                t: '异步分支执行完成后，会自动把分支内各步骤的结果与状态回写到执行日志。',
+              },
+            ],
+            [
+              {
+                t: '主流程在下一个执行点开始前会等待异步分支结束（最长 5 分钟），保证后续步骤能用到异步结果。',
+              },
+            ],
+            [
+              {
+                t: '异步分支内的步骤失败不会中断主流程，失败信息记录在异步分支的执行结果中。',
+              },
+            ],
+          ],
+        },
+      ],
+    }
+  },
+}
+</script>
+
+<style lang="less" scoped>
+.fgc {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  color: var(--wd-text-2);
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+
+.fgc code {
+  padding: 1px 5px;
+  border: 1px solid var(--wd-border);
+  border-radius: 4px;
+  background: var(--wd-surface-3);
+  color: var(--wd-text-1);
+  font-family: var(--wd-font-mono);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+code.fgc__op-code {
+  padding: 0 4px;
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+
+.fgc__intro {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--wd-brand-ring);
+  border-radius: var(--wd-radius-sm);
+  background: var(--wd-brand-soft);
+  color: var(--wd-text-1);
+  font-size: 12px;
+  line-height: 1.65;
+
+  i {
+    flex: none;
+    margin-top: 2px;
+    color: var(--wd-brand-hover);
+    font-size: 14px;
+  }
+}
+
+.fgc__section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.fgc__sec-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.fgc__sec-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--wd-border);
+  border-radius: var(--wd-radius-xs);
+  background: var(--wd-surface-2);
+  font-size: 15px;
+
+  &.is-brand {
+    border-color: var(--wd-brand-ring);
+    background: var(--wd-brand-soft);
+    color: var(--wd-brand-hover);
+  }
+
+  &.is-info {
+    border-color: var(--wd-info-border);
+    background: var(--wd-info-soft);
+    color: var(--wd-info);
+  }
+}
+
+.fgc__sec-title {
+  color: var(--wd-text-1);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.fgc__sec-sub {
+  margin-top: 1px;
+  color: var(--wd-text-3);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.fgc__rules {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--wd-border);
+  border-radius: var(--wd-radius-sm);
+  background: var(--wd-surface-2);
+}
+
+.fgc__rule {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.fgc__rule-k {
+  flex: none;
+  width: 56px;
+  padding-top: 1px;
+  color: var(--wd-text-1);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.65;
+}
+
+.fgc__rule-v {
+  flex: 1;
+  min-width: 0;
+  color: var(--wd-text-2);
+  font-size: 12px;
+  line-height: 1.65;
+  word-break: break-word;
+}
+
+.fgc__ops {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--wd-border);
+  border-radius: var(--wd-radius-sm);
+  background: var(--wd-surface);
+  overflow: hidden;
+}
+
+.fgc__ops-head,
+.fgc__ops-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 10px;
+}
+
+.fgc__ops-head {
+  border-bottom: 1px solid var(--wd-border);
+  background: var(--wd-surface-2);
+  color: var(--wd-text-3);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.fgc__ops-row {
+  border-bottom: 1px solid var(--wd-border);
+  transition: background-color 0.16s ease;
+
+  &:last-child {
+    border-bottom: none;
+  }
+
+  &:hover {
+    background: var(--wd-surface-2);
+  }
+}
+
+.fgc__ops-name {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  flex: 0 0 112px;
+  width: 112px;
+  min-width: 0;
+}
+
+.fgc__op-label {
+  color: var(--wd-text-1);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.fgc__ops-desc {
+  flex: 1;
+  min-width: 0;
+  color: var(--wd-text-2);
+  font-size: 12px;
+  line-height: 1.6;
+  word-break: break-word;
+}
+
+.fgc__cards {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.fgc__card {
+  --fgc-tone: var(--wd-info);
+  --fgc-tone-soft: var(--wd-info-soft);
+  --fgc-tone-border: var(--wd-info-border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--wd-border);
+  border-left: 3px solid var(--fgc-tone);
+  border-radius: var(--wd-radius-sm);
+  background: var(--wd-surface);
+
+  &.is-warning {
+    --fgc-tone: var(--wd-warning);
+    --fgc-tone-soft: var(--wd-warning-soft);
+    --fgc-tone-border: var(--wd-warning-border);
+  }
+
+  &.is-purple {
+    --fgc-tone: var(--wd-purple);
+    --fgc-tone-soft: var(--wd-purple-soft);
+    --fgc-tone-border: var(--wd-purple-border);
+  }
+
+  &.is-brand {
+    --fgc-tone: var(--wd-brand-hover);
+    --fgc-tone-soft: var(--wd-brand-soft);
+    --fgc-tone-border: var(--wd-brand-ring);
+  }
+}
+
+.fgc__card-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.fgc__card-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  height: 20px;
+  padding: 0 6px;
+  border: 1px solid var(--fgc-tone-border);
+  border-radius: var(--wd-radius-xs);
+  background: var(--fgc-tone-soft);
+  color: var(--fgc-tone);
+  font-family: var(--wd-font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  line-height: 1;
+}
+
+.fgc__card-name {
+  color: var(--wd-text-1);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.fgc__card-summary {
+  margin-left: auto;
+  color: var(--wd-text-3);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.fgc__card-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+  }
+}
+
+.fgc__dot {
+  flex: none;
+  width: 4px;
+  height: 4px;
+  margin-top: 7px;
+  border-radius: 50%;
+  background: var(--fgc-tone);
+  opacity: 0.85;
+}
+
+.fgc__line {
+  flex: 1;
+  min-width: 0;
+  color: var(--wd-text-2);
+  font-size: 12px;
+  line-height: 1.65;
+  word-break: break-word;
+}
+
+.fgc__inline-code {
+  padding: 0 4px;
+  border: 1px solid var(--wd-border);
+  border-radius: 4px;
+  background: var(--wd-surface-3);
+  color: var(--wd-text-1);
+  font-family: var(--wd-font-mono);
+  font-size: 11px;
+  white-space: nowrap;
+}
+</style>

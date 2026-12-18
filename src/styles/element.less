@@ -211,6 +211,25 @@
   background-color: var(--wd-surface-2);
 }
 
+/* 字数统计：theme-chalk 写死了 #FFF 底色，在浅灰/深色输入框上会露出白色方块，
+   这里改为透明透出输入框底色；exceed 状态由 Element 的高优先级规则标红 */
+.el-input .el-input__count,
+.el-textarea .el-input__count {
+  color: var(--wd-text-3);
+}
+
+.el-input .el-input__count .el-input__count-inner,
+.el-textarea .el-input__count {
+  background: transparent;
+}
+
+/* textarea 的字数统计默认贴右下角，会和原生 resize 手柄重叠，向左上让开 */
+.el-textarea .el-input__count {
+  right: 24px;
+  bottom: 8px;
+  pointer-events: none;
+}
+
 .el-input.is-disabled .el-input__inner,
 .el-textarea.is-disabled .el-textarea__inner {
   background-color: var(--wd-surface);
@@ -536,17 +555,21 @@
     border-bottom-color: var(--wd-border);
   }
 
-  /* 文字按钮默认上下各 7px padding，会把 mini 行从 36px 撑到 39px，
-     10 行表格就溢出冒出滚动条；表格里统一压回行高 */
-  .cell .el-button--text {
-    height: auto;
-    padding: 0;
-    line-height: 23px;
-  }
-
   .cell .el-button--mini {
     height: 22px;
     padding: 4px 10px;
+  }
+
+  /* 文字按钮默认上下各 7px padding，会把 mini 行从 36px 撑到 39px，
+     10 行表格就溢出冒出滚动条；表格里统一压回行高。
+     该规则必须放在 mini 按钮之后并提高优先级，否则文字按钮会继承
+     mini 的左右 10px 内边距，操作列多个按钮并排时被挤到换行 */
+  .cell .el-button--text,
+  .cell .el-button--text.el-button--mini,
+  .cell .el-button--text.el-button--small {
+    height: auto;
+    padding: 0;
+    line-height: 23px;
   }
 
   /* Element 的 hover 态除了 :hover 还会给行挂 .hover-row 类，数据刷新后这个类
@@ -1345,4 +1368,85 @@
   .el-step__title.is-finish {
     color: var(--wd-brand-hover);
   }
+}
+
+/* ------------------------------------------------------------ JSON 查看器主题
+ * vue-json-viewer 默认内置 jv-light 白底样式，这里统一改为跟随设计令牌的明暗主题。
+ */
+.jv-container.jv-light {
+  background: transparent !important;
+  color: var(--wd-text-1) !important;
+  font-family: var(--wd-font-mono) !important;
+  font-size: 12px !important;
+  line-height: 1.6;
+
+  &.boxed {
+    border-color: var(--wd-border) !important;
+    background: var(--wd-bg) !important;
+  }
+
+  .jv-key {
+    margin-right: 4px;
+    color: var(--wd-brand-hover) !important;
+  }
+
+  .jv-item.jv-string {
+    color: var(--wd-success) !important;
+    word-break: break-word;
+    white-space: normal;
+  }
+
+  .jv-item.jv-number {
+    color: var(--wd-warning) !important;
+  }
+
+  .jv-item.jv-boolean {
+    color: var(--wd-purple) !important;
+  }
+
+  .jv-item.jv-function {
+    color: var(--wd-brand-cyan) !important;
+  }
+
+  .jv-item.jv-array,
+  .jv-item.jv-object,
+  .jv-item.jv-undefined {
+    color: var(--wd-text-1) !important;
+  }
+
+  .jv-item.jv-string .jv-link {
+    color: var(--wd-brand-cyan) !important;
+  }
+
+  .jv-ellipsis {
+    background-color: var(--wd-surface-3) !important;
+    color: var(--wd-text-2) !important;
+  }
+
+  .jv-button {
+    color: var(--wd-brand-hover) !important;
+  }
+
+  .jv-code .jv-toggle:hover:before {
+    background: var(--wd-surface-3) !important;
+  }
+
+  .jv-more {
+    .jv-toggle {
+      color: var(--wd-text-2) !important;
+    }
+
+    &:after {
+      background: linear-gradient(
+        180deg,
+        transparent 20%,
+        var(--wd-surface)
+      ) !important;
+    }
+  }
+}
+
+/* 暗色主题下翻转展开箭头（库内嵌箭头为深灰色） */
+html:not([data-theme$='-light']) .jv-container.jv-light .jv-toggle {
+  filter: invert(0.82) brightness(1.35);
 }

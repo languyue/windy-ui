@@ -417,6 +417,8 @@
       title="用例历史日志"
       size="50%"
       :visible.sync="showHistoryDrawer"
+      :append-to-body="true"
+      :destroy-on-close="true"
     >
       <history ref="historyComp" :feature="featureId" />
     </el-drawer>
@@ -425,6 +427,7 @@
     <el-dialog
       :visible.sync="showRelatedTemplate"
       title="关联服务模版"
+      :append-to-body="true"
       @close="cancelRelatedService"
     >
       <el-form size="mini" inline>
