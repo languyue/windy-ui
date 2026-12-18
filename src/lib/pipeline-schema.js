@@ -59,6 +59,24 @@ export function normalizeOperator(operator) {
   return OPERATOR_ALIAS[key] || key
 }
 
+// 后端 CompareFactory 只识别旧 CompareType 的操作符，写回 compareInfo 时需要映射；
+// eq 按值类型区分：数字用 "="，文本/布尔用 equal
+const LEGACY_OPERATOR = {
+  ne: 'not_equal',
+  gt: '>',
+  gte: '>=',
+  lt: '<',
+  lte: '<=',
+}
+
+export function toLegacyOperator(operator, valueType) {
+  let value = normalizeOperator(operator)
+  if (value == 'eq') {
+    return normalizeValueType(valueType) == 'integer' ? '=' : 'equal'
+  }
+  return LEGACY_OPERATOR[value] || operator
+}
+
 export function operatorLabel(operator) {
   let value = normalizeOperator(operator)
   let item = OPERATORS.find((e) => e.value == value)
@@ -217,7 +235,7 @@ export function toLegacyConfig(definition, bindings) {
     return {
       compareKey: e.key,
       description: e.label,
-      operator: e.operator,
+      operator: toLegacyOperator(e.operator, e.valueType),
       valueType: e.valueType,
       value: values.assertions[e.key],
       showCompare: e.showCompare,
@@ -457,6 +475,63 @@ export function editorToStageList(stages) {
 }
 
 /**
+ * 阶段内只有一种节点类型时写回 configId（旧页面展示用），混合类型时留空
+ */
+export function stageConfigId(stage) {
+  let types = ((stage && stage.nodes) || [])
+    .map((node) => node.configId)
+    .filter((e) => !!e)
+  let unique = []
+  types.forEach((type) => {
+    if (!unique.includes(type)) {
+      unique.push(type)
+    }
+  })
+  return unique.length === 1 ? unique[0] : ''
+}
+
+/**
+ * 收集全部节点的必填参数/断言缺失信息
+ */
+export function collectParamWarnings(stages) {
+  let warnings = []
+  ;(stages || []).forEach((stage) => {
+    let nodes = (stage && stage.nodes) || []
+    nodes.forEach((node) => {
+      if (node.definition) {
+        warnings = warnings.concat(validateNode(node))
+      }
+    })
+  })
+  return warnings
+}
+
+/**
+ * 编排阶段快照，用于判断编辑器是否存在未保存的改动
+ */
+export function stageSnapshot(stages) {
+  return JSON.stringify(
+    (stages || []).map((stage) => {
+      return {
+        stageId: stage.stageId,
+        stageName: stage.stageName,
+        nodes: (stage.nodes || []).map((node) => {
+          return {
+            nodeId: node.nodeId,
+            actionId: node.actionId,
+            actionName: node.actionName,
+            configId: node.configId,
+            executeType: node.executeType,
+            definition: node.definition || null,
+            bindings: normalizeBindings(node.bindings),
+          }
+        }),
+      }
+    })
+  )
+}
+
+/**
  * 只读展示用的阶段摘要，供列表页 / 拓扑图使用
  */
 export function summarizeStages(stageList) {
@@ -495,6 +570,7 @@ export default {
   BODY_TYPES,
   STAGE_OPTIONS,
   normalizeOperator,
+  toLegacyOperator,
   operatorLabel,
   normalizeValueType,
   valueTypeLabel,
@@ -512,6 +588,9 @@ export default {
   newLocalId,
   stageListToEditor,
   editorToStageList,
+  stageConfigId,
+  collectParamWarnings,
+  stageSnapshot,
   summarizeStages,
   stageLabel,
 }

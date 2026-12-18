@@ -13,7 +13,7 @@
       show-icon
       class="picker-tip"
       title="选择一条开发流水线模版，基于模版创建新的开发流水线"
-      description="关联后会基于所选模版为服务复制创建一条新的开发流水线并设为当前使用；已关联的流水线及执行历史会保留。"
+      description="关联后会基于所选模版为服务复制创建一条新的开发流水线；已关联的流水线及执行历史会保留。"
     ></el-alert>
 
     <!-- 目标服务 -->
@@ -153,7 +153,7 @@
     <div v-if="pickedTemplate && !isLinked(pickedTemplate)" class="pick-summary">
       将基于模版「{{ pickedTemplate.templateName }}」为服务「{{
         targetServiceText
-      }}」创建一条新的开发流水线，并设为当前使用
+      }}」创建一条新的开发流水线
     </div>
 
     <span slot="footer">
@@ -367,7 +367,7 @@ export default {
       this.pickedTemplate = row
       this.pickedTemplateId = row.templateId
     },
-    // 关联：基于模版新建一条开发流水线并设为当前使用（名称由后端按模版自动生成）
+    // 关联：基于模版新建一条开发流水线（名称由后端按模版自动生成）
     submitPick() {
       if (!this.canSubmit) {
         return
@@ -379,7 +379,7 @@ export default {
           stage: 'dev',
         })
         .then((res) => {
-          this.$notify.success('已基于模版创建开发流水线并设为当前使用')
+          this.$notify.success('已基于模版创建开发流水线')
           this.$emit('created', res.data || '', this.form.serviceId)
           this.close()
         })

@@ -1,7 +1,7 @@
 <template>
   <el-drawer
     :visible="visible"
-    title="应用配置"
+    title="发布配置"
     size="820px"
     :wrapper-closable="false"
     @close="close"
@@ -18,7 +18,7 @@
           >
         </div>
         <div class="app-head__sub">
-          服务级发布配置：管理当前环境关联的流水线，后续将扩展更多应用发布配置
+          服务级发布配置：管理当前环境关联的流水线，后续将扩展更多发布配置
         </div>
       </div>
 
@@ -38,7 +38,7 @@
           >
         </div>
         <div class="config-section__desc">
-          每个模版关联后会生成本服务独立的开发流水线，可关联多个并切换当前使用；「编排」可调整流水线节点，「参数配置」可覆盖当前流水线的节点参数
+          每个模版关联后会生成本服务独立的开发流水线，可关联多个；触发运行时选择要执行的流水线，「编排」可调整阶段与步骤，「参数配置」可覆盖该流水线的节点参数
         </div>
         <el-table
           v-loading="pipelinesLoading"
@@ -58,13 +58,6 @@
                   class="name-text"
                   :title="scope.row.pipelineName || scope.row.pipelineId"
                   >{{ scope.row.pipelineName || scope.row.pipelineId }}</span
-                >
-                <el-tag
-                  v-if="scope.row.pipelineId == currentPipelineId"
-                  size="mini"
-                  type="success"
-                  class="current-tag"
-                  >当前使用</el-tag
                 >
               </div>
               <div class="cell-sub mono id-text" :title="scope.row.pipelineId">
@@ -88,16 +81,9 @@
               }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="216" fixed="right">
+          <el-table-column label="操作" width="140" fixed="right">
             <template slot-scope="scope">
               <div class="row-actions">
-                <el-button
-                  v-if="scope.row.pipelineId != currentPipelineId"
-                  type="text"
-                  size="mini"
-                  @click="useDevPipeline(scope.row)"
-                  >设为当前</el-button
-                >
                 <el-button
                   type="text"
                   size="mini"
@@ -126,7 +112,7 @@
       <!-- 后续配置项预留入口 -->
       <div class="config-placeholder">
         <i class="el-icon-more-outline"></i>
-        更多应用发布配置（如发布参数、通知规则、权限等）后续将在此扩展
+        更多发布配置（如发布参数、通知规则等）后续将在此扩展
       </div>
     </div>
 
@@ -138,23 +124,14 @@
     />
 
     <!-- 开发流水线编排编辑 -->
-    <el-dialog
-      title="编排开发流水线"
+    <pipeline-flow-editor
       :visible.sync="pipelineConfigVisible"
-      width="80%"
-      append-to-body
-      :destroy-on-close="true"
-    >
-      <pipeline-config
-        v-if="pipelineConfigVisible"
-        :operate="1"
-        :pipeline="pipelineConfigId"
-        :service="serviceId"
-        @complete="onPipelineConfigComplete"
-      />
-    </el-dialog>
+      :service-id="serviceId"
+      :pipeline-id="pipelineConfigId"
+      @saved="onPipelineConfigComplete"
+    />
 
-    <!-- 开发流水线节点参数配置（在当前应用配置内完成，不再跳转服务发布配置） -->
+    <!-- 开发流水线节点参数配置（在发布配置内直接完成） -->
     <pipeline-param-dialog
       :visible.sync="paramVisible"
       :service-id="serviceId"
@@ -166,16 +143,15 @@
   </el-drawer>
 </template>
 <script>
-import bindingApi from '../../../http/PipelineBinding'
 import pipelineApi from '../../../http/Pipeline'
 import TemplatePicker from './template-picker.vue'
-import PipelineConfig from './pipeline-config.vue'
+import PipelineFlowEditor from './pipeline-flow-editor.vue'
 import PipelineParamDialog from './pipeline-param-dialog.vue'
 import { stageLabel } from '../../../lib/pipeline-schema'
 
 export default {
-  name: 'AppConfigDrawer',
-  components: { TemplatePicker, PipelineConfig, PipelineParamDialog },
+  name: 'PublishConfigDrawer',
+  components: { TemplatePicker, PipelineFlowEditor, PipelineParamDialog },
   props: {
     visible: {
       type: Boolean,
@@ -198,18 +174,16 @@ export default {
     return {
       pipelines: [],
       pipelinesLoading: false,
-      currentPipelineId: '',
       templatePickerVisible: false,
       pipelineConfigVisible: false,
       pipelineConfigId: '',
       paramVisible: false,
       paramPipelineId: '',
       paramPipelineName: '',
-      switching: false,
     }
   },
   computed: {
-    // 开发阶段可关联多个开发流水线；预发/生产不走应用配置
+    // 开发阶段可关联多个开发流水线；预发/生产不走发布配置抽屉
     devPipelines() {
       return this.pipelines.filter(
         (e) => (!e.stage || e.stage == 'dev') && e.scope != 'system'
@@ -250,7 +224,6 @@ export default {
     },
     loadAll() {
       this.loadPipelines()
-      this.loadBindings()
     },
     loadPipelines() {
       if (!this.serviceId) {
@@ -270,24 +243,6 @@ export default {
           this.pipelinesLoading = false
         })
     },
-    // 当前生效流水线以阶段绑定为准（dev 绑定指向当前使用的开发流水线）
-    loadBindings() {
-      if (!this.serviceId) {
-        this.currentPipelineId = ''
-        return
-      }
-      let stage = this.stage
-      bindingApi
-        .getBindings(this.serviceId)
-        .then((res) => {
-          let list = res.data || []
-          let binding = list.find((e) => e.stage == stage) || null
-          this.currentPipelineId = (binding && binding.pipelineId) || ''
-        })
-        .catch(() => {
-          this.currentPipelineId = ''
-        })
-    },
     openTemplatePicker() {
       if (!this.serviceId) {
         this.$message.warning('请先选择服务')
@@ -295,62 +250,19 @@ export default {
       }
       this.templatePickerVisible = true
     },
-    // 关联模版成功：后端已新建开发流水线并设为当前使用
+    // 关联模版成功：后端已基于模版新建开发流水线
     onTemplateCreated() {
       this.loadAll()
       this.$emit('changed')
-    },
-    useDevPipeline(row) {
-      if (row.pipelineId == this.currentPipelineId) {
-        return
-      }
-      this.$confirm(
-        `确认将【${row.pipelineName || row.pipelineId}】设为当前使用的开发流水线？原当前流水线的节点参数覆盖将不再生效（流水线编排与历史记录保留）。`,
-        '提示',
-        { type: 'confirm' }
-      ).then(() => {
-        this.switchPipeline(row.pipelineId)
-      })
-    },
-    switchPipeline(pipelineId, thenOpenParams) {
-      if (this.switching) {
-        return
-      }
-      this.switching = true
-      bindingApi
-        .saveBinding(this.serviceId, {
-          stage: this.stage,
-          pipelineId: pipelineId,
-          nodeParams: [],
-        })
-        .then(() => {
-          this.currentPipelineId = pipelineId
-          this.$notify.success('已切换为当前使用的开发流水线')
-          this.$emit('changed')
-          if (thenOpenParams) {
-            let row = this.devPipelines.find(
-              (e) => e.pipelineId == pipelineId
-            )
-            this.openParamDialog(pipelineId, row && row.pipelineName)
-          }
-        })
-        .catch(() => {})
-        .finally(() => {
-          this.switching = false
-        })
     },
     openParamDialog(pipelineId, pipelineName) {
       this.paramPipelineId = pipelineId
       this.paramPipelineName = pipelineName || ''
       this.paramVisible = true
     },
-    // 参数配置：当前使用行直接打开参数配置弹窗，否则先切换为当前使用
+    // 参数配置：直接打开所选开发流水线的参数配置弹窗
     openParams(row) {
-      if (row.pipelineId == this.currentPipelineId) {
-        this.openParamDialog(row.pipelineId, row.pipelineName)
-        return
-      }
-      this.switchPipeline(row.pipelineId, true)
+      this.openParamDialog(row.pipelineId, row.pipelineName)
     },
     onParamSaved() {
       this.loadAll()
@@ -361,17 +273,16 @@ export default {
       this.pipelineConfigVisible = true
     },
     onPipelineConfigComplete() {
-      this.pipelineConfigVisible = false
       this.loadAll()
       this.$emit('changed')
     },
     removeDevPipeline(row) {
       let name = row.pipelineName || row.pipelineId
-      let isCurrent = row.pipelineId == this.currentPipelineId
-      let message = isCurrent
-        ? `确认删除当前使用的开发流水线【${name}】？删除后需要重新关联模版，流水线的执行历史会一并删除。`
-        : `确认删除开发流水线【${name}】？流水线的执行历史会一并删除。`
-      this.$confirm(message, '提示', { type: 'warning' }).then(() => {
+      this.$confirm(
+        `确认删除开发流水线【${name}】？流水线的执行历史会一并删除。`,
+        '提示',
+        { type: 'warning' }
+      ).then(() => {
         pipelineApi
           .deletePipeline(this.serviceId, row.pipelineId)
           .then(() => {
@@ -478,9 +389,6 @@ export default {
   white-space: nowrap;
   font-size: 12px;
   color: var(--wd-text-1);
-}
-.current-tag {
-  flex: none;
 }
 .id-text {
   margin-top: 2px;

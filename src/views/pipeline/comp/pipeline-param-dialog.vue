@@ -108,7 +108,10 @@ export default {
           }
           let list = (bindingRes && bindingRes.data) || []
           let binding = list.find((e) => e.stage == this.stage) || null
-          let nodeParams = (binding && binding.nodeParams) || []
+          // 开发阶段多条流水线各自保存参数覆盖，只取当前流水线的条目
+          let nodeParams = ((binding && binding.nodeParams) || []).filter(
+            (e) => !e.pipelineId || e.pipelineId == this.pipelineId
+          )
           applyNodeParams(nodes, nodeParams)
           this.nodes = nodes
         })

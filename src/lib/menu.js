@@ -33,7 +33,6 @@ export default [
     title: '流水线管理',
     auth: 'm10017',
     items: [
-      { key: 'code-change', label: '变更列表', icon: 'el-icon-s-order', path: '/code/change', auth: 'm10004' },
       { key: 'pipeline-template', label: '流水线模版', icon: 'el-icon-copy-document', path: '/pipeline/template', auth: 'm10006' },
       { key: 'pipe-action', label: '流水线节点', icon: 'el-icon-coin', path: '/pipe/action', auth: 'm10006' },
     ],

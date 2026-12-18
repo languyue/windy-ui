@@ -780,7 +780,7 @@ export default {
         })
       })
     },
-    // 开发模版：关联到指定服务（新建一条开发流水线并设为当前使用）
+    // 开发模版：关联到指定服务（新建一条开发流水线）
     openDevLink(row) {
       this.linkTemplate = row
       this.linkVisible = true

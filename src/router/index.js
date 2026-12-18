@@ -27,7 +27,6 @@ import Environment from '../views/service/environment.vue'
 import System from '../views/service/system.vue'
 import Monitor from '../views/service/monitor.vue'
 import PipeAction from '../views/pipeline/action.vue'
-import CodeChange from '../views/pipeline/codechange.vue'
 import PipelineWorkbench from '../views/pipeline/workbench.vue'
 import PipelineArtifact from '../views/pipeline/artifact.vue'
 import PipelineTemplate from '../views/pipeline/template.vue'
@@ -67,10 +66,9 @@ const subRoutes = [
     component: ServiceApi,
   },
   {
+    // 变更列表已合并进发布工作台（开发环境）的「变更记录」抽屉，旧地址统一回到工作台
     path: 'code/change',
-    name: 'CodeChange',
-    auth: 'm10004',
-    component: CodeChange,
+    redirect: '/pipeline/workbench/dev',
   },
   {
     // 发布工作台：阶段按环境隔离成独立页面，默认进入开发阶段

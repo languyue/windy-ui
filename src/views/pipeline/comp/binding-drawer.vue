@@ -73,7 +73,7 @@ import NodeParamPanel from './node-param-panel.vue'
 import { STAGE_OPTIONS } from '../../../lib/pipeline-schema'
 import { loadPipelineNodes, applyNodeParams } from '../../../lib/pipeline-nodes'
 
-// 开发阶段由「应用配置」管理，发布配置只处理预发 / 生产
+// 开发阶段的流水线由开发环境「发布配置」维护，此处只读处理预发 / 生产
 const PUBLISH_STAGES = STAGE_OPTIONS.filter((e) => e.value != 'dev')
 
 export default {

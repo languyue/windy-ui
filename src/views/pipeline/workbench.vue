@@ -33,9 +33,18 @@
         type="primary"
         plain
         size="mini"
+        icon="el-icon-s-order"
+        @click="openChangeDrawer"
+        >变更记录</el-button
+      >
+      <el-button
+        v-if="activeStage == 'dev'"
+        type="primary"
+        plain
+        size="mini"
         icon="el-icon-setting"
-        @click="openAppConfig"
-        >应用配置</el-button
+        @click="openPublishConfig"
+        >发布配置</el-button
       >
       <el-button plain size="mini" icon="el-icon-refresh" @click="refreshAll"
         >刷新</el-button
@@ -75,29 +84,32 @@
           </div>
 
           <div v-if="hasPipeline" class="stage-hero__bottom">
-            <span class="stage-hero__label">当前流水线</span>
-            <span class="stage-hero__pipeline">{{
-              currentBinding.pipelineName || currentBinding.pipelineId
-            }}</span>
-            <el-tag v-if="isSystemStage" size="mini" :type="activeMeta.tagType"
-              >全公司共用</el-tag
-            >
-            <el-tag
-              v-else-if="isDedicatedStage"
-              size="mini"
-              :type="activeMeta.tagType"
-              >应用专用</el-tag
-            >
-            <el-tag v-else-if="currentPipelineType" size="mini" type="info">{{
-              currentPipelineType
-            }}</el-tag>
             <template v-if="activeStage == 'dev'">
+              <span class="stage-hero__label">开发流水线</span>
               <span class="stage-hero__hint"
-                >已关联 {{ devPipelines.length }} 条</span
+                >已关联 {{ devPipelines.length }} 条，触发运行时选择要执行的流水线</span
               >
-              <el-button type="text" size="mini" @click="openAppConfig"
+              <el-button type="text" size="mini" @click="openPublishConfig"
                 >管理流水线</el-button
               >
+            </template>
+            <template v-else>
+              <span class="stage-hero__label">当前流水线</span>
+              <span class="stage-hero__pipeline">{{
+                currentBinding.pipelineName || currentBinding.pipelineId
+              }}</span>
+              <el-tag v-if="isSystemStage" size="mini" :type="activeMeta.tagType"
+                >全公司共用</el-tag
+              >
+              <el-tag
+                v-else-if="isDedicatedStage"
+                size="mini"
+                :type="activeMeta.tagType"
+                >应用专用</el-tag
+              >
+              <el-tag v-else-if="currentPipelineType" size="mini" type="info">{{
+                currentPipelineType
+              }}</el-tag>
             </template>
             <span class="stage-hero__sep"></span>
             <span class="stage-hero__label">当前制品</span>
@@ -149,7 +161,7 @@
             </p>
             <p class="stage-empty__sub">
               <template v-if="activeStage == 'dev'">
-                在「应用配置」中可以关联多个流水线模版，并管理已关联的流水线
+                在「发布配置」中可以关联多个流水线模版，并管理已关联的流水线
               </template>
               <template v-else>
                 请联系平台管理员在「流水线模版 - 预发 / 生产流水线」中应用模版
@@ -161,7 +173,7 @@
               plain
               @click="openEmptyAction"
             >
-              {{ activeStage == 'dev' ? '打开应用配置' : '查看说明' }}
+              {{ activeStage == 'dev' ? '打开发布配置' : '查看说明' }}
             </el-button>
           </div>
         </div>
@@ -212,12 +224,19 @@
             style="width: 100%"
             @row-click="showDetail"
           >
-            <el-table-column label="分支" min-width="180">
+            <el-table-column label="流水线" min-width="160">
               <template slot-scope="scope">
-                <div class="cell-main">{{ scope.row.branch || '-' }}</div>
+                <div class="cell-main">
+                  {{ scope.row.pipelineName || scope.row.pipelineId || '-' }}
+                </div>
                 <div class="cell-sub">
                   {{ triggerText(scope.row.triggerType) }}
                 </div>
+              </template>
+            </el-table-column>
+            <el-table-column label="分支" min-width="180">
+              <template slot-scope="scope">
+                <div class="cell-main">{{ scope.row.branch || '-' }}</div>
               </template>
             </el-table-column>
             <el-table-column label="提交" min-width="170">
@@ -409,11 +428,6 @@
               :value="pipeline.pipelineId"
             >
               <span>{{ pipeline.pipelineName || pipeline.pipelineId }}</span>
-              <span
-                v-if="pipeline.pipelineId == currentBindingPipelineId"
-                class="option-current"
-                >当前使用</span
-              >
             </el-option>
           </el-select>
         </el-form-item>
@@ -437,17 +451,6 @@
             >
           </div>
         </el-form-item>
-        <div
-          v-if="
-            activeStage == 'dev' &&
-            runForm.pipelineId &&
-            currentBindingPipelineId &&
-            runForm.pipelineId != currentBindingPipelineId
-          "
-          class="run-form-hint"
-        >
-          所选流水线非当前使用，执行记录可在「应用配置」将其设为当前后查看
-        </div>
         <el-form-item label="运行分支" required>
           <el-select
             v-model="runForm.branch"
@@ -511,18 +514,63 @@
       </span>
     </el-dialog>
 
-    <!-- 创建变更 -->
+    <!-- 创建 / 编辑变更 -->
     <el-dialog
-      title="创建变更"
+      :title="changeDialogTitle"
       :visible.sync="changeVisible"
-      width="600px"
+      width="640px"
+      custom-class="change-dialog"
+      :close-on-click-modal="false"
       @close="resetChange"
     >
-      <el-form :model="changeForm" label-width="110px" size="mini">
-        <el-form-item label="变更名称" required>
+      <template slot="title">
+        <div class="change-title">
+          <span class="change-title__icon">
+            <svg
+              viewBox="0 0 24 24"
+              width="18"
+              height="18"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <line x1="6" y1="3" x2="6" y2="15"></line>
+              <circle cx="18" cy="6" r="3"></circle>
+              <circle cx="6" cy="18" r="3"></circle>
+              <path d="M18 9a9 9 0 0 1-9 9"></path>
+            </svg>
+          </span>
+          <div class="change-title__text">
+            <div class="change-title__main">{{ changeDialogTitle }}</div>
+            <div class="change-title__sub">
+              {{
+                isEditChange
+                  ? '修改变更信息、分支与关联对象'
+                  : `为 ${currentServiceName} 创建代码变更并关联需求、缺陷或工作项`
+              }}
+            </div>
+          </div>
+        </div>
+      </template>
+
+      <el-form
+        ref="changeForm"
+        :model="changeForm"
+        :rules="changeRules"
+        label-position="top"
+        size="small"
+        class="change-form"
+        @submit.native.prevent
+      >
+        <el-form-item label="变更名称" prop="changeName">
           <el-input
             v-model="changeForm.changeName"
-            placeholder="请输入变更说明"
+            maxlength="100"
+            placeholder="请输入变更名称，如：订单超时问题修复"
+            autocomplete="off"
           ></el-input>
         </el-form-item>
         <el-form-item label="详细说明">
@@ -530,26 +578,64 @@
             type="textarea"
             v-model="changeForm.changeDesc"
             :autosize="{ minRows: 2, maxRows: 4 }"
-            placeholder="选填"
+            placeholder="补充变更背景、影响范围等（选填）"
           ></el-input>
         </el-form-item>
+
         <el-form-item label="分支来源">
-          <el-radio-group
-            v-model="changeForm.branchType"
-            @change="onBranchTypeChange"
-          >
-            <el-radio label="default">自动创建（develop_日期_随机）</el-radio>
-            <el-radio label="custom">使用已有分支</el-radio>
-          </el-radio-group>
+          <div class="branch-source">
+            <label
+              class="branch-source__card"
+              :class="{ 'is-active': changeMode === 'custom' }"
+            >
+              <input
+                type="radio"
+                class="branch-source__radio"
+                v-model="changeMode"
+                value="custom"
+                @change="onChangeModeChange('custom')"
+              />
+              <span class="branch-source__dot"></span>
+              <span class="branch-source__body">
+                <span class="branch-source__name">使用自定义分支</span>
+                <span class="branch-source__desc"
+                  >选择或输入仓库中已有的分支</span
+                >
+              </span>
+            </label>
+            <label
+              class="branch-source__card"
+              :class="{ 'is-active': changeMode === 'prefix' }"
+            >
+              <input
+                type="radio"
+                class="branch-source__radio"
+                v-model="changeMode"
+                value="prefix"
+                @change="onChangeModeChange('prefix')"
+              />
+              <span class="branch-source__dot"></span>
+              <span class="branch-source__body">
+                <span class="branch-source__name">固定前缀 + 自定义</span>
+                <span class="branch-source__desc"
+                  >以 {{ branchPrefix }} 开头，后缀自定义并自动建分支</span
+                >
+              </span>
+            </label>
+          </div>
         </el-form-item>
-        <el-form-item label="分支" required>
+
+        <el-form-item label="分支" prop="changeBranch">
           <el-select
-            v-if="changeForm.branchType == 'custom'"
+            v-if="changeMode === 'custom'"
             v-model="changeForm.changeBranch"
             filterable
             allow-create
-            placeholder="选择或输入分支"
+            default-first-option
+            clearable
+            placeholder="选择已有分支，或输入分支名"
             style="width: 100%"
+            @change="onBranchChange"
           >
             <el-option
               v-for="item in branches"
@@ -558,43 +644,180 @@
               :value="item"
             ></el-option>
           </el-select>
-          <el-input
-            v-else
-            v-model="changeForm.changeBranch"
-            disabled
-            placeholder="保存后由后端创建"
-          ></el-input>
+          <div v-else class="branch-prefix">
+            <el-input
+              v-model="branchSuffix"
+              placeholder="输入分支后缀"
+              autocomplete="off"
+              @input="onBranchSuffixInput"
+              @blur="onBranchSuffixBlur"
+            >
+              <template slot="prepend">{{ branchPrefix }}</template>
+            </el-input>
+            <div class="branch-preview">
+              <span class="branch-preview__label">实际分支名</span>
+              <span
+                class="branch-preview__value"
+                :class="{ 'is-empty': !changeForm.changeBranch }"
+                >{{ changeForm.changeBranch || branchPrefix + '…' }}</span
+              >
+              <el-tag
+                v-if="changeForm.changeBranch"
+                size="mini"
+                :type="branchExists ? 'info' : 'success'"
+                >{{ branchExists ? '已存在，将复用' : '保存后自动创建' }}</el-tag
+              >
+            </div>
+          </div>
+          <div class="field-hint">
+            <template v-if="changeMode === 'prefix'">
+              固定前缀 {{ branchPrefix }} 不可修改；分支已存在时直接复用，不存在时自动创建
+            </template>
+            <template v-else>
+              自定义分支需为仓库中已有的分支，如需自动创建请选择「固定前缀 + 自定义」
+            </template>
+          </div>
         </el-form-item>
-        <el-form-item label="关联类型">
-          <el-radio-group
-            v-model="changeForm.relationType"
-            @change="onRelationTypeChange"
-          >
-            <el-radio :label="1">需求</el-radio>
-            <el-radio :label="2">缺陷</el-radio>
-            <el-radio :label="3">工作项</el-radio>
-          </el-radio-group>
-        </el-form-item>
+
         <el-form-item label="关联对象">
-          <el-autocomplete
-            v-model="relationName"
-            :fetch-suggestions="queryRelation"
-            placeholder="输入名称搜索我的需求 / 缺陷 / 工作项"
-            style="width: 100%"
-            @select="onRelationSelect"
-          ></el-autocomplete>
+          <el-popover
+            v-model="relationPickerVisible"
+            trigger="click"
+            placement="bottom-start"
+            popper-class="relation-picker-popper"
+            :width="relationPopoverWidth"
+            :visible-arrow="false"
+            @show="onRelationPickerShow"
+            @hide="onRelationPickerHide"
+          >
+            <div class="relation-picker-panel">
+              <div class="relation-picker__search">
+                <el-input
+                  ref="relationSearch"
+                  v-model="relationKeyword"
+                  size="small"
+                  prefix-icon="el-icon-search"
+                  :placeholder="'搜索' + searchRelationTypeMeta.label + '名称'"
+                  @input="onRelationKeywordInput"
+                  @keydown.native="onRelationSearchKeydown"
+                ></el-input>
+              </div>
+              <div class="relation-picker__tabs">
+                <button
+                  v-for="tab in relationTabs"
+                  :key="tab.value"
+                  type="button"
+                  class="relation-picker__tab"
+                  :class="{ 'is-active': searchRelationType === tab.value }"
+                  @click="onRelationTabClick(tab.value)"
+                >
+                  <i :class="tab.icon"></i>{{ tab.label }}
+                </button>
+              </div>
+              <div ref="relationList" class="relation-picker__list">
+                <div v-if="relationLoading" class="relation-picker__state">
+                  <i class="el-icon-loading"></i>
+                  <span>搜索中…</span>
+                </div>
+                <template v-else-if="relationOptions.length">
+                  <button
+                    v-for="(item, index) in relationOptions"
+                    :key="item.type + '-' + item.relationId"
+                    type="button"
+                    class="relation-picker__item"
+                    :class="{
+                      'is-highlighted': relationHighlight === index,
+                      'is-selected': isRelationSelected(item),
+                    }"
+                    @mouseenter="relationHighlight = index"
+                    @click="onRelationPick(item)"
+                  >
+                    <span
+                      class="relation-picker__item-icon"
+                      :class="'is-' + item.typeKey"
+                    >
+                      <i :class="item.icon"></i>
+                    </span>
+                    <span class="relation-picker__item-name"
+                      >{{ item.value }}</span
+                    >
+                    <span class="relation-picker__item-id"
+                      >#{{ item.relationId }}</span
+                    >
+                    <i
+                      v-if="isRelationSelected(item)"
+                      class="el-icon-check relation-picker__item-check"
+                    ></i>
+                  </button>
+                </template>
+                <div v-else class="relation-picker__state">
+                  <i class="el-icon-search"></i>
+                  <span
+                    >{{ relationKeyword ? '未找到匹配的' : '暂无可关联的'
+                    }}{{ searchRelationTypeMeta.label }}</span
+                  >
+                </div>
+              </div>
+            </div>
+            <div
+              slot="reference"
+              ref="relationTrigger"
+              class="relation-picker__trigger"
+              :class="{
+                'is-open': relationPickerVisible,
+                'is-picked': hasRelation,
+              }"
+            >
+              <template v-if="hasRelation">
+                <span
+                  class="relation-picker__type"
+                  :class="'is-' + relationTypeMeta.key"
+                >
+                  <i :class="relationTypeMeta.icon"></i>
+                </span>
+                <span class="relation-picker__name">{{ relationName }}</span>
+                <span class="relation-picker__id"
+                  >#{{ changeForm.relationId }}</span
+                >
+                <i
+                  class="el-icon-close relation-picker__clear"
+                  title="清除关联"
+                  @click.stop="onRelationClear"
+                ></i>
+              </template>
+              <template v-else>
+                <i class="el-icon-search relation-picker__prefix"></i>
+                <span class="relation-picker__place"
+                  >搜索并选择需求 / 缺陷 / 工作项</span
+                >
+              </template>
+              <i class="el-icon-arrow-down relation-picker__caret"></i>
+            </div>
+          </el-popover>
         </el-form-item>
       </el-form>
-      <span slot="footer">
-        <el-button size="mini" @click="changeVisible = false">取 消</el-button>
-        <el-button
-          type="primary"
-          size="mini"
-          :loading="changeSaving"
-          @click="submitChange"
-          >创 建</el-button
-        >
-      </span>
+      <template slot="footer">
+        <div class="change-footer">
+          <span class="change-footer__tip">
+            <i class="el-icon-info"></i>
+            {{
+              changeMode === 'prefix'
+                ? '分支不存在时将自动创建'
+                : '仅可使用仓库已有分支'
+            }}
+          </span>
+          <el-button size="small" @click="changeVisible = false"
+            >取消</el-button
+          >
+          <el-button
+            type="primary"
+            size="small"
+            :loading="changeSaving"
+            @click="submitChange"
+            >{{ isEditChange ? '保存修改' : '创建变更' }}</el-button
+          >
+        </div>
+      </template>
     </el-dialog>
 
     <binding-drawer
@@ -604,13 +827,24 @@
       @saved="loadBindings"
     />
 
-    <!-- 应用配置：管理关联流水线、参数配置，后续扩展更多应用发布配置 -->
-    <app-config-drawer
-      :visible.sync="appConfigVisible"
+    <!-- 发布配置：管理关联流水线、参数配置，后续扩展更多发布配置 -->
+    <publish-config-drawer
+      :visible.sync="publishConfigVisible"
       :service-id="serviceId"
       :service-name="currentServiceName"
       stage="dev"
       @changed="refreshAll"
+    />
+
+    <!-- 变更记录：承接原「变更列表」菜单的查看 / 编辑 / 删除能力 -->
+    <change-drawer
+      ref="changeDrawer"
+      :visible.sync="changeDrawerVisible"
+      :service-id="serviceId"
+      :service-name="currentServiceName"
+      @create="openChange"
+      @edit="openChangeEdit"
+      @changed="loadBranches"
     />
   </div>
 </template>
@@ -619,14 +853,14 @@ import serviceApi from '../../http/Service'
 import bindingApi from '../../http/PipelineBinding'
 import executionApi from '../../http/PipelineExecution'
 import pipelineApi from '../../http/Pipeline'
-import gitBindApi from '../../http/GitBind'
 import changeApi from '../../http/CodeChange'
 import DemandApi from '../../http/DemandApi'
 import BugApi from '../../http/BugApi'
 import WorkTask from '../../http/WorkTask'
 import StageFlow from './comp/stage-flow.vue'
 import BindingDrawer from './comp/binding-drawer.vue'
-import AppConfigDrawer from './comp/app-config-drawer.vue'
+import PublishConfigDrawer from './comp/publish-config-drawer.vue'
+import ChangeDrawer from './comp/change-drawer.vue'
 import artifactApi from '../../http/PipelineArtifact'
 import {
   artifactTypeLabel as getArtifactTypeLabel,
@@ -648,6 +882,37 @@ const NODE_STATUS_TEXT = {
   5: '不稳定',
   6: '已暂停',
 }
+
+// 固定前缀模式的分支前缀：前端负责拼接，后端按 branchType=default 自动建分支
+const BRANCH_PREFIX = 'develop_'
+
+// 关联对象类型：value 与后端 relationType 一致，nameKey / idKey 对应各列表接口字段
+const RELATION_TYPES = [
+  {
+    value: 1,
+    label: '需求',
+    key: 'demand',
+    icon: 'el-icon-document',
+    nameKey: 'demandName',
+    idKey: 'demandId',
+  },
+  {
+    value: 2,
+    label: '缺陷',
+    key: 'bug',
+    icon: 'el-icon-warning-outline',
+    nameKey: 'bugName',
+    idKey: 'bugId',
+  },
+  {
+    value: 3,
+    label: '工作项',
+    key: 'task',
+    icon: 'el-icon-s-order',
+    nameKey: 'taskName',
+    idKey: 'taskId',
+  },
+]
 
 // 阶段元信息：颜色 / 职责 / 提示语围绕「开发可改、预发准生产、生产高危」做强区分
 // color 用于强调，soft / glow 为同色系半透明底，深浅主题下都能成立
@@ -689,7 +954,7 @@ const STAGE_META = {
 
 export default {
   name: 'PipelineWorkbench',
-  components: { StageFlow, BindingDrawer, AppConfigDrawer },
+  components: { StageFlow, BindingDrawer, PublishConfigDrawer, ChangeDrawer },
   data() {
     return {
       services: [],
@@ -723,14 +988,28 @@ export default {
       runConfirmChecked: false,
       changeVisible: false,
       changeSaving: false,
+      changeMode: 'prefix',
+      branchSuffix: '',
       changeForm: {},
       relationName: '',
+      // 关联对象下拉选择器状态
+      relationTabs: RELATION_TYPES,
+      relationPickerVisible: false,
+      relationPopoverWidth: 592,
+      relationKeyword: '',
+      relationOptions: [],
+      relationLoading: false,
+      relationHighlight: -1,
+      searchRelationType: 1,
+      relationRequestSeq: 0,
+      relationSearchTimer: null,
       detailVisible: false,
       detailLoading: false,
       detailHistory: {},
       detailStages: [],
       bindingVisible: false,
-      appConfigVisible: false,
+      publishConfigVisible: false,
+      changeDrawerVisible: false,
       pollTimer: null,
       pollCount: 0,
     }
@@ -797,9 +1076,6 @@ export default {
     currentBinding() {
       return this.bindings[this.activeStage] || null
     },
-    currentBindingPipelineId() {
-      return (this.currentBinding && this.currentBinding.pipelineId) || ''
-    },
     currentService() {
       return (
         this.services.find((e) => e.serviceId == this.serviceId) || null
@@ -817,8 +1093,11 @@ export default {
         (e) => (!e.stage || e.stage == 'dev') && e.scope != 'system'
       )
     },
-    // 绑定存在但 pipelineId 为空：开发阶段未选择，或平台还未应用系统流水线
+    // 开发阶段不设默认流水线，运行弹窗中选择要执行的那一条
     hasPipeline() {
+      if (this.activeStage == 'dev') {
+        return this.devPipelines.length > 0
+      }
       return !!(this.currentBinding && this.currentBinding.pipelineId)
     },
     isSystemStage() {
@@ -850,12 +1129,24 @@ export default {
       }
       return '自定义流水线'
     },
-    isPublishPipeline() {
-      // 系统共享 / 应用专用流水线均来自阶段模版，固定按发布流水线处理（需 tagName / version）
+    runSelectedPipeline() {
+      if (!this.runForm.pipelineId) {
+        return null
+      }
       return (
-        this.isSystemStage ||
-        this.isDedicatedStage ||
-        (!!this.currentPipeline && this.currentPipeline.pipelineType == 1)
+        this.devPipelines.find(
+          (e) => e.pipelineId == this.runForm.pipelineId
+        ) || null
+      )
+    },
+    isPublishPipeline() {
+      // 预发 / 生产流水线均来自阶段模版，固定按发布流水线处理（需 tagName / version）
+      if (this.activeStage != 'dev') {
+        return true
+      }
+      // 开发阶段仅发布类型的流水线需要运行级发布参数
+      return (
+        !!this.runSelectedPipeline && this.runSelectedPipeline.pipelineType == 1
       )
     },
     // 当前阶段生效的制品版本；为空表示尚未部署过制品
@@ -875,6 +1166,41 @@ export default {
       let hh = String(date.getHours()).padStart(2, '0')
       let mm = String(date.getMinutes()).padStart(2, '0')
       return `${MM}-${DD} ${hh}:${mm} 部署`
+    },
+    branchPrefix() {
+      return BRANCH_PREFIX
+    },
+    branchExists() {
+      return (
+        !!this.changeForm.changeBranch &&
+        this.branches.indexOf(this.changeForm.changeBranch) > -1
+      )
+    },
+    hasRelation() {
+      return !!(this.changeForm.relationId && this.relationName)
+    },
+    relationTypeMeta() {
+      return this.relationTypeByValue(this.changeForm.relationType)
+    },
+    searchRelationTypeMeta() {
+      return this.relationTypeByValue(this.searchRelationType)
+    },
+    changeDialogTitle() {
+      return this.isEditChange ? '编辑变更' : '创建变更'
+    },
+    // 表单带 changeId 即编辑态：复用创建弹窗，提交时沿用同一保存接口
+    isEditChange() {
+      return !!this.changeForm.changeId
+    },
+    changeRules() {
+      return {
+        changeName: [
+          { validator: this.validateChangeName, trigger: 'blur' },
+        ],
+        changeBranch: [
+          { validator: this.validateChangeBranch, trigger: 'blur' },
+        ],
+      }
     },
   },
   watch: {
@@ -900,17 +1226,19 @@ export default {
       this.refreshAll()
     },
     refreshAll() {
-      this.loadPipelines()
-      this.loadBindings()
       this.loadBranches()
       this.loadDeployments()
+      // 历史列表按 serviceId + stage 查询，需等流水线与绑定加载完再刷新
+      Promise.all([this.loadPipelines(), this.loadBindings()]).then(() => {
+        this.loadHistories()
+      })
     },
     loadPipelines() {
       if (!this.serviceId) {
         this.pipelines = []
-        return
+        return Promise.resolve()
       }
-      pipelineApi
+      return pipelineApi
         .pipelineList(this.serviceId)
         .then((res) => {
           this.pipelines = res.data || []
@@ -921,9 +1249,9 @@ export default {
     },
     loadBindings() {
       if (!this.serviceId) {
-        return
+        return Promise.resolve()
       }
-      bindingApi
+      return bindingApi
         .getBindings(this.serviceId)
         .then((res) => {
           let map = {}
@@ -932,20 +1260,17 @@ export default {
             map[item.stage] = item
           })
           this.bindings = map
-          this.loadHistories()
         })
         .catch(() => {
           this.bindings = {}
-          this.historyList = []
-          this.historyTotal = 0
         })
     },
     loadBranches() {
       if (!this.serviceId) {
         return
       }
-      gitBindApi
-        .getServiceBranch(this.serviceId)
+      serviceApi
+        .getServiceBranches(this.serviceId)
         .then((res) => {
           this.branches = res.data || []
         })
@@ -1011,7 +1336,7 @@ export default {
       // 每次请求自增序号，切阶段 / 切服务时作废尚未返回的旧请求
       this.historySeq++
       let seq = this.historySeq
-      if (!this.hasPipeline) {
+      if (!this.serviceId || !this.hasPipeline) {
         this.historyList = []
         this.historyTotal = 0
         this.historyLoading = false
@@ -1019,11 +1344,11 @@ export default {
       }
       this.historyLoading = true
       executionApi
-        .getHistories(this.currentBinding.pipelineId, {
+        .getServiceHistories({
+          serviceId: this.serviceId,
+          stage: this.activeStage,
           page: this.currentPage,
           size: this.pageSize,
-          // 系统流水线被多个服务共用，必须带 serviceId 才能只看到本服务的执行
-          serviceId: this.serviceId,
           branch: this.filter.branch,
           status: this.filter.status,
         })
@@ -1125,28 +1450,24 @@ export default {
     openBinding() {
       this.bindingVisible = true
     },
-    // 开发阶段：打开应用配置抽屉（管理关联流水线，后续扩展更多发布配置）
-    openAppConfig() {
+    // 开发阶段：打开发布配置抽屉（管理关联流水线，后续扩展更多发布配置）
+    openPublishConfig() {
       if (!this.serviceId) {
         this.$message.warning('请先选择服务')
         return
       }
-      this.appConfigVisible = true
+      this.publishConfigVisible = true
     },
     openEmptyAction() {
       if (this.activeStage == 'dev') {
-        this.openAppConfig()
+        this.openPublishConfig()
       } else {
         this.openBinding()
       }
     },
     openRun() {
-      let defaultPipelineId =
-        this.currentBindingPipelineId ||
-        (this.devPipelines[0] && this.devPipelines[0].pipelineId) ||
-        ''
       this.runForm = {
-        pipelineId: defaultPipelineId,
+        pipelineId: '',
         branch: this.branches.length ? this.branches[0] : '',
         paramList: { tagName: '', version: '' },
       }
@@ -1154,9 +1475,16 @@ export default {
       this.runVisible = true
     },
     submitRun() {
-      let pipelineId = this.runForm.pipelineId || this.currentBindingPipelineId
+      let pipelineId =
+        this.activeStage == 'dev'
+          ? this.runForm.pipelineId
+          : this.currentBinding && this.currentBinding.pipelineId
       if (!pipelineId) {
-        this.$message.warning('请选择要执行的流水线')
+        this.$message.warning(
+          this.activeStage == 'dev'
+            ? '请选择要执行的开发流水线'
+            : '当前阶段还未配置流水线'
+        )
         return
       }
       this.running = true
@@ -1226,99 +1554,401 @@ export default {
         })
     },
     openChange() {
+      this.changeMode = 'prefix'
+      this.branchSuffix = this.buildBranchSuffix()
       this.changeForm = {
         changeName: '',
         changeDesc: '',
         branchType: 'default',
-        changeBranch: '',
+        changeBranch: BRANCH_PREFIX + this.branchSuffix,
         relationType: 1,
         relationId: '',
       }
       this.relationName = ''
-      this.onBranchTypeChange('default')
       this.changeVisible = true
+      this.$nextTick(() => {
+        if (this.$refs.changeForm) {
+          this.$refs.changeForm.clearValidate()
+        }
+      })
     },
-    onBranchTypeChange(value) {
-      if (value == 'default') {
-        this.changeForm.changeBranch = this.buildBranchName()
-      } else {
-        this.changeForm.changeBranch = ''
+    // 开发阶段：打开变更记录抽屉（原独立「变更列表」菜单已合并到工作台）
+    openChangeDrawer() {
+      if (!this.serviceId) {
+        this.$message.warning('请先选择服务')
+        return
+      }
+      this.changeDrawerVisible = true
+    },
+    // 编辑已有变更：回填表单，分支命中固定前缀时回到「固定前缀 + 自定义」模式
+    openChangeEdit(row) {
+      let branch = (row.changeBranch || '').trim()
+      let isPrefix =
+        branch.indexOf(BRANCH_PREFIX) === 0 &&
+        branch.length > BRANCH_PREFIX.length
+      this.changeMode = isPrefix ? 'prefix' : 'custom'
+      this.branchSuffix = isPrefix ? branch.slice(BRANCH_PREFIX.length) : ''
+      this.changeForm = {
+        changeId: row.changeId,
+        changeName: row.changeName || '',
+        changeDesc: row.changeDesc || '',
+        branchType: isPrefix ? 'default' : 'custom',
+        changeBranch: branch,
+        relationType: row.relationType || 1,
+        relationId: row.relationId || '',
+      }
+      this.relationName = row.relationName || ''
+      this.changeVisible = true
+      this.$nextTick(() => {
+        if (this.$refs.changeForm) {
+          this.$refs.changeForm.clearValidate()
+        }
+      })
+    },
+    reloadChangeDrawer() {
+      if (this.$refs.changeDrawer) {
+        this.$refs.changeDrawer.reload()
       }
     },
-    buildBranchName() {
+    onChangeModeChange(mode) {
+      this.changeMode = mode
+      if (mode === 'prefix') {
+        if (!this.branchSuffix) {
+          this.branchSuffix = this.buildBranchSuffix()
+        }
+        this.changeForm.branchType = 'default'
+        this.syncBranchValue()
+      } else {
+        this.changeForm.branchType = 'custom'
+        this.branchSuffix = ''
+        this.changeForm.changeBranch = ''
+      }
+      this.$nextTick(() => {
+        if (this.$refs.changeForm) {
+          this.$refs.changeForm.clearValidate('changeBranch')
+        }
+      })
+    },
+    onBranchSuffixInput() {
+      this.syncBranchValue()
+    },
+    onBranchSuffixBlur() {
+      this.syncBranchValue()
+      if (this.$refs.changeForm) {
+        this.$refs.changeForm.validateField('changeBranch')
+      }
+    },
+    syncBranchValue() {
+      let suffix = (this.branchSuffix || '').trim()
+      this.changeForm.changeBranch = suffix ? BRANCH_PREFIX + suffix : ''
+      this.changeForm.branchType = 'default'
+    },
+    onBranchChange() {
+      if (this.changeForm.changeBranch) {
+        this.changeForm.changeBranch = this.changeForm.changeBranch.trim()
+      }
+      if (this.$refs.changeForm) {
+        this.$refs.changeForm.clearValidate('changeBranch')
+      }
+    },
+    buildBranchSuffix() {
       let today = new Date()
       let DD = String(today.getDate()).padStart(2, '0')
       let MM = String(today.getMonth() + 1).padStart(2, '0')
       let yyyy = today.getFullYear()
-      return `develop_${yyyy}${MM}${DD}_${this.$utils.randomString(6)}`
+      return `${yyyy}${MM}${DD}_${this.$utils.randomString(6)}`
     },
-    onRelationTypeChange() {
-      this.relationName = ''
-      this.changeForm.relationId = ''
-    },
-    queryRelation(text, cb) {
-      let name = text || ''
-      if (this.changeForm.relationType == 1) {
-        DemandApi.getUserDemands(1, 20, name).then((res) => {
-          cb(this.mapRelation(res, 'demandName', 'demandId'))
-        })
+    validateChangeName(rule, value, callback) {
+      if (!(value || '').trim()) {
+        callback(new Error('请输入变更名称'))
         return
       }
-      if (this.changeForm.relationType == 2) {
-        BugApi.getUserbugs(1, 20, name).then((res) => {
-          cb(this.mapRelation(res, 'bugName', 'bugId'))
-        })
+      callback()
+    },
+    validateChangeBranch(rule, value, callback) {
+      if (this.changeMode === 'prefix') {
+        let suffix = (this.branchSuffix || '').trim()
+        if (!suffix) {
+          callback(new Error('请输入分支后缀'))
+          return
+        }
+        if (!this.isValidBranchName(BRANCH_PREFIX + suffix)) {
+          callback(new Error('分支名包含不支持的字符，请检查后缀'))
+          return
+        }
+        callback()
         return
       }
-      WorkTask.getTaskPage(1, 20, name).then((res) => {
-        cb(this.mapRelation(res, 'taskName', 'taskId'))
-      })
+      let branch = (value || '').trim()
+      if (!branch) {
+        callback(new Error('请选择或输入分支名称'))
+        return
+      }
+      if (!this.isValidBranchName(branch)) {
+        callback(new Error('分支名不符合 Git 命名规范，请检查'))
+        return
+      }
+      callback()
     },
-    mapRelation(res, nameKey, idKey) {
-      let list = (res.data && res.data.data) || []
-      return list.map((item) => {
-        return {
-          value: item[nameKey],
-          relationId: item[idKey],
+    isValidBranchName(name) {
+      if (!name) {
+        return false
+      }
+      if (/\s/.test(name)) {
+        return false
+      }
+      let invalidChars = ['~', '^', ':', '?', '*', '[', '\\']
+      for (let i = 0; i < invalidChars.length; i++) {
+        if (name.indexOf(invalidChars[i]) > -1) {
+          return false
+        }
+      }
+      if (name.indexOf('..') > -1 || name.indexOf('@{') > -1) {
+        return false
+      }
+      if (name.indexOf('//') > -1) {
+        return false
+      }
+      if (
+        name.charAt(0) === '/' ||
+        name.charAt(name.length - 1) === '/' ||
+        name.charAt(name.length - 1) === '.'
+      ) {
+        return false
+      }
+      if (name.slice(-5) === '.lock') {
+        return false
+      }
+      return true
+    },
+    relationTypeByValue(value) {
+      return (
+        RELATION_TYPES.find((item) => item.value == value) || RELATION_TYPES[0]
+      )
+    },
+    onRelationPickerShow() {
+      // 面板与触发器等宽，挂到 body 下由 popper 自动避让空间
+      let trigger = this.$refs.relationTrigger
+      if (trigger && trigger.offsetWidth) {
+        this.relationPopoverWidth = trigger.offsetWidth
+      }
+      // 已选对象时定位到其类型，未选时沿用上次搜索的类型
+      if (this.changeForm.relationId && this.changeForm.relationType) {
+        this.searchRelationType = this.changeForm.relationType
+      }
+      this.relationKeyword = ''
+      this.relationHighlight = -1
+      this.loadRelationOptions('')
+      this.$nextTick(() => {
+        if (this.$refs.relationSearch) {
+          this.$refs.relationSearch.focus()
         }
       })
     },
-    onRelationSelect(item) {
-      this.changeForm.relationId = item.relationId
+    onRelationPickerHide() {
+      this.cancelRelationSearch()
+      this.relationRequestSeq += 1
+      this.relationLoading = false
+      this.relationKeyword = ''
+      this.relationOptions = []
+      this.relationHighlight = -1
     },
-    submitChange() {
-      if (!this.changeForm.changeName) {
-        this.$message.warning('请输入变更名称')
+    onRelationKeywordInput() {
+      this.relationHighlight = -1
+      this.cancelRelationSearch()
+      // 丢弃仍在途的旧关键词请求，避免结果回闪；等新请求发起时再结束 loading
+      this.relationRequestSeq += 1
+      this.relationSearchTimer = setTimeout(() => {
+        this.relationSearchTimer = null
+        this.loadRelationOptions(this.relationKeyword)
+      }, 300)
+    },
+    cancelRelationSearch() {
+      if (this.relationSearchTimer) {
+        clearTimeout(this.relationSearchTimer)
+        this.relationSearchTimer = null
+      }
+    },
+    onRelationTabClick(value) {
+      if (this.searchRelationType === value) {
         return
       }
-      if (!this.changeForm.changeBranch) {
-        this.$message.warning('请选择分支')
-        return
-      }
-      this.changeSaving = true
-      let payload = Object.assign({}, this.changeForm, {
-        serviceId: this.serviceId,
-        relationName: this.relationName,
+      this.searchRelationType = value
+      this.relationKeyword = ''
+      this.relationHighlight = -1
+      this.cancelRelationSearch()
+      this.loadRelationOptions('')
+      this.$nextTick(() => {
+        if (this.$refs.relationSearch) {
+          this.$refs.relationSearch.focus()
+        }
       })
-      changeApi
-        .saveCodeChange(payload)
+    },
+    loadRelationOptions(keyword) {
+      let meta = this.searchRelationTypeMeta
+      let keywordText = (keyword || '').trim()
+      let seq = ++this.relationRequestSeq
+      this.relationLoading = true
+      let request
+      if (meta.value === 1) {
+        request = DemandApi.getUserDemands(1, 20, keywordText)
+      } else if (meta.value === 2) {
+        request = BugApi.getUserbugs(1, 20, keywordText)
+      } else {
+        request = WorkTask.getTaskPage(1, 20, keywordText)
+      }
+      request
         .then((res) => {
-          let data = res.data || {}
-          let message = '创建变更成功'
-          if (data.branch) {
-            message += `，分支 ${data.branch}`
+          if (seq !== this.relationRequestSeq) {
+            return
           }
-          this.$notify.success(message)
-          this.changeVisible = false
-          this.loadBranches()
+          this.relationOptions = this.mapRelation(res, meta)
+          this.relationHighlight = this.relationOptions.length ? 0 : -1
+        })
+        .catch(() => {
+          if (seq !== this.relationRequestSeq) {
+            return
+          }
+          this.relationOptions = []
+          this.relationHighlight = -1
         })
         .finally(() => {
-          this.changeSaving = false
+          if (seq === this.relationRequestSeq) {
+            this.relationLoading = false
+          }
         })
+    },
+    mapRelation(res, meta) {
+      let list = (res.data && res.data.data) || []
+      return list.map((item) => {
+        return {
+          value: item[meta.nameKey],
+          relationId: item[meta.idKey],
+          type: meta.value,
+          typeKey: meta.key,
+          icon: meta.icon,
+        }
+      })
+    },
+    isRelationSelected(item) {
+      return (
+        this.changeForm.relationType == item.type &&
+        this.changeForm.relationId == item.relationId
+      )
+    },
+    onRelationPick(item) {
+      this.changeForm.relationType = item.type
+      this.changeForm.relationId = item.relationId
+      this.relationName = item.value
+      this.searchRelationType = item.type
+      this.relationPickerVisible = false
+    },
+    onRelationSearchKeydown(e) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault()
+        this.moveRelationHighlight(e.key === 'ArrowDown' ? 1 : -1)
+        return
+      }
+      if (e.key === 'Enter') {
+        e.preventDefault()
+        if (!this.relationLoading && this.relationHighlight >= 0) {
+          let item = this.relationOptions[this.relationHighlight]
+          if (item) {
+            this.onRelationPick(item)
+          }
+        }
+        return
+      }
+      if (e.key === 'Escape') {
+        e.stopPropagation()
+        this.relationPickerVisible = false
+      }
+    },
+    moveRelationHighlight(step) {
+      let len = this.relationOptions.length
+      if (!len || this.relationLoading) {
+        return
+      }
+      let next = this.relationHighlight + step
+      if (next < 0) {
+        next = len - 1
+      }
+      if (next >= len) {
+        next = 0
+      }
+      this.relationHighlight = next
+      this.$nextTick(() => {
+        let list = this.$refs.relationList
+        if (!list) {
+          return
+        }
+        let active = list.querySelector('.relation-picker__item.is-highlighted')
+        if (active && active.scrollIntoView) {
+          active.scrollIntoView({ block: 'nearest' })
+        }
+      })
+    },
+    onRelationClear() {
+      this.relationName = ''
+      this.changeForm.relationId = ''
+    },
+    submitChange() {
+      if (this.changeSaving) {
+        return
+      }
+      if (this.changeMode === 'prefix') {
+        this.syncBranchValue()
+      }
+      this.$refs.changeForm.validate((valid) => {
+        if (!valid) {
+          return
+        }
+        let relationName = (this.relationName || '').trim()
+        if (relationName && !this.changeForm.relationId) {
+          this.$message.warning('请从下拉列表中选择关联对象')
+          return
+        }
+        this.changeSaving = true
+        // 固定前缀模式由后端按 default 自动创建分支，自定义分支沿用仓库已有分支
+        let branchType = this.changeMode === 'prefix' ? 'default' : 'custom'
+        let payload = Object.assign({}, this.changeForm, {
+          changeName: (this.changeForm.changeName || '').trim(),
+          changeDesc: (this.changeForm.changeDesc || '').trim(),
+          branchType: branchType,
+          changeBranch: (this.changeForm.changeBranch || '').trim(),
+          serviceId: this.serviceId,
+          relationName: relationName,
+        })
+        changeApi
+          .saveCodeChange(payload)
+          .then((res) => {
+            let data = res.data || {}
+            let message = this.isEditChange ? '变更已保存' : '创建变更成功'
+            if (data.branch) {
+              message += `，分支 ${data.branch}`
+            }
+            this.$notify.success(message)
+            this.changeVisible = false
+            this.loadBranches()
+            this.reloadChangeDrawer()
+          })
+          .finally(() => {
+            this.changeSaving = false
+          })
+      })
     },
     resetChange() {
       this.changeForm = {}
+      this.changeMode = 'prefix'
+      this.branchSuffix = ''
       this.relationName = ''
+      this.relationPickerVisible = false
+      this.searchRelationType = 1
+      this.cancelRelationSearch()
+      this.changeSaving = false
+      if (this.$refs.changeForm) {
+        this.$refs.changeForm.clearValidate()
+      }
     },
   },
   created() {
@@ -1326,6 +1956,7 @@ export default {
     this.getServices()
   },
   beforeDestroy() {
+    this.cancelRelationSearch()
     this.stopPoll()
   },
 }
@@ -1633,22 +2264,324 @@ export default {
   font-weight: 500;
   color: var(--wd-text-1);
 }
-.run-form-hint {
-  margin: -10px 0 14px 96px;
-  font-size: 11px;
-  line-height: 1.5;
-  color: var(--wd-text-3);
-}
-.option-current {
-  float: right;
-  margin-left: 16px;
-  font-size: 11px;
-  color: var(--wd-success);
-}
 .run-confirm {
   margin-top: 12px;
   color: var(--wd-danger);
   font-weight: 600;
+}
+/* 创建变更弹窗：顶部标题 + 卡片式分支来源 + 实际分支预览 */
+::v-deep .change-dialog {
+  overflow: hidden;
+  border-radius: 16px;
+}
+::v-deep .change-dialog .el-dialog__header {
+  padding: 20px 24px 0;
+}
+::v-deep .change-dialog .el-dialog__headerbtn {
+  top: 18px;
+  right: 20px;
+  font-size: 18px;
+}
+::v-deep .change-dialog .el-dialog__body {
+  max-height: 68vh;
+  padding: 16px 24px 4px;
+  overflow-y: auto;
+}
+::v-deep .change-dialog .el-dialog__footer {
+  padding: 12px 24px 18px;
+  border-top: 1px solid var(--wd-border);
+}
+.change-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-right: 24px;
+}
+.change-title__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 10px;
+  color: var(--wd-brand-hover);
+  background: var(--wd-brand-soft);
+  box-shadow: inset 0 0 0 1px var(--wd-brand-ring);
+}
+.change-title__text {
+  min-width: 0;
+}
+.change-title__main {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 22px;
+  color: var(--wd-text-1);
+}
+.change-title__sub {
+  margin-top: 2px;
+  max-width: 500px;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--wd-text-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.change-form ::v-deep .el-form-item {
+  margin-bottom: 18px;
+}
+.change-form ::v-deep .el-form-item__label {
+  padding: 0 0 6px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--wd-text-2);
+}
+.change-form ::v-deep .el-form-item__content {
+  line-height: 1.5;
+}
+.branch-source {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.branch-source__card {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 10px 12px;
+  border: 1px solid var(--wd-border);
+  border-radius: var(--wd-radius-sm);
+  background: var(--wd-surface-2);
+  cursor: pointer;
+  user-select: none;
+  transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+}
+.branch-source__card:hover {
+  border-color: var(--wd-brand-ring);
+  background: var(--wd-overlay-hover);
+}
+.branch-source__card.is-active {
+  border-color: var(--wd-brand);
+  background: var(--wd-brand-soft);
+  box-shadow: 0 4px 14px -10px var(--wd-brand-glow);
+}
+.branch-source__card:focus-within {
+  outline: 2px solid var(--wd-brand-ring);
+  outline-offset: 2px;
+}
+.branch-source__radio {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+}
+.branch-source__dot {
+  position: relative;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  flex: none;
+  box-sizing: border-box;
+  border: 1.5px solid var(--wd-border-strong);
+  border-radius: 50%;
+  background: var(--wd-surface);
+  transition: border-color 0.15s;
+}
+.branch-source__dot::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--wd-brand);
+  transform: translate(-50%, -50%) scale(0);
+  transition: transform 0.15s;
+}
+.branch-source__card.is-active .branch-source__dot {
+  border-color: var(--wd-brand);
+}
+.branch-source__card.is-active .branch-source__dot::after {
+  transform: translate(-50%, -50%) scale(1);
+}
+.branch-source__body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.branch-source__name {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--wd-text-1);
+}
+.branch-source__desc {
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--wd-text-3);
+}
+.branch-source__card.is-active .branch-source__desc {
+  color: var(--wd-text-2);
+}
+.branch-prefix ::v-deep .el-input-group__prepend {
+  padding: 0 10px;
+  font-family: var(--wd-font-mono);
+  font-size: 12px;
+  color: var(--wd-text-2);
+}
+.branch-preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 12px;
+}
+.branch-preview__label {
+  color: var(--wd-text-3);
+}
+.branch-preview__value {
+  font-family: var(--wd-font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--wd-text-1);
+  word-break: break-all;
+}
+.branch-preview__value.is-empty {
+  font-weight: 400;
+  color: var(--wd-text-3);
+}
+.field-hint {
+  margin-top: 6px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--wd-text-3);
+}
+/* 关联对象选择器：输入框样式的触发器，面板挂在 body 下（样式见文件尾全局块） */
+.change-form ::v-deep .el-popover__reference-wrapper {
+  display: block;
+}
+.relation-picker__trigger {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  box-sizing: border-box;
+  border: 1px solid var(--wd-border-strong);
+  border-radius: 4px;
+  background: var(--wd-surface-2);
+  font-size: 13px;
+  cursor: pointer;
+  user-select: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.relation-picker__trigger.is-open {
+  border-color: var(--wd-brand);
+  box-shadow: 0 0 0 3px var(--wd-brand-soft);
+}
+.relation-picker__prefix {
+  flex: none;
+  font-size: 14px;
+  color: var(--wd-text-3);
+}
+.relation-picker__place {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  color: var(--wd-text-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.relation-picker__type {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  border-radius: 6px;
+  font-size: 12px;
+}
+.relation-picker__type.is-demand {
+  color: var(--wd-brand-hover);
+  background: var(--wd-brand-soft);
+}
+.relation-picker__type.is-bug {
+  color: var(--wd-danger);
+  background: var(--wd-danger-soft);
+}
+.relation-picker__type.is-task {
+  color: var(--wd-purple);
+  background: var(--wd-purple-soft);
+}
+.relation-picker__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  color: var(--wd-text-1);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.relation-picker__id {
+  flex: none;
+  font-family: var(--wd-font-mono);
+  font-size: 11px;
+  color: var(--wd-text-3);
+}
+.relation-picker__clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  border-radius: 50%;
+  font-size: 12px;
+  color: var(--wd-text-3);
+  transition: color 0.15s, background 0.15s;
+}
+.relation-picker__clear:hover {
+  color: var(--wd-text-1);
+  background: var(--wd-overlay-hover);
+}
+.relation-picker__caret {
+  flex: none;
+  font-size: 12px;
+  color: var(--wd-text-3);
+  transition: transform 0.15s;
+}
+.relation-picker__trigger.is-open .relation-picker__caret {
+  transform: rotate(180deg);
+}
+.change-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.change-footer__tip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: auto;
+  font-size: 12px;
+  color: var(--wd-text-3);
+}
+.change-footer__tip i {
+  font-size: 13px;
+}
+.change-footer .el-button + .el-button {
+  margin-left: 0;
 }
 .spacer {
   flex: 1;
@@ -1722,5 +2655,136 @@ export default {
   padding: 12px 0;
   color: var(--wd-text-3);
   font-size: 12px;
+}
+</style>
+<style>
+/* 关联对象选择面板挂在 body 下，scoped 样式作用不到，单独放全局块 */
+.relation-picker-popper {
+  margin-top: 6px !important;
+  padding: 0 !important;
+  overflow: hidden;
+  border: 1px solid var(--wd-border) !important;
+  border-radius: 10px !important;
+  background: var(--wd-surface) !important;
+  box-shadow: var(--wd-shadow-pop) !important;
+}
+.relation-picker-popper .relation-picker-panel {
+  display: flex;
+  flex-direction: column;
+}
+.relation-picker-popper .relation-picker__search {
+  padding: 8px 8px 6px;
+}
+.relation-picker-popper .relation-picker__search .el-input__inner {
+  height: 32px;
+  line-height: 32px;
+  border-color: var(--wd-border);
+  border-radius: 6px;
+}
+.relation-picker-popper .relation-picker__tabs {
+  display: flex;
+  gap: 4px;
+  padding: 0 8px 6px;
+  border-bottom: 1px solid var(--wd-border);
+}
+.relation-picker-popper .relation-picker__tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--wd-text-3);
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s;
+}
+.relation-picker-popper .relation-picker__tab:hover {
+  color: var(--wd-text-1);
+  background: var(--wd-overlay-hover);
+}
+.relation-picker-popper .relation-picker__tab.is-active {
+  color: var(--wd-brand-hover);
+  background: var(--wd-brand-soft);
+}
+.relation-picker-popper .relation-picker__list {
+  max-height: 232px;
+  padding: 4px;
+  overflow-y: auto;
+}
+.relation-picker-popper .relation-picker__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  font-size: 13px;
+  line-height: 20px;
+  text-align: left;
+  color: var(--wd-text-1);
+  cursor: pointer;
+}
+.relation-picker-popper .relation-picker__item.is-highlighted {
+  background: var(--wd-overlay-hover);
+}
+.relation-picker-popper .relation-picker__item.is-selected {
+  background: var(--wd-brand-soft);
+}
+.relation-picker-popper .relation-picker__item-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border-radius: 6px;
+  font-size: 12px;
+}
+.relation-picker-popper .relation-picker__item-icon.is-demand {
+  color: var(--wd-brand-hover);
+  background: var(--wd-brand-soft);
+}
+.relation-picker-popper .relation-picker__item-icon.is-bug {
+  color: var(--wd-danger);
+  background: var(--wd-danger-soft);
+}
+.relation-picker-popper .relation-picker__item-icon.is-task {
+  color: var(--wd-purple);
+  background: var(--wd-purple-soft);
+}
+.relation-picker-popper .relation-picker__item-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.relation-picker-popper .relation-picker__item-id {
+  flex: none;
+  font-family: var(--wd-font-mono);
+  font-size: 11px;
+  color: var(--wd-text-3);
+}
+.relation-picker-popper .relation-picker__item-check {
+  flex: none;
+  font-size: 13px;
+  color: var(--wd-brand-hover);
+}
+.relation-picker-popper .relation-picker__state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 28px 12px;
+  font-size: 12px;
+  color: var(--wd-text-3);
+}
+.relation-picker-popper .relation-picker__state i {
+  font-size: 14px;
 }
 </style>

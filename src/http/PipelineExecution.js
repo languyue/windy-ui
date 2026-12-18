@@ -2,6 +2,35 @@ import http from '../lib/http'
 
 // 执行历史 / 运行接口，契约见 docs/pipeline-template-contract.md §5.3 / §5.4
 export default {
+  // 按服务 + 阶段查询执行历史（跨流水线），工作台历史列表使用
+  getServiceHistories(params) {
+    return new Promise((resolve, reject) => {
+      let data = params || {}
+      let query = [
+        `serviceId=${encodeURIComponent(data.serviceId || '')}`,
+        `page=${data.page || 1}`,
+        `size=${data.size || 10}`,
+      ]
+      if (data.stage) {
+        query.push(`stage=${encodeURIComponent(data.stage)}`)
+      }
+      if (data.branch) {
+        query.push(`branch=${encodeURIComponent(data.branch)}`)
+      }
+      if (data.status) {
+        query.push(`status=${data.status}`)
+      }
+      let url = `/v1/devops/pipeline/histories?${query.join('&')}`
+      http
+        .get(url)
+        .then((res) => {
+          resolve(res)
+        })
+        .catch((e) => {
+          reject(e)
+        })
+    })
+  },
   // 现有接口扩展分页与筛选；serviceId 用于系统流水线（预发/生产）按服务隔离历史
   getHistories(pipelineId, params) {
     return new Promise((resolve, reject) => {
