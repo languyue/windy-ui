@@ -307,7 +307,6 @@ export default {
           { required: true, message: '模版描述不能为空', trigger: 'blur' },
         ],
       },
-      options: [],
       paramTypeList: [
         { label: 'String', value: 'String' },
         { label: 'Map', value: 'Map' },

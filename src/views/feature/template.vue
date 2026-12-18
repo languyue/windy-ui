@@ -963,10 +963,6 @@ export default {
       this.currentPage = 1
       this.getTemplatePage()
     },
-    startQuery() {
-      this.currentPage = 1
-      this.getTemplatePage()
-    },
     pageChange(page) {
       this.currentPage = page
       this.getTemplatePage()
