@@ -472,9 +472,6 @@ export default {
       this.configList = []
       this.compareList = []
     },
-    addNewCondition() {
-      this.compareList.push({})
-    },
     startQueryNode() {
       this.currentNodePage = 1
       this.getNodes()
@@ -680,9 +677,6 @@ export default {
           }
         })
       })
-    },
-    addNewItem() {
-      this.configList.push({})
     },
     getActions() {
       this.actionLoading = true

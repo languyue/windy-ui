@@ -227,7 +227,6 @@ export default {
     return {
       spaceId: '',
       tableData: [],
-      searchUser: '',
       queryForm: {
         name: '',
         status: '',
@@ -301,10 +300,6 @@ export default {
           return label.toLowerCase().indexOf(keyword) > -1
         })
       })
-    },
-    handleSelect(item) {
-      //tem.nickName ? item.nickName : item.userName
-      this.queryForm.acceptor = item.userId
     },
     exchangeStatusName(status) {
       let statusName = '-'

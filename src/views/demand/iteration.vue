@@ -1495,8 +1495,6 @@ export default {
       showIteration: false,
       selectedDate: [],
       spaceId: '',
-      showIndex: '',
-      selectSpacce: '',
       detailWidth: 250,
       isCollapse: false,
       activeName: this.standalone ? 'card' : 'review',
@@ -3113,9 +3111,6 @@ export default {
     },
     handleClick(tab) {
       this.onTabChange(tab.name)
-    },
-    selectMenu(index) {
-      this.showIndex = index
     },
     hideMenu() {
       this.isCollapse = !this.isCollapse

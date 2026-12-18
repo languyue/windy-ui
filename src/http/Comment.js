@@ -39,17 +39,4 @@ export default {
         })
     })
   },
-  deleteComment(commentId) {
-    return new Promise((resolve, reject) => {
-      let url = `/v1/devops/${commentId}/comment`
-      http
-        .delete(url)
-        .then((res) => {
-          resolve(res)
-        })
-        .catch((e) => {
-          reject(e)
-        })
-    })
-  },
 }

@@ -110,9 +110,3 @@ export function buildNodeParams(pipelineId, nodes) {
   })
   return params
 }
-
-export default {
-  loadPipelineNodes,
-  applyNodeParams,
-  buildNodeParams,
-}

@@ -26,32 +26,6 @@ export default {
         })
     })
   },
-  getBranchCommits(serviceId, branchName) {
-    return new Promise((resolve, reject) => {
-      let url = `/v1/devops/pipeline/services/${serviceId}/${branchName}/commits`
-      http
-        .get(url)
-        .then((res) => {
-          resolve(res)
-        })
-        .catch((e) => {
-          reject(e)
-        })
-    })
-  },
-  savePipeline(data) {
-    return new Promise((resolve, reject) => {
-      let url = `/v1/devops/pipeline`
-      http
-        .post(url, data)
-        .then((res) => {
-          resolve(res)
-        })
-        .catch((e) => {
-          reject(e)
-        })
-    })
-  },
   updatePipeline(serviceId, pipelineId, data) {
     return new Promise((resolve, reject) => {
       let url = `/v1/devops/pipeline/${serviceId}/${pipelineId}`
@@ -70,32 +44,6 @@ export default {
       let url = `/v1/devops/pipeline/${serviceId}/${pipelineId}`
       http
         .delete(url)
-        .then((res) => {
-          resolve(res)
-        })
-        .catch((e) => {
-          reject(e)
-        })
-    })
-  },
-  defaultConfig() {
-    return new Promise((resolve, reject) => {
-      let url = `/v1/devops/pipeline/system/config/pipe`
-      http
-        .get(url)
-        .then((res) => {
-          resolve(res)
-        })
-        .catch((e) => {
-          reject(e)
-        })
-    })
-  },
-  startPipeline(pipelineId) {
-    return new Promise((resolve, reject) => {
-      let url = `/v1/devops/pipeline/${pipelineId}`
-      http
-        .post(url)
         .then((res) => {
           resolve(res)
         })

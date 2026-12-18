@@ -1245,7 +1245,6 @@ export default {
       caseFeatures: [],
       showDebugDialog: false,
       detailFullscreen: false,
-      isConnect: false,
       serviceId: '',
       serviceName: '',
       showFeatureDialog: false,
@@ -1297,7 +1296,6 @@ export default {
       },
       batchHistoryVisiable: false,
       taskRecordList: [],
-      historyList: [],
       historyVisiable: false,
       selectRecordId: '',
       featureFormSnapshot: '',
@@ -2146,10 +2144,6 @@ export default {
         expectValue,
         summaryText: parts.join(' '),
       }
-    },
-    buildConditionText(point) {
-      const condition = this.parseFlowCondition(point)
-      return condition.summaryText || ''
     },
     operatorLabel(operator) {
       const map = {

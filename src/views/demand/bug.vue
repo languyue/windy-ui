@@ -233,19 +233,9 @@ export default {
       bugForm: {},
       bugId: '',
       showBugDialog: false,
-      abilityList: ['用户体验', '功能增强', '性能', '可靠性', '安全', '运维'],
       currentPage: 1,
       currentSize: 10,
       total: 0,
-      bugRule: {
-        bugName: [
-          { required: true, message: '请输入缺陷名称', trigger: 'blur' },
-          { min: 10, message: '缺陷名称最少10个字符', trigger: 'blur' },
-        ],
-        level: [
-          { required: true, message: '请选择缺陷优先级', trigger: 'change' },
-        ],
-      },
       userList: [],
       queryTypeList: [
         { icon: 'el-icon-house', label: '所有' },

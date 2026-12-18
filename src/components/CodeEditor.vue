@@ -56,9 +56,7 @@ export default {
   },
   data() {
     return {
-      monacoEditor: null,
       content: '',
-      hoverProvider: null,
       options: {
         line: true,
         theme: 'lesser-dark', // 主题

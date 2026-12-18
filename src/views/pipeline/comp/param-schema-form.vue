@@ -90,7 +90,6 @@ import {
   valueTypeLabel,
   clearBinding,
   setBinding,
-  mergeValues,
 } from '../../../lib/pipeline-schema'
 
 export default {
@@ -252,10 +251,6 @@ export default {
       let bindings = { inputs: Object.assign({}, this.value) }
       clearBinding(bindings, 'inputs', item.key)
       this.$emit('input', bindings.inputs)
-    },
-    // 供父组件复用：当前生效值（默认值 + 覆盖）
-    resolvedValues(definition) {
-      return mergeValues(definition, { inputs: this.value, assertions: {} })
     },
   },
   created() {

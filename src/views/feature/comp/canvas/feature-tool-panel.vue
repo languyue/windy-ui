@@ -82,7 +82,6 @@ export default {
   data() {
     return {
       executePoint: {},
-      writeType: '',
       coverGlobal: false,
       caseId: '',
     }

@@ -52,34 +52,6 @@ Vue.filter('statusFormat', function (status) {
   return 'info'
 })
 
-Vue.filter('publisFormat', function (status) {
-  if (!status) {
-    return '-'
-  }
-  switch (status) {
-    case 1:
-      return '待发布'
-    case 2:
-      return '发布中'
-  }
-  return '-'
-})
-
-Vue.filter('deployType', function (status) {
-  if (!status) {
-    return '-'
-  }
-  switch (status) {
-    case 1:
-      return 'ssh部署'
-    case 2:
-      return 'K8S部署'
-    case 3:
-      return 'Docker部署'
-  }
-  return '-'
-})
-
 Vue.filter('deployFormat', function (status) {
   if (!status) {
     return '-'

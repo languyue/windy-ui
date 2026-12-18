@@ -26,12 +26,6 @@ export const INPUT_VALUE_TYPES = [
   { value: 'env', label: '环境' },
 ]
 
-export const ASSERTION_VALUE_TYPES = [
-  { value: 'integer', label: '整数' },
-  { value: 'string', label: '文本' },
-  { value: 'boolean', label: '布尔' },
-]
-
 export const BODY_TYPES = [
   { value: 'json', label: 'JSON' },
   { value: 'form-data', label: 'form-data' },
@@ -306,10 +300,6 @@ export function clearBinding(bindings, scope, key) {
   }
 }
 
-export function isOverridden(bindings, scope, key) {
-  return hasOwn(bindings && bindings[scope], key)
-}
-
 function isEmptyValue(value) {
   return value === undefined || value === null || value === ''
 }
@@ -531,27 +521,6 @@ export function stageSnapshot(stages) {
   )
 }
 
-/**
- * 只读展示用的阶段摘要，供列表页 / 拓扑图使用
- */
-export function summarizeStages(stageList) {
-  return (stageList || []).map((stage) => {
-    return {
-      stageId: stage.stageId,
-      stageName: stage.stageName,
-      status: stage.status,
-      nodes: (stage.nodes || []).map((node) => {
-        return {
-          nodeId: node.nodeId,
-          nodeName: node.nodeName,
-          executeType: node.executeType,
-          status: node.status,
-        }
-      }),
-    }
-  })
-}
-
 export const STAGE_OPTIONS = [
   { value: 'dev', label: '开发' },
   { value: 'staging', label: '预发' },
@@ -561,36 +530,4 @@ export const STAGE_OPTIONS = [
 export function stageLabel(stage) {
   let item = STAGE_OPTIONS.find((e) => e.value == stage)
   return item ? item.label : stage
-}
-
-export default {
-  OPERATORS,
-  INPUT_VALUE_TYPES,
-  ASSERTION_VALUE_TYPES,
-  BODY_TYPES,
-  STAGE_OPTIONS,
-  normalizeOperator,
-  toLegacyOperator,
-  operatorLabel,
-  normalizeValueType,
-  valueTypeLabel,
-  toDefinition,
-  toLegacyConfig,
-  mergeValues,
-  emptyBindings,
-  normalizeBindings,
-  setBinding,
-  clearBinding,
-  isOverridden,
-  validateNode,
-  newStage,
-  newEditorNode,
-  newLocalId,
-  stageListToEditor,
-  editorToStageList,
-  stageConfigId,
-  collectParamWarnings,
-  stageSnapshot,
-  summarizeStages,
-  stageLabel,
 }

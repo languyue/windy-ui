@@ -141,8 +141,3 @@ export function enrichEditorStages(stages, catalog) {
     })
   })
 }
-
-export default {
-  createNodeCatalog,
-  enrichEditorStages,
-}

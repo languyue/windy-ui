@@ -39,19 +39,6 @@ export default {
         })
     })
   },
-  getTaskStatuses() {
-    return new Promise((resolve, reject) => {
-      let url = `/v1/devops/work/task/statuses`
-      http
-        .get(url)
-        .then((res) => {
-          resolve(res)
-        })
-        .catch((e) => {
-          reject(e)
-        })
-    })
-  },
   createTask(task) {
     return new Promise((resolve, reject) => {
       let url = `/v1/devops/work/tasks`

@@ -498,18 +498,6 @@ export default {
       }
       return this.poolCollect.deadlockedThreadCount || 0
     },
-    poolActiveTotal() {
-      return this.poolList.reduce(
-        (sum, pool) => sum + (pool && pool.activeCount ? pool.activeCount : 0),
-        0
-      )
-    },
-    poolQueueTotal() {
-      return this.poolList.reduce(
-        (sum, pool) => sum + (pool && pool.queueSize ? pool.queueSize : 0),
-        0
-      )
-    },
     rejectedTotal() {
       return this.poolList.reduce(
         (sum, pool) => sum + (pool && pool.rejectedCount ? pool.rejectedCount : 0),

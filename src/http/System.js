@@ -78,19 +78,6 @@ export default {
         })
     })
   },
-  getDefaultPipeline() {
-    return new Promise((resolve, reject) => {
-      let url = `/v1/devops/pipeline/system/config/pipe`
-      http
-        .get(url)
-        .then((res) => {
-          resolve(res)
-        })
-        .catch((e) => {
-          reject(e)
-        })
-    })
-  },
   getImageRepository() {
     return new Promise((resolve, reject) => {
       let url = `/v1/devops/pipeline/system/config/repository`

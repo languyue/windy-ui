@@ -52,19 +52,6 @@ export default {
         })
     })
   },
-  getGroup(groupId) {
-    return new Promise((resolve, reject) => {
-      let url = `/v1/devops/groups/${groupId}`
-      http
-        .get(url)
-        .then((res) => {
-          resolve(res)
-        })
-        .catch((e) => {
-          reject(e)
-        })
-    })
-  },
   getGroupUsers(groupId, page, size) {
     return new Promise((resolve, reject) => {
       let url = `/v1/devops/groups/${groupId}/users?page=${page}&size=${size}`

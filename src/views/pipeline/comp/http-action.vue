@@ -285,15 +285,6 @@ export default {
         queryUrl: this.dataForm.queryUrl,
       })
     },
-    changeBodyType(value) {
-      if (value == 'none') {
-        this.paramList = []
-      } else {
-        if (this.paramList.length < 1) {
-          this.paramList.push({ position: 'Body' })
-        }
-      }
-    },
     addNewItem() {
       this.paramList.push({ position: 'Body' })
     },

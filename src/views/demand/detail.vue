@@ -546,7 +546,6 @@ export default {
     demandCreate,
     bugDetail,
     commentOverview,
-    // richText,
   },
   watch: {
     // 首次创建和上/下切换都走这里，保证拿到 id 就一定发请求
@@ -576,10 +575,7 @@ export default {
       demandId: '',
       tagList: [],
       demandTags: [],
-      abilityList: ['用户体验', '功能增强', '性能', '可靠性', '安全', '运维'],
       commentMsg: '',
-      refuseReason: '',
-      isRefuse: false,
       isEdit: false,
       // 详情请求中：避免接口未回来时先渲染出一片空字段
       loading: false,

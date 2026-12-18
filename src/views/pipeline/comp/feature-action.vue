@@ -73,18 +73,6 @@ export default {
           showCompare: true,
         },
       ],
-      operators: [
-        { label: 'equals', value: 'equal' },
-        { label: '等于', value: '=' },
-        { label: '大于', value: '>' },
-        { label: '大于等于', value: '>=' },
-        { label: '小于', value: '<' },
-        { label: '小于等于', value: '<=' },
-      ],
-      typeList: [
-        { label: '数字类型', value: 'Integer' },
-        { label: '字符串类型', value: 'String' },
-      ],
     }
   },
   methods: {

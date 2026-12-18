@@ -1673,9 +1673,6 @@ export default {
           this.templatesLoading = false
         })
     },
-    getTemplates() {
-      this.getCaseInfo()
-    },
     exchangeGroup(array, services) {
       let serviceTemplateMap = {}
       array.forEach((e) => {

@@ -117,30 +117,4 @@ export default {
         })
     })
   },
-  getResource(resourceId) {
-    return new Promise((resolve, reject) => {
-      let url = `/v1/devops/resources/${resourceId}`
-      http
-        .get(url)
-        .then((res) => {
-          resolve(res)
-        })
-        .catch((e) => {
-          reject(e)
-        })
-    })
-  },
-  getGropResources(groupId) {
-    return new Promise((resolve, reject) => {
-      let url = `/v1/devops/groups/${groupId}/resources`
-      http
-        .get(url)
-        .then((res) => {
-          resolve(res)
-        })
-        .catch((e) => {
-          reject(e)
-        })
-    })
-  },
 }

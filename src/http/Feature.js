@@ -1,18 +1,5 @@
 import http from '../lib/http'
 export default {
-  getFeatures(testCaseId) {
-    return new Promise((resolve, reject) => {
-      let url = `/v1/devops/case/${testCaseId}/features?page=1&size=10`
-      http
-        .get(url)
-        .then((res) => {
-          resolve(res)
-        })
-        .catch((e) => {
-          reject(e)
-        })
-    })
-  },
   getFeatureDetail(featureId) {
     return new Promise((resolve, reject) => {
       let url = `/v1/devops/feature/${featureId}`
@@ -57,19 +44,6 @@ export default {
       let url = `/v1/devops/feature`
       http
         .put(url, data)
-        .then((res) => {
-          resolve(res)
-        })
-        .catch((e) => {
-          reject(e)
-        })
-    })
-  },
-  getFeatureByUser(userId) {
-    return new Promise((resolve, reject) => {
-      let url = `/v1/devops/user/${userId}/features`
-      http
-        .get(url)
         .then((res) => {
           resolve(res)
         })

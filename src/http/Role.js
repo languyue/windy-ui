@@ -78,19 +78,6 @@ export default {
         })
     })
   },
-  getRole(roleId) {
-    return new Promise((resolve, reject) => {
-      let url = `/v1/devops/roles/${roleId}`
-      http
-        .get(url)
-        .then((res) => {
-          resolve(res)
-        })
-        .catch((e) => {
-          reject(e)
-        })
-    })
-  },
   getGropRoles(groupId) {
     return new Promise((resolve, reject) => {
       let url = `/v1/devops/groups/${groupId}/roles`
