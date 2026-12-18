@@ -132,16 +132,6 @@
         </transition>
       </main>
     </div>
-
-    <el-drawer
-      title="节点监控"
-      :visible.sync="showDrawer"
-      direction="rtl"
-      size="72%"
-      custom-class="app-drawer"
-    >
-      <monitor />
-    </el-drawer>
   </div>
 </template>
 <script>
@@ -156,15 +146,10 @@ import imageGithubLight from '../assets/github-mark.svg'
 import imageGithubDark from '../assets/github-mark-black.svg'
 import menuList from '../lib/menu'
 import { THEMES, getTheme, getThemeMeta, applyTheme } from '../lib/theme'
-import monitor from './service/monitor.vue'
 export default {
-  components: {
-    monitor,
-  },
   data() {
     return {
       user: {},
-      showDrawer: false,
       // 左侧菜单默认收起，只留图标栏
       collapsed: true,
       theme: getTheme(),
@@ -253,10 +238,6 @@ export default {
     handleSelect(item) {
       if (item.external) {
         window.open(item.external, '_blank')
-        return
-      }
-      if (item.drawer === 'monitor') {
-        this.showDrawer = true
         return
       }
       if (this.isActive(item)) return // 当前已在该菜单或其子页面，避免重复导航报错

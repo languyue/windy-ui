@@ -68,7 +68,7 @@ export default [
       { key: 'system', label: '系统配置', icon: 'el-icon-s-tools', path: '/system', auth: 'm10011' },
       { key: 'rbac', label: '用户角色管理', icon: 'el-icon-user', path: '/rbac', auth: 'm10012' },
       { key: 'env', label: '环境管理', icon: 'el-icon-place', path: '/env', auth: 'm10013' },
-      { key: 'monitor', label: '监控', icon: 'el-icon-monitor', path: '/monitor', auth: 'm10014', drawer: 'monitor' },
+      { key: 'monitor', label: '监控', icon: 'el-icon-monitor', path: '/monitor', auth: 'm10014' },
     ],
   },
   {

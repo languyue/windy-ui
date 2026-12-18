@@ -227,6 +227,13 @@ const routes = [
     component: BoardPage,
   },
   {
+    // 节点监控独立全屏页：新标签页打开，不套侧边栏 / 顶栏
+    path: '/monitor-screen',
+    name: 'MonitorScreen',
+    component: Monitor,
+    props: { standalone: true },
+  },
+  {
     path: '/user',
     name: 'User',
     component: User,
