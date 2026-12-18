@@ -914,28 +914,51 @@
 
     <!-- ------------------------------------------------ 弹窗：构建二方包 -->
     <el-dialog
-      title="构建 API 二方包"
       :visible.sync="showGenerateApi"
-      width="920px"
+      width="960px"
+      custom-class="generate-dialog"
+      :close-on-click-modal="false"
+      :before-close="handleGenerateClose"
       @open="getBuildParam"
       @close="cancelGenerate"
     >
-      <el-alert
-        class="cfg-alert"
-        type="warning"
-        :closable="false"
-        show-icon
-        title="API 二方包的作用"
-        description="Windy 将平台维护的接口规范生成标准化 Java 接口文件并发布至 Maven 仓库（相同类名的 API 合并到同一个类）。业务开发方必须引用该二方包调用接口，从而保证实现与设计规范完全一致。"
-      ></el-alert>
+      <template #title>
+        <div class="dlg-head">
+          <span class="dlg-head__icon"><i class="el-icon-box"></i></span>
+          <div class="dlg-head__text">
+            <div class="dlg-head__title">构建 API 二方包</div>
+            <div class="dlg-head__desc">
+              生成标准化 Java 接口并发布至 Maven 仓库
+            </div>
+          </div>
+        </div>
+      </template>
+
+      <div class="gen-note">
+        <i class="el-icon-info gen-note__icon"></i>
+        <div class="gen-note__content">
+          <b>API 二方包的作用</b>
+          <p>
+            Windy 将平台维护的接口规范生成标准化 Java 接口文件并发布至 Maven
+            仓库（相同类名的 API 合并到同一个类）。业务开发方必须引用该二方包调用接口，从而保证实现与设计规范完全一致。
+          </p>
+        </div>
+      </div>
+
       <div class="gen-body">
-        <div class="gen-form">
+        <section class="gen-panel gen-config">
+          <div class="gen-panel__head">
+            <span class="gen-panel__title">构建配置</span>
+            <span class="gen-panel__hint">生成二方包的 Maven 坐标</span>
+          </div>
           <el-form
-            :model="generateForm"
-            label-width="82px"
-            size="mini"
-            :rules="generateRule"
             ref="generateForm"
+            class="gen-form"
+            :model="generateForm"
+            :rules="generateRule"
+            label-position="top"
+            size="small"
+            v-loading="genLoading"
           >
             <el-form-item label="包路径" prop="packageName">
               <el-input
@@ -943,18 +966,20 @@
                 placeholder="例如 com.zj.windy"
               ></el-input>
             </el-form-item>
-            <el-form-item label="GroupId" prop="groupId">
-              <el-input
-                v-model="generateForm.groupId"
-                placeholder="例如 com.zj"
-              ></el-input>
-            </el-form-item>
-            <el-form-item label="ArtifactId" prop="artifactId">
-              <el-input
-                v-model="generateForm.artifactId"
-                placeholder="例如 windy-api"
-              ></el-input>
-            </el-form-item>
+            <div class="gen-row">
+              <el-form-item label="GroupId" prop="groupId">
+                <el-input
+                  v-model="generateForm.groupId"
+                  placeholder="例如 com.zj"
+                ></el-input>
+              </el-form-item>
+              <el-form-item label="ArtifactId" prop="artifactId">
+                <el-input
+                  v-model="generateForm.artifactId"
+                  placeholder="例如 windy-api"
+                ></el-input>
+              </el-form-item>
+            </div>
             <el-form-item label="Version" prop="version">
               <el-input
                 v-model="generateForm.version"
@@ -969,21 +994,51 @@
                 placeholder="本次构建的变更说明"
               ></el-input>
             </el-form-item>
+            <div class="gen-coord">
+              <span class="gen-coord__label">Maven 坐标</span>
+              <code class="gen-coord__value">
+                {{ generateForm.groupId || "groupId" }}:{{
+                  generateForm.artifactId || "artifactId"
+                }}:{{ generateForm.version || "version" }}
+              </code>
+            </div>
           </el-form>
-        </div>
-        <div class="gen-tree">
-          <div class="gen-tree__head">
-            <span class="gen-tree__title">勾选需要生成的 API</span>
-            <span class="wd-count">已选 {{ checkedApiCount }} 项</span>
+        </section>
+
+        <section class="gen-panel gen-apis">
+          <div class="gen-panel__head">
+            <span class="gen-panel__title">选择生成接口</span>
+            <span class="gen-apis__stat">
+              已选 <b>{{ checkedApiCount }}</b> / {{ apiStat.api }}
+            </span>
           </div>
-          <el-input
-            v-model="genFilter"
-            size="mini"
-            clearable
-            prefix-icon="el-icon-search"
-            placeholder="过滤接口"
-          ></el-input>
-          <el-scrollbar class="gen-tree__scroll" wrap-style="overflow-x: hidden;">
+          <div class="gen-apis__tools">
+            <el-input
+              v-model="genFilter"
+              size="small"
+              clearable
+              prefix-icon="el-icon-search"
+              placeholder="按名称或路径过滤接口"
+            ></el-input>
+            <el-button
+              type="text"
+              size="mini"
+              :disabled="!apiTreeData.length"
+              @click="toggleAllGenApi(true)"
+              >全选</el-button
+            >
+            <el-button
+              type="text"
+              size="mini"
+              :disabled="!apiTreeData.length"
+              @click="toggleAllGenApi(false)"
+              >清空</el-button
+            >
+          </div>
+          <el-scrollbar
+            class="gen-tree__scroll"
+            wrap-style="overflow-x: hidden;"
+          >
             <el-tree
               ref="apiList"
               :data="apiTreeData"
@@ -1004,25 +1059,46 @@
                   v-if="data.apiType == 0"
                   class="el-icon-folder-opened api-node__folder"
                 ></i>
-                <span class="method-badge" v-else :class="'is-' + apiBadge(data).tone">{{
-                  apiBadge(data).text
-                }}</span>
+                <span
+                  class="method-badge"
+                  v-else
+                  :class="'is-' + apiBadge(data).tone"
+                  >{{ apiBadge(data).text }}</span
+                >
                 <span class="gen-node__name">{{ node.label }}</span>
               </div>
             </el-tree>
+            <el-empty
+              v-if="!apiTreeData.length"
+              description="当前服务暂无接口，请先创建或导入"
+              :image-size="64"
+            ></el-empty>
           </el-scrollbar>
-        </div>
+        </section>
       </div>
-      <span slot="footer" class="dialog-footer">
-        <el-button @click="cancelGenerate" size="mini">取 消</el-button>
-        <el-button
-          type="primary"
-          v-clickOnce
-          @click="submitGenerate('generateForm')"
-          size="mini"
-          >开始构建</el-button
-        >
-      </span>
+
+      <template #footer>
+        <div class="gen-foot">
+          <span class="gen-foot__hint">
+            <i class="el-icon-info"></i>构建触发后将自动打开构建记录
+          </span>
+          <div class="gen-foot__ops">
+            <el-button
+              size="small"
+              :disabled="generating"
+              @click="cancelGenerate"
+              >取 消</el-button
+            >
+            <el-button
+              type="primary"
+              size="small"
+              :loading="generating"
+              @click="submitGenerate('generateForm')"
+              >开始构建</el-button
+            >
+          </div>
+        </div>
+      </template>
     </el-dialog>
 
     <!-- ------------------------------------------------ 弹窗：构建记录 -->
@@ -1107,41 +1183,165 @@
     </el-dialog>
 
     <!-- ------------------------------------------------ 弹窗：三方导入 -->
-    <el-dialog title="三方 API 导入" :visible.sync="showImportDialog" width="560px">
-      <el-form
-        :model="importForm"
-        label-width="82px"
-        size="mini"
-        :rules="importRule"
-        ref="importForm"
-      >
-        <el-form-item label="服务名称">
-          <span class="text-muted">{{ importForm.serviceName }}</span>
-        </el-form-item>
-        <el-form-item label="导入类型" prop="type">
-          <el-radio-group v-model="importForm.type">
-            <el-radio label="Yapi">Yapi JSON</el-radio>
-            <el-radio label="Postman">Postman</el-radio>
-          </el-radio-group>
-        </el-form-item>
-        <el-form-item label="文件">
+    <el-dialog
+      :visible.sync="showImportDialog"
+      width="640px"
+      custom-class="import-dialog"
+      :close-on-click-modal="false"
+      :before-close="handleImportClose"
+      @closed="resetImport"
+    >
+      <template #title>
+        <div class="dlg-head">
+          <span class="dlg-head__icon"><i class="el-icon-upload2"></i></span>
+          <div class="dlg-head__text">
+            <div class="dlg-head__title">导入第三方 API</div>
+            <div class="dlg-head__desc">
+              从 YApi 或 Postman 导出的 JSON 文件批量生成接口定义
+            </div>
+          </div>
+        </div>
+      </template>
+
+      <div class="import-body">
+        <div class="import-target">
+          <span class="import-target__label">导入到服务</span>
+          <span class="import-target__value">
+            <i class="el-icon-collection"></i>{{ importForm.serviceName || "-" }}
+          </span>
+        </div>
+
+        <section class="import-block">
+          <div class="import-block__head">
+            <span class="import-step">1</span>
+            <span class="import-block__title">选择文件来源</span>
+            <span class="import-block__hint">按导出该文件的工具选择</span>
+          </div>
+          <div class="import-sources">
+            <button
+              v-for="item in importSources"
+              :key="item.value"
+              type="button"
+              class="import-source"
+              :class="{ 'is-active': importForm.type === item.value }"
+              :disabled="importing"
+              @click="pickImportType(item.value)"
+            >
+              <span class="import-source__icon" :class="'is-' + item.tone">
+                <i :class="item.icon"></i>
+              </span>
+              <span class="import-source__main">
+                <span class="import-source__name">{{ item.label }}</span>
+                <span class="import-source__desc">{{ item.desc }}</span>
+              </span>
+              <i class="el-icon-success import-source__check"></i>
+            </button>
+          </div>
+        </section>
+
+        <section class="import-block">
+          <div class="import-block__head">
+            <span class="import-step">2</span>
+            <span class="import-block__title">上传导出文件</span>
+            <span class="import-block__hint">仅支持 .json 文件</span>
+          </div>
+
           <el-upload
-            class="import-upload"
+            v-if="!importFile"
+            ref="importUpload"
+            class="import-drop"
             drag
             action="#"
             accept=".json"
             :show-file-list="false"
-            :auto-upload="true"
-            :http-request="httpRequest"
+            :auto-upload="false"
+            :disabled="importing"
+            :on-change="onImportFileChange"
           >
-            <i class="el-icon-upload"></i>
-            <div class="el-upload__text">将文件拖到此处，或<em>点击上传</em></div>
-            <div class="el-upload__tip" slot="tip">
-              目前支持 Yapi 导出的 JSON 文件与 Postman 导出文件
+            <div class="import-drop__inner">
+              <span class="import-drop__icon"><i class="el-icon-upload"></i></span>
+              <div class="import-drop__title">
+                将文件拖到此处，或<em>点击选择文件</em>
+              </div>
+              <div class="import-drop__tip">
+                支持 {{ importForm.type }} 导出的 .json 文件
+              </div>
             </div>
           </el-upload>
-        </el-form-item>
-      </el-form>
+
+          <div v-else class="import-file">
+            <span class="import-file__icon">
+              <i class="el-icon-document-checked"></i>
+            </span>
+            <div class="import-file__main">
+              <div class="import-file__name" :title="importFile.name">
+                {{ importFile.name }}
+              </div>
+              <div class="import-file__meta">
+                {{ formatFileSize(importFile.size) }} · 已就绪，等待导入
+              </div>
+            </div>
+            <div class="import-file__ops">
+              <el-upload
+                ref="importReplace"
+                class="import-file__replace"
+                action="#"
+                accept=".json"
+                :show-file-list="false"
+                :auto-upload="false"
+                :disabled="importing"
+                :on-change="onImportFileChange"
+              >
+                <el-button type="text" size="mini">更换</el-button>
+              </el-upload>
+              <el-button
+                type="text"
+                size="mini"
+                class="text-danger"
+                :disabled="importing"
+                @click="clearImportFile"
+                >移除</el-button
+              >
+            </div>
+          </div>
+        </section>
+
+        <div class="import-guide">
+          <div class="import-guide__title">
+            <i class="el-icon-info"></i>
+            <span>{{
+              importForm.type === "Yapi" ? "如何从 YApi 导出" : "如何从 Postman 导出"
+            }}</span>
+          </div>
+          <ul class="import-guide__list" v-if="importForm.type === 'Yapi'">
+            <li>在 YApi 项目内打开「数据管理 → 导出数据」</li>
+            <li>选择 JSON 格式下载，将导出文件拖入上方区域</li>
+          </ul>
+          <ul class="import-guide__list" v-else>
+            <li>在 Postman 中右键目标 Collection，选择「Export」</li>
+            <li>导出格式选择 Collection v2.1，将 .json 文件拖入上方区域</li>
+          </ul>
+        </div>
+      </div>
+
+      <template #footer>
+        <div class="import-foot">
+          <el-button
+            size="small"
+            :disabled="importing"
+            @click="showImportDialog = false"
+            >取 消</el-button
+          >
+          <el-button
+            type="primary"
+            size="small"
+            :loading="importing"
+            :disabled="!importFile"
+            @click="submitImport"
+            >{{ importing ? "导入中..." : "开始导入" }}</el-button
+          >
+        </div>
+      </template>
     </el-dialog>
   </div>
 </template>
@@ -1154,6 +1354,24 @@ const API_STATUS = [
   { value: 1, label: "开发中", tone: "dev" },
   { value: 2, label: "已完成", tone: "done" },
   { value: 3, label: "已废弃", tone: "deprecated" },
+];
+
+// 三方导入来源：value 与后端 import type 字段取值保持一致
+const IMPORT_SOURCES = [
+  {
+    value: "Yapi",
+    label: "YApi JSON",
+    desc: "YApi 项目导出的 JSON 数据",
+    icon: "el-icon-collection",
+    tone: "blue",
+  },
+  {
+    value: "Postman",
+    label: "Postman Collection",
+    desc: "Postman 导出的 Collection 文件",
+    icon: "el-icon-s-promotion",
+    tone: "orange",
+  },
 ];
 
 export default {
@@ -1230,6 +1448,8 @@ export default {
       defaultApiList: [],
       genFilter: "",
       checkedApiCount: 0,
+      genLoading: false,
+      generating: false,
 
       isShowLog: false,
       logVersions: [],
@@ -1239,10 +1459,9 @@ export default {
 
       showImportDialog: false,
       importForm: {},
-      importRule: {
-        type: [{ required: true, message: "请选择导入文件类型", trigger: "change" }],
-      },
-      loading: null,
+      importSources: IMPORT_SOURCES,
+      importFile: null,
+      importing: false,
     };
   },
   computed: {
@@ -2007,7 +2226,8 @@ export default {
         return;
       }
       this.defaultApiList = this.getAllKeys(this.apiTreeData);
-      this.checkedApiCount = this.defaultApiList.length;
+      // 计数只统计接口节点，与右侧"已选 x / 总数"口径一致
+      this.checkedApiCount = this.apiStat.api;
       this.genFilter = "";
       this.showGenerateApi = true;
     },
@@ -2015,27 +2235,55 @@ export default {
       if (!this.serviceId) {
         return;
       }
-      serviceApi.getGenerate(this.serviceId).then((res) => {
-        if (!res.data) {
-          return;
-        }
-        this.generateForm = res.data;
-      });
+      this.genLoading = true;
+      serviceApi
+        .getGenerate(this.serviceId)
+        .then((res) => {
+          if (res.data) {
+            this.generateForm = res.data;
+          }
+        })
+        .catch(() => {})
+        .then(() => {
+          this.genLoading = false;
+        });
     },
     refreshCheckedCount() {
       if (!this.$refs.apiList) {
         return;
       }
-      this.checkedApiCount = this.$refs.apiList.getCheckedKeys().length;
+      const checked = this.$refs.apiList.getCheckedNodes() || [];
+      this.checkedApiCount = checked.filter((item) => item.apiType != 0).length;
+    },
+    toggleAllGenApi(checked) {
+      if (!this.$refs.apiList) {
+        return;
+      }
+      this.$refs.apiList.setCheckedKeys(
+        checked ? this.getAllKeys(this.apiTreeData) : []
+      );
+      this.checkedApiCount = checked ? this.apiStat.api : 0;
     },
     cancelGenerate() {
       this.generateForm = {};
       this.genFilter = "";
+      this.genLoading = false;
+      this.generating = false;
       this.showGenerateApi = false;
     },
+    handleGenerateClose(done) {
+      // 构建请求进行中不允许关闭弹窗，避免丢失触发结果
+      if (this.generating) {
+        return;
+      }
+      done();
+    },
     submitGenerate(formName) {
+      if (this.generating) {
+        return;
+      }
       this.$refs[formName].validate((valid) => {
-        if (!valid) {
+        if (!valid || this.generating) {
           return false;
         }
         const apiKeys = this.$refs.apiList.getCheckedKeys();
@@ -2045,16 +2293,23 @@ export default {
         }
         this.generateForm.apiIds = apiKeys;
         this.generateForm.serviceId = this.serviceId;
-        serviceApi.buildGenerate(this.generateForm).then((res) => {
-          if (res.data) {
-            this.$notify.success("构建任务已触发");
-            this.showGenerateApi = false;
-            this.isShowLog = true;
-            this.queryHistory();
-          } else {
-            this.$notify.error("触发构建任务失败");
-          }
-        });
+        this.generating = true;
+        serviceApi
+          .buildGenerate(this.generateForm)
+          .then((res) => {
+            this.generating = false;
+            if (res.data) {
+              this.$notify.success("构建任务已触发");
+              this.showGenerateApi = false;
+              this.isShowLog = true;
+              this.queryHistory();
+            } else {
+              this.$notify.error("触发构建任务失败");
+            }
+          })
+          .catch(() => {
+            this.generating = false;
+          });
       });
     },
 
@@ -2124,6 +2379,10 @@ export default {
 
     /* ------------------------------------------------------ 导入 */
     openImport() {
+      if (!this.serviceId) {
+        this.$notify.warning("请先选择服务");
+        return;
+      }
       const service = this.serviceList.find(
         (item) => item.serviceId == this.serviceId
       );
@@ -2131,22 +2390,83 @@ export default {
         serviceName: service ? service.serviceName : "",
         type: "Yapi",
       };
+      this.importFile = null;
+      this.importing = false;
       this.showImportDialog = true;
     },
-    httpRequest(param) {
+    pickImportType(type) {
+      if (this.importing) {
+        return;
+      }
+      this.importForm.type = type;
+    },
+    onImportFileChange(file) {
+      const raw = file.raw || file;
+      const name = raw.name || "";
+      if (!/\.json$/i.test(name)) {
+        this.$notify.warning("仅支持 .json 格式的文件");
+        this.resetImportUpload();
+        return;
+      }
+      this.importFile = { name, size: raw.size, raw };
+    },
+    clearImportFile() {
+      this.importFile = null;
+      this.resetImportUpload();
+    },
+    resetImportUpload() {
+      // 拖拽区与"更换"入口是两个 upload 实例，各自清空残余文件列表
+      ["importUpload", "importReplace"].forEach((ref) => {
+        if (this.$refs[ref]) {
+          this.$refs[ref].clearFiles();
+        }
+      });
+    },
+    resetImport() {
+      this.importFile = null;
+      this.importing = false;
+      this.resetImportUpload();
+    },
+    handleImportClose(done) {
+      // 导入请求进行中不允许关闭弹窗，避免请求结果丢失
+      if (this.importing) {
+        return;
+      }
+      done();
+    },
+    formatFileSize(size) {
+      if (size == null) {
+        return "未知大小";
+      }
+      if (size < 1024) {
+        return size + " B";
+      }
+      if (size < 1024 * 1024) {
+        return (size / 1024).toFixed(1) + " KB";
+      }
+      return (size / 1024 / 1024).toFixed(2) + " MB";
+    },
+    submitImport() {
+      if (this.importing) {
+        return;
+      }
       if (!this.importForm.type) {
         this.$notify.warning("请先选择导入类型");
         return;
       }
+      if (!this.importFile) {
+        this.$notify.warning("请先选择要导入的文件");
+        return;
+      }
       const formData = new FormData();
-      formData.append("file", param.file);
+      formData.append("file", this.importFile.raw);
       formData.append("type", this.importForm.type);
       formData.append("serviceId", this.serviceId);
-      this.showLoading();
+      this.importing = true;
       serviceApi
         .importApi(formData)
         .then((res) => {
-          this.closeLoading();
+          this.importing = false;
           if (res.data && res.data.apiList) {
             this.$notify.success("导入 API 成功");
             this.showImportDialog = false;
@@ -2156,23 +2476,9 @@ export default {
           }
         })
         .catch(() => {
-          this.closeLoading();
+          this.importing = false;
           this.$notify.error("导入 API 失败");
         });
-    },
-    showLoading() {
-      this.loading = this.$loading({
-        lock: true,
-        text: "文件导入中...",
-        spinner: "el-icon-loading",
-        background: "rgba(6, 10, 18, 0.72)",
-      });
-    },
-    closeLoading() {
-      if (this.loading) {
-        this.loading.close();
-        this.loading = null;
-      }
     },
   },
 };
@@ -2920,13 +3226,69 @@ export default {
 }
 
 /* ------------------------------------------------------------ 构建弹窗 */
+.gen-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--wd-s2);
+  padding: var(--wd-s3) var(--wd-s4);
+  border: 1px solid var(--wd-brand-ring);
+  border-radius: var(--wd-radius-sm);
+  background: var(--wd-brand-soft);
+}
+.gen-note__icon {
+  margin-top: 1px;
+  font-size: 15px;
+  color: var(--wd-brand-hover);
+}
+.gen-note__content {
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--wd-text-2);
+}
+.gen-note__content b {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--wd-text-1);
+}
+.gen-note__content p {
+  margin: 0;
+}
 .gen-body {
   display: flex;
+  align-items: stretch;
   gap: var(--wd-s4);
-  margin-top: var(--wd-s3);
+  margin-top: var(--wd-s4);
 }
-.gen-form {
-  width: 360px;
+.gen-panel {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--wd-s3);
+  padding: var(--wd-s4);
+  border: 1px solid var(--wd-border);
+  border-radius: var(--wd-radius-sm);
+  background: var(--wd-surface-2);
+}
+.gen-panel__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--wd-s2);
+}
+.gen-panel__title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--wd-text-1);
+}
+.gen-panel__hint {
+  font-size: 12px;
+  color: var(--wd-text-3);
+}
+.gen-config {
+  width: 400px;
   flex: none;
 }
 .gen-form ::v-deep .el-form-item {
@@ -2935,33 +3297,78 @@ export default {
 .gen-form ::v-deep .el-form-item:last-child {
   margin-bottom: 0;
 }
-.gen-tree {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--wd-s2);
-  padding: var(--wd-s3);
-  border: 1px solid var(--wd-border);
-  border-radius: var(--wd-radius-sm);
-  background: var(--wd-surface-2);
+.gen-form ::v-deep .el-form-item__label {
+  padding: 0 0 4px;
+  line-height: 1.4;
+  font-size: 12px;
+  color: var(--wd-text-2);
 }
-.gen-tree__head {
+.gen-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--wd-s3);
+}
+.gen-coord {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: var(--wd-s2);
+  padding: 8px var(--wd-s3);
+  border: 1px dashed var(--wd-border-strong);
+  border-radius: var(--wd-radius-sm);
+  background: var(--wd-surface);
 }
-.gen-tree__title {
-  font-size: 12.5px;
+.gen-coord__label {
+  flex: none;
+  font-size: 11.5px;
+  color: var(--wd-text-3);
+}
+.gen-coord__value {
+  min-width: 0;
+  font-family: var(--wd-font-mono);
+  font-size: 12px;
+  color: var(--wd-brand-hover);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gen-apis {
+  flex: 1;
+}
+.gen-apis__stat {
+  font-size: 12px;
+  color: var(--wd-text-3);
+  white-space: nowrap;
+}
+.gen-apis__stat b {
   font-weight: 600;
-  color: var(--wd-text-1);
+  color: var(--wd-brand-hover);
+}
+.gen-apis__tools {
+  display: flex;
+  align-items: center;
+  gap: var(--wd-s2);
+}
+.gen-apis__tools ::v-deep .el-input {
+  flex: 1;
+  min-width: 0;
+}
+.gen-apis__tools ::v-deep .el-button--text {
+  padding: 0 2px;
+  font-size: 12px;
 }
 .gen-tree__scroll {
-  height: 300px;
+  height: 280px;
+  padding: var(--wd-s2);
+  border: 1px solid var(--wd-border);
+  border-radius: var(--wd-radius-sm);
+  background: var(--wd-surface);
 }
-.gen-tree ::v-deep .el-tree-node__content {
-  height: 28px;
+.gen-tree__scroll ::v-deep .el-tree-node__content {
+  height: 30px;
   border-radius: var(--wd-radius-xs);
+}
+.gen-tree__scroll ::v-deep .el-tree-node__content:hover {
+  background: var(--wd-surface-2);
 }
 .gen-node {
   display: flex;
@@ -2975,6 +3382,33 @@ export default {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.gen-node.is-dir .gen-node__name {
+  font-weight: 500;
+  color: var(--wd-text-1);
+}
+.gen-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--wd-s3);
+}
+.gen-foot__hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--wd-text-3);
+}
+.gen-foot__hint i {
+  font-size: 14px;
+  color: var(--wd-brand-hover);
+}
+.gen-foot__ops {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--wd-s2);
 }
 
 /* ------------------------------------------------------------ 构建记录 */
@@ -3141,20 +3575,393 @@ export default {
   color: var(--wd-text-3) !important;
 }
 
-/* ------------------------------------------------------------ 导入弹窗 */
-.import-upload {
+/* ------------------------------------------------------------ 弹窗通用标题 */
+.dlg-head {
+  display: flex;
+  align-items: center;
+  gap: var(--wd-s3);
+}
+.dlg-head__icon {
+  width: 38px;
+  height: 38px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--wd-radius-sm);
+  border: 1px solid var(--wd-brand-ring);
+  background: var(--wd-brand-soft);
+  color: var(--wd-brand-hover);
+  font-size: 18px;
+}
+.dlg-head__title {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--wd-text-1);
+}
+.dlg-head__desc {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--wd-text-3);
+}
+.import-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wd-s4);
+}
+.import-target {
+  display: flex;
+  align-items: center;
+  gap: var(--wd-s3);
+  padding: 10px var(--wd-s4);
+  border: 1px solid var(--wd-border);
+  border-radius: var(--wd-radius-sm);
+  background: var(--wd-surface-2);
+}
+.import-target__label {
+  font-size: 12px;
+  color: var(--wd-text-3);
+}
+.import-target__value {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--wd-text-1);
+}
+.import-target__value i {
+  color: var(--wd-brand-hover);
+  font-size: 14px;
+}
+
+/* 步骤标题 */
+.import-block__head {
+  display: flex;
+  align-items: center;
+  gap: var(--wd-s2);
+  margin-bottom: var(--wd-s2);
+}
+.import-step {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 1px solid var(--wd-brand-ring);
+  background: var(--wd-brand-soft);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--wd-brand-hover);
+}
+.import-block__title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--wd-text-1);
+}
+.import-block__hint {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--wd-text-3);
+}
+
+/* 来源卡片 */
+.import-sources {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--wd-s3);
+}
+.import-source {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--wd-s3);
+  padding: var(--wd-s3);
+  border: 1px solid var(--wd-border);
+  border-radius: var(--wd-radius-sm);
+  background: var(--wd-surface);
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  transition: border-color 0.16s ease, background 0.16s ease,
+    box-shadow 0.16s ease;
+}
+.import-source:disabled {
+  cursor: not-allowed;
+}
+.import-source:hover {
+  border-color: var(--wd-border-strong);
+  background: var(--wd-surface-2);
+}
+.import-source.is-active {
+  border-color: var(--wd-brand);
+  background: var(--wd-brand-soft);
+  box-shadow: 0 0 0 1px var(--wd-brand-ring);
+}
+.import-source__icon {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--wd-radius-sm);
+  font-size: 18px;
+}
+.import-source__icon.is-blue {
+  color: var(--wd-brand-hover);
+  background: var(--wd-brand-soft);
+  border: 1px solid var(--wd-brand-ring);
+}
+.import-source__icon.is-orange {
+  color: var(--wd-warning);
+  background: var(--wd-warning-soft);
+  border: 1px solid var(--wd-warning-border);
+}
+.import-source.is-active .import-source__icon {
+  background: var(--wd-surface);
+}
+.import-source__main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.import-source__name {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--wd-text-1);
+}
+.import-source__desc {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--wd-text-3);
+}
+.import-source__check {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  font-size: 15px;
+  color: var(--wd-brand-hover);
+  opacity: 0;
+  transform: scale(0.6);
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+.import-source.is-active .import-source__check {
+  opacity: 1;
+  transform: scale(1);
+}
+
+/* 拖拽上传区 */
+.import-drop {
   width: 100%;
 }
-.import-upload ::v-deep .el-upload {
+.import-drop ::v-deep .el-upload {
   display: block;
-}
-.import-upload ::v-deep .el-upload-dragger {
   width: 100%;
+}
+.import-drop ::v-deep .el-upload-dragger {
+  width: 100%;
+  height: auto;
+  padding: var(--wd-s5) var(--wd-s4);
+  border: 1px dashed var(--wd-border-strong);
+  border-radius: var(--wd-radius-sm);
+  background: var(--wd-surface-2);
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+.import-drop ::v-deep .el-upload-dragger:hover,
+.import-drop ::v-deep .el-upload-dragger.is-dragover,
+.import-drop ::v-deep .el-upload:focus .el-upload-dragger {
+  border: 1px dashed var(--wd-brand);
+  background: var(--wd-brand-soft);
+}
+.import-drop ::v-deep .el-upload-dragger .el-icon-upload {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1;
+  color: inherit;
+}
+.import-drop__inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--wd-s2);
+  text-align: center;
+}
+.import-drop__icon {
+  width: 48px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 1px solid var(--wd-border);
+  background: var(--wd-surface-3);
+  color: var(--wd-text-2);
+  font-size: 20px;
+  transition: color 0.16s ease, background 0.16s ease, border-color 0.16s ease;
+}
+.import-drop:hover .import-drop__icon {
+  border-color: var(--wd-brand-ring);
+  background: var(--wd-surface);
+  color: var(--wd-brand-hover);
+}
+.import-drop__title {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--wd-text-2);
+}
+.import-drop__title em {
+  font-style: normal;
+  font-weight: 600;
+  color: var(--wd-brand-hover);
+}
+.import-drop__tip {
+  font-size: 12px;
+  color: var(--wd-text-3);
+}
+
+/* 已选文件卡片 */
+.import-file {
+  display: flex;
+  align-items: center;
+  gap: var(--wd-s3);
+  padding: var(--wd-s3) var(--wd-s4);
+  border: 1px solid var(--wd-success-border);
+  border-radius: var(--wd-radius-sm);
+  background: var(--wd-success-soft);
+}
+.import-file__icon {
+  width: 38px;
+  height: 38px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--wd-radius-sm);
+  border: 1px solid var(--wd-border);
+  background: var(--wd-surface);
+  color: var(--wd-success);
+  font-size: 18px;
+}
+.import-file__main {
+  flex: 1;
+  min-width: 0;
+}
+.import-file__name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--wd-text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.import-file__meta {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--wd-text-3);
+}
+.import-file__ops {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--wd-s2);
+}
+.import-file__replace {
+  display: inline-flex;
+}
+
+/* 导出指引 */
+.import-guide {
+  padding: var(--wd-s3) var(--wd-s4);
+  border: 1px solid var(--wd-border);
+  border-radius: var(--wd-radius-sm);
+  background: var(--wd-surface-2);
+  box-shadow: inset 3px 0 0 var(--wd-brand);
+}
+.import-guide__title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--wd-text-2);
+}
+.import-guide__title i {
+  font-size: 14px;
+  color: var(--wd-brand-hover);
+}
+.import-guide__list {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--wd-text-3);
+}
+
+/* 页脚操作 */
+.import-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--wd-s2);
 }
 
 @media (max-width: 1440px) {
   .api-nav {
     width: 280px;
+  }
+}
+
+@media (max-width: 860px) {
+  .gen-body {
+    flex-direction: column;
+  }
+  .gen-config {
+    width: 100%;
+  }
+}
+
+@media (max-width: 720px) {
+  .import-sources {
+    grid-template-columns: 1fr;
+  }
+}
+</style>
+
+<style lang="less">
+/* 导入 / 构建弹窗：统一标题区与内容区的留白节奏 */
+.import-dialog,
+.generate-dialog {
+  max-width: calc(100vw - 32px);
+
+  .el-dialog__header {
+    padding: 18px 24px 16px;
+    border-bottom: 1px solid var(--wd-border);
+  }
+
+  .el-dialog__headerbtn {
+    top: 28px;
+    right: 22px;
+  }
+
+  .el-dialog__body {
+    padding: 18px 24px;
+  }
+
+  .el-dialog__footer {
+    padding: 0 24px 20px;
   }
 }
 </style>

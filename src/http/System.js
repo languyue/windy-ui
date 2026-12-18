@@ -183,4 +183,30 @@ export default {
         })
     })
   },
+  getMetricThreshold() {
+    return new Promise((resolve, reject) => {
+      let url = `/v1/devops/pipeline/system/config/metric-threshold`
+      http
+        .get(url)
+        .then((res) => {
+          resolve(res)
+        })
+        .catch((e) => {
+          reject(e)
+        })
+    })
+  },
+  updateMetricThreshold(data) {
+    return new Promise((resolve, reject) => {
+      let url = `/v1/devops/pipeline/system/config/metric-threshold`
+      http
+        .put(url, data)
+        .then((res) => {
+          resolve(res)
+        })
+        .catch((e) => {
+          reject(e)
+        })
+    })
+  },
 }
