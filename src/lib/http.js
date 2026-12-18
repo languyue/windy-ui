@@ -1,5 +1,5 @@
 import axios from 'axios'
-import { Notification } from 'element-ui'
+import { Notification, MessageBox } from 'element-ui'
 import cookies from 'js-cookie'
 
 axios.interceptors.request.use(
@@ -21,6 +21,95 @@ export function resetAuthRedirect() {
   isRedirecting = false
 }
 
+function isTokenInvalidResponse(error) {
+  const response = error && error.response
+  if (!response) {
+    return false
+  }
+  const resData = response.data
+  const bizCode =
+    resData && typeof resData === 'object' ? resData.code : null
+  if (bizCode == 'Auth.000001') {
+    return true
+  }
+  const rawMessage =
+    resData && typeof resData === 'object'
+      ? resData.message || resData.msg || resData.error || ''
+      : typeof resData === 'string'
+      ? resData
+      : ''
+  const message = String(rawMessage || '').toLowerCase()
+  if (response.status == 401) {
+    return true
+  }
+  if (response.status == 403) {
+    // 后端鉴权失败可能直接返回 HTTP 403，业务码为空或等于 403
+    if (bizCode == '403' || bizCode == '401') {
+      return true
+    }
+    return (
+      message.includes('token') ||
+      message.includes('令牌') ||
+      message.includes('登录')
+    )
+  }
+  return false
+}
+
+function buildLoginUrl() {
+  let path = window.location.hash.replace(/^#/, '') || '/'
+  return (
+    window.location.origin +
+    '/#/login?redirect=' +
+    encodeURIComponent(path)
+  )
+}
+
+function openLoginInNewTab() {
+  const loginUrl = buildLoginUrl()
+  let loginWindow = null
+  try {
+    loginWindow = window.open(loginUrl, 'windy-login-tab')
+  } catch (e) {
+    loginWindow = null
+  }
+  if (loginWindow) {
+    try {
+      loginWindow.opener = null
+    } catch (e) {
+      // 忽略跨窗口引用限制
+    }
+    Notification.warning({
+      title: '登录已失效',
+      message:
+        '已在新标签页打开登录页，登录后返回当前页重试即可，未保存内容不会丢失。',
+      duration: 6000,
+    })
+    setTimeout(() => {
+      isRedirecting = false
+    }, 1500)
+    return
+  }
+  // 浏览器拦截异步 popup 时，改为用户点击后手动打开新标签页
+  MessageBox.confirm(
+    '当前登录状态已失效。为避免丢失当前页面未保存的内容，请在新标签页登录，登录完成后返回当前页重试即可。',
+    '登录已失效',
+    {
+      confirmButtonText: '新标签页登录',
+      cancelButtonText: '暂不登录',
+      type: 'warning',
+      closeOnClickModal: false,
+    }
+  )
+    .then(() => {
+      window.open(buildLoginUrl(), 'windy-login-tab')
+    })
+    .catch(() => {})
+    .then(() => {
+      isRedirecting = false
+    })
+}
+
 axios.interceptors.response.use(
   (res) => {
     return res
@@ -30,7 +119,7 @@ axios.interceptors.response.use(
     //此时直接取 .data.code 会在拦截器内部再抛一次 TypeError，下面的"访问服务器失败"兜底永远走不到
     const resData = error.response ? error.response.data : null
     const bizCode = resData ? resData.code : null
-    if (bizCode == 'Auth.000001') {
+    if (isTokenInvalidResponse(error)) {
       cookies.remove('token')
       if (isRedirecting) {
         return Promise.reject(error)
@@ -41,13 +130,9 @@ axios.interceptors.response.use(
         return Promise.reject(error)
       }
 
-      // 登录失效后只允许当前页跳转一次，避免并发请求重复触发。
+      // 登录失效后只允许当前页触发一次，避免并发请求重复弹窗/打开多个标签页。
       isRedirecting = true
-      let loginUrl =
-        window.location.origin +
-        '/#/login?redirect=' +
-        encodeURIComponent(path)
-      window.location.replace(loginUrl)
+      openLoginInNewTab()
       return Promise.reject(error)
     }
     // 密码被重置后，服务端只放行改密与登出接口，其余请求统一引导到改密页
