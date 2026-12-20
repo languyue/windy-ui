@@ -2,7 +2,7 @@
   <el-drawer
     :visible="visible"
     size="820px"
-    :wrapper-closable="false"
+    :wrapper-closable="true"
     @close="close"
   >
     <template slot="title">
@@ -144,13 +144,17 @@
 
     <!-- 关联对象详情：需求 / 缺陷 -->
     <el-dialog
-      title="关联详情"
+      custom-class="relation-detail-dialog"
       :visible.sync="detailVisible"
       width="90%"
       append-to-body
       @close="closeRelation"
     >
-      <demand-detail v-if="detailType == 1" :demand="detailId"></demand-detail>
+      <demand-detail
+        v-if="detailType == 1"
+        :demand="detailId"
+        @close="detailVisible = false"
+      ></demand-detail>
       <bug-detail
         v-else
         :edit="false"
@@ -491,5 +495,14 @@ export default {
 .pagination {
   padding: 10px 0 0;
   text-align: right;
+}
+</style>
+<style>
+/* 关联对象详情弹框：内部详情页自带标题与关闭按钮，隐藏外层弹框标题栏 */
+.relation-detail-dialog .el-dialog__header {
+  display: none;
+}
+.relation-detail-dialog .el-dialog__body {
+  padding: 20px;
 }
 </style>

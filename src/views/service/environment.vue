@@ -1,486 +1,1012 @@
 <template>
-  <div class="content">
-    <div class="title">
-      <!-- 表单查询开始 -->
-      <div>
-        <el-form :inline="true" size="mini">
-          <el-form-item label="环境名称">
-            <el-input
-              clearable
-              v-model="queryName"
-              placeholder="请输入环境名称"
-            ></el-input>
-          </el-form-item>
-          <el-form-item>
-            <el-button type="primary" icon="el-icon-search" @click="startQuery"
-              >查询</el-button
+  <div class="page env-page">
+    <page-header
+      title="环境管理"
+      description="统一环境由管理员维护连接配置；项目环境继承关联统一环境的连接，隔离 namespace / 目录 / 注册视图，供开发联调使用"
+    >
+      <template #actions>
+        <el-button size="small" icon="el-icon-refresh" @click="refreshAll"
+          >刷新</el-button
+        >
+        <el-button
+          type="primary"
+          size="small"
+          icon="el-icon-plus"
+          @click="openCreate"
+          >{{
+            activeTab === 'project' ? '新增项目环境' : '新增统一环境'
+          }}</el-button
+        >
+      </template>
+    </page-header>
+
+    <data-card flush>
+      <div class="card-bar">
+        <div class="tab-group">
+          <button
+            type="button"
+            class="tab-btn"
+            :class="{ 'is-active': activeTab === 'unified' }"
+            @click="switchTab('unified')"
+          >
+            <i class="el-icon-cloudy"></i>
+            <span>统一环境</span>
+            <span v-if="counts.unified !== null" class="tab-count">{{
+              counts.unified
+            }}</span>
+          </button>
+          <button
+            type="button"
+            class="tab-btn"
+            :class="{ 'is-active': activeTab === 'project' }"
+            @click="switchTab('project')"
+          >
+            <i class="el-icon-box"></i>
+            <span>项目环境</span>
+            <span v-if="counts.project !== null" class="tab-count">{{
+              counts.project
+            }}</span>
+          </button>
+        </div>
+        <div class="spacer"></div>
+        <el-switch
+          v-if="activeTab === 'project'"
+          v-model="includeArchived"
+          active-text="显示已归档"
+          class="archive-switch"
+          @change="searchNow"
+        ></el-switch>
+        <el-input
+          v-model="queryName"
+          class="env-search"
+          size="small"
+          clearable
+          prefix-icon="el-icon-search"
+          :placeholder="
+            activeTab === 'project'
+              ? '搜索项目环境昵称 / 编码'
+              : '搜索统一环境名称 / 编码'
+          "
+          @input="onSearchInput"
+          @keyup.enter.native="searchNow"
+          @clear="searchNow"
+        ></el-input>
+      </div>
+
+      <!-- ------------------------------------------------ 统一环境列表 -->
+      <el-table
+        v-if="activeTab === 'unified'"
+        v-loading="loading"
+        :data="list"
+        size="small"
+        class="env-table"
+        empty-text="暂无统一环境，点击右上角「新增统一环境」创建"
+      >
+        <el-table-column label="环境名称" min-width="190">
+          <template slot-scope="{ row }">
+            <div class="cell-title" :title="row.envName">
+              {{ row.envName }}
+            </div>
+            <div class="cell-sub text-mono">{{ row.envCode }}</div>
+          </template>
+        </el-table-column>
+        <el-table-column label="级别" width="82">
+          <template slot-scope="{ row }">
+            <el-tag size="mini" type="info" effect="plain">{{
+              envLevelLabel(row.envLevel)
+            }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="部署类型" width="108">
+          <template slot-scope="{ row }">
+            <span class="type-cell">
+              <i
+                :class="row.envType == 2 ? 'el-icon-cloudy' : 'el-icon-cpu'"
+              ></i>
+              {{ envTypeLabel(row.envType) }}
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column label="连接信息" min-width="220">
+          <template slot-scope="{ row }">
+            <div class="cell-mono" :title="connSummary(row)">
+              {{ connSummary(row) }}
+            </div>
+            <div class="cell-sub" :title="registrySummary(row)">
+              {{ registrySummary(row) }}
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column label="健康状态" width="128">
+          <template slot-scope="{ row }">
+            <el-tag
+              size="mini"
+              effect="plain"
+              :type="healthTagType(row.healthStatus)"
+              >{{ healthLabel(row.healthStatus) }}</el-tag
+            >
+            <div
+              v-if="row.lastCheckAt"
+              class="cell-sub"
+              :title="row.lastCheckMsg || ''"
+            >
+              {{ row.lastCheckAt }}
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column label="状态" width="88">
+          <template slot-scope="{ row }">
+            <el-tag size="mini" :type="envStatusTagType(row.envStatus)">{{
+              envStatusLabel(row.envStatus)
+            }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="212" align="right" fixed="right">
+          <template slot-scope="{ row }">
+            <el-button
+              type="text"
+              size="mini"
+              :disabled="!!busyId"
+              @click="openUnifiedEdit(row)"
+              >编辑</el-button
             >
             <el-button
-              type="primary"
-              icon="el-icon-circle-plus-outline"
-              @click="createEnv"
-              >新增环境</el-button
+              type="text"
+              size="mini"
+              :loading="isBusy(row, 'check')"
+              :disabled="!!busyId && !isBusy(row, 'check')"
+              @click="checkHealth(row)"
+              >检测</el-button
             >
-          </el-form-item>
-        </el-form>
-      </div>
-      <!-- 表单查询结束 -->
-    </div>
-    <div>
-      <el-row :gutter="40">
-        <el-col :span="6" v-for="(item, index) in envData" :key="index">
-          <el-card
-            shadow="always"
-            class="env-card"
-            :body-style="{ padding: '15px' }"
-          >
-            <div>
-              <span class="env-name">
-                <textView :text="item.envName" :len="20" />
-              </span>
-              <img class="env-img" :src="item.img" width="40" height="40" />
+            <el-button
+              v-if="row.envStatus == 2 || row.envStatus == 3"
+              type="text"
+              size="mini"
+              :loading="isBusy(row, 'status')"
+              :disabled="!!busyId && !isBusy(row, 'status')"
+              @click="toggleStatus(row)"
+              >{{ row.envStatus == 2 ? '停用' : '启用' }}</el-button
+            >
+            <el-button
+              type="text"
+              size="mini"
+              class="danger-link"
+              :disabled="!!busyId"
+              @click="removeEnv(row)"
+              >删除</el-button
+            >
+          </template>
+        </el-table-column>
+      </el-table>
+
+      <!-- ------------------------------------------------ 项目环境列表 -->
+      <el-table
+        v-else
+        v-loading="loading"
+        :data="list"
+        size="small"
+        class="env-table"
+        :empty-text="
+          includeArchived
+            ? '暂无项目环境'
+            : '暂无项目环境，点击右上角「新增项目环境」创建'
+        "
+      >
+        <el-table-column label="项目环境" min-width="180">
+          <template slot-scope="{ row }">
+            <div
+              class="cell-title cell-link"
+              :title="row.envName"
+              @click="openDetail(row)"
+            >
+              {{ row.envName }}
             </div>
-            <div>
-              <div class="status-icon">
-                <el-tag :type="item.envStatus | statusFormat" size="medium">{{
-                  item.envStatus | deployFormat
-                }}</el-tag>
+            <div class="cell-sub text-mono">{{ row.envCode }}</div>
+          </template>
+        </el-table-column>
+        <el-table-column label="关联统一环境" min-width="150">
+          <template slot-scope="{ row }">
+            <template v-if="row.baselineEnvName">
+              <div class="cell-title">{{ row.baselineEnvName }}</div>
+              <div v-if="row.baselineEnvCode" class="cell-sub text-mono">
+                {{ row.baselineEnvCode }}
               </div>
-              <div class="op-line">
-                <el-button
-                  icon="el-icon-edit-outline"
-                  type="text"
-                  @click="handleEdit(item)"
-                  >编辑</el-button
-                >
-                <el-button
-                  icon="el-icon-delete"
-                  type="text"
-                  @click="handleDelete(item)"
-                  >删除</el-button
-                >
-              </div>
+            </template>
+            <span v-else class="text-muted">—</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="部署类型" width="100">
+          <template slot-scope="{ row }">
+            <span v-if="row.envType" class="type-cell">{{
+              envTypeLabel(row.envType)
+            }}</span>
+            <span v-else class="text-muted">—</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="路由模式" min-width="140">
+          <template slot-scope="{ row }">
+            <el-tag
+              size="mini"
+              effect="plain"
+              :type="row.fallbackMode == 0 ? 'info' : ''"
+              >{{ fallbackModeLabel(row.fallbackMode) }}</el-tag
+            >
+          </template>
+        </el-table-column>
+        <el-table-column label="到期时间" width="164">
+          <template slot-scope="{ row }">
+            <div class="cell-mono">{{ row.expireAt || '—' }}</div>
+            <div
+              v-if="expireHint(row)"
+              class="expire-hint"
+              :class="expireHint(row).cls"
+            >
+              {{ expireHint(row).text }}
             </div>
-          </el-card>
-        </el-col>
-      </el-row>
-      <div v-if="totalSize > 10" class="page-index">
+          </template>
+        </el-table-column>
+        <el-table-column label="负责人" width="130">
+          <template slot-scope="{ row }">
+            <div class="cell-title">
+              {{ row.ownerName || row.ownerId || '—' }}
+            </div>
+            <div v-if="row.memberCount" class="cell-sub">
+              共 {{ row.memberCount }} 人
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column label="状态" width="88">
+          <template slot-scope="{ row }">
+            <el-tag size="mini" :type="envStatusTagType(row.envStatus)">{{
+              envStatusLabel(row.envStatus)
+            }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="264" align="right" fixed="right">
+          <template slot-scope="{ row }">
+            <el-button type="text" size="mini" @click="openDetail(row)"
+              >详情</el-button
+            >
+            <el-button
+              v-if="canEditProject(row)"
+              type="text"
+              size="mini"
+              :disabled="!!busyId"
+              @click="openProjectEdit(row)"
+              >编辑</el-button
+            >
+            <el-button
+              v-if="canRenewProject(row)"
+              type="text"
+              size="mini"
+              :disabled="!!busyId"
+              @click="openRenew(row)"
+              >续期</el-button
+            >
+            <el-button
+              v-if="row.envStatus == 4"
+              type="text"
+              size="mini"
+              :loading="isBusy(row, 'retry')"
+              :disabled="!!busyId && !isBusy(row, 'retry')"
+              @click="retryProvision(row)"
+              >重试</el-button
+            >
+            <el-button
+              v-if="row.envStatus == 2 || row.envStatus == 3"
+              type="text"
+              size="mini"
+              :loading="isBusy(row, 'status')"
+              :disabled="!!busyId && !isBusy(row, 'status')"
+              @click="toggleStatus(row)"
+              >{{ row.envStatus == 2 ? '停用' : '启用' }}</el-button
+            >
+            <el-button
+              v-if="row.envStatus != 5 && row.envStatus != 1"
+              type="text"
+              size="mini"
+              :loading="isBusy(row, 'archive')"
+              :disabled="!!busyId && !isBusy(row, 'archive')"
+              @click="archiveEnv(row)"
+              >归档</el-button
+            >
+            <el-button
+              v-if="row.envStatus == 5"
+              type="text"
+              size="mini"
+              class="danger-link"
+              :disabled="!!busyId"
+              @click="removeEnv(row)"
+              >删除</el-button
+            >
+          </template>
+        </el-table-column>
+      </el-table>
+
+      <div v-if="total > 0" class="pager">
         <el-pagination
           hide-on-single-page
-          :page-size="10"
-          :current-page="currentPage"
+          layout="total, prev, pager, next"
+          :total="total"
+          :page-size="size"
+          :current-page="page"
           @current-change="pageChange"
-          layout="prev, pager, next"
-          :total="totalSize"
-        >
-        </el-pagination>
+        ></el-pagination>
       </div>
-    </div>
+    </data-card>
 
-    <el-dialog
-      :title="titleName"
-      :visible.sync="showEnvDialog"
-      width="60%"
-      @close="cancellDialog"
-    >
-      <el-form
-        :model="envForm"
-        ref="envForm"
-        label-width="80px"
-        :rules="envRule"
-        size="mini"
-      >
-        <el-form-item label="环境名称" prop="envName">
-          <el-input
-            v-model="envForm.envName"
-            placeholder="请输入环境名称"
-          ></el-input>
-        </el-form-item>
-        <el-form-item label="部署类型" prop="envType">
-          <el-radio-group v-model="envForm.envType" @change="selectType">
-            <el-radio :label="1">SSH部署</el-radio>
-            <el-radio :label="2">K8S部署</el-radio>
-          </el-radio-group>
-        </el-form-item>
-        <el-form-item prop="paramList">
-          <el-form label-width="120px" size="mini">
-            <el-form-item
-              v-for="(item, index) in paramsList"
-              :key="index"
-              :label="item.name"
-            >
-              <el-input
-                :show-password="item.showPass"
-                v-model="item.value"
-                :placeholder="item.desc"
-              ></el-input>
-            </el-form-item>
-          </el-form>
-        </el-form-item>
-        <el-form-item label="环境状态" prop="envStatus">
-          <el-row>
-            <el-col :span="3">
-              <el-switch :disabled="limited" v-model="checked"></el-switch>
-            </el-col>
-            <el-col :span="6">
-              <el-button
-                type="primary"
-                icon="el-icon-refresh"
-                class="check"
-                size="mini"
-                @click="checkStatus"
-                >检测</el-button
-              >
-            </el-col>
-          </el-row>
-        </el-form-item>
-        <el-alert
-          title="检测提示"
-          description="只有通过检测才可添加环境，点击检测按钮即可开始检测"
-          type="info"
-          :closable="false"
-          show-icon
-        >
-        </el-alert>
-      </el-form>
-      <div slot="footer">
-        <el-button size="mini" @click="cancellDialog"> 取消</el-button>
-        <el-button type="primary" size="mini" @click="submit('envForm')">
-          确定</el-button
-        >
-      </div>
-    </el-dialog>
+    <unified-env-drawer
+      :visible.sync="unifiedDrawerVisible"
+      :env-data="editingUnified"
+      @saved="onListChanged"
+    ></unified-env-drawer>
+    <project-env-drawer
+      :visible.sync="projectDrawerVisible"
+      :env-data="editingProject"
+      @saved="onListChanged"
+    ></project-env-drawer>
+    <env-detail-drawer
+      :visible.sync="detailVisible"
+      :env-id="detailEnvId"
+      @edit="onDetailEdit"
+      @renew="onDetailRenew"
+      @changed="loadList"
+    ></env-detail-drawer>
+    <env-renew-dialog
+      :visible.sync="renewVisible"
+      :env="renewEnv"
+      @saved="onListChanged"
+    ></env-renew-dialog>
   </div>
 </template>
 
 <script>
-import k8sIcon from '../../assets/k8s.png'
-import sshIcon from '../../assets/ssh.png'
 import envApi from '../../http/Environment'
-import textView from '../../components/text-view.vue'
+import pageHeader from '../../components/page-header.vue'
+import dataCard from '../../components/data-card.vue'
+import unifiedEnvDrawer from './comp/env/unified-env-drawer.vue'
+import projectEnvDrawer from './comp/env/project-env-drawer.vue'
+import envDetailDrawer from './comp/env/env-detail-drawer.vue'
+import envRenewDialog from './comp/env/env-renew-dialog.vue'
+import {
+  ENV_CATEGORY,
+  ENV_STATUS,
+  envStatusLabel,
+  envStatusTagType,
+  healthLabel,
+  healthTagType,
+  envLevelLabel,
+  envTypeLabel,
+  fallbackModeLabel,
+  registryTypeLabel,
+  daysLeft,
+} from './comp/env/env-constants'
+
 export default {
+  name: 'EnvironmentPage',
   components: {
-    textView,
+    pageHeader,
+    dataCard,
+    unifiedEnvDrawer,
+    projectEnvDrawer,
+    envDetailDrawer,
+    envRenewDialog,
   },
   data() {
     return {
-      currentPage: 1,
-      totalSize: 0,
-      envData: [],
+      activeTab: 'unified',
       queryName: '',
-      showEnvDialog: false,
-      envForm: {},
-      titleName: '创建环境',
-      limited: true,
-      isEdit: false,
-      checked: false,
-      envRule: {
-        envName: [
-          { required: true, message: '请输入需求名称', trigger: 'blur' },
-          { max: 50, message: '环境名称最长50个字符', trigger: 'blur' },
-        ],
-        paramList: [
-          { required: true, validator: this.checkParam, trigger: 'blur' },
-        ],
-      },
-      sshParams: [
-        { key: 'sshIp', value: '', name: '访问IP', desc: '请输入访问ssh的IP' },
-        {
-          key: 'sshPort',
-          value: '22',
-          name: '访问端口',
-          desc: '请输入访问ssh的端口',
-        },
-        {
-          key: 'user',
-          value: '',
-          name: 'ssh用户',
-          desc: '请输入访问ssh所使用的用户',
-        },
-        {
-          key: 'password',
-          value: '',
-          name: 'ssh密码',
-          showPass: true,
-          desc: '请输入访问ssh所使用的密码',
-        },
-        {
-          key: 'remotePath',
-          value: '',
-          name: '远端路径',
-          desc: '请输入ssh远端服务的运行路径',
-        },
-      ],
-      k8sParams: [
-        {
-          key: 'apiService',
-          value: '',
-          name: 'Api服务',
-          desc: '请输入访问k8s的ApiService地址',
-        },
-        {
-          key: 'token',
-          value: '',
-          name: '访问token',
-          showPass: true,
-          desc: '请输入访问k8s的地址',
-        },
-        {
-          key: 'namespace',
-          value: '',
-          name: '命名空间',
-          desc: '请输入部署的Namespace',
-        },
-        {
-          key: 'repository',
-          value: '',
-          name: '镜像仓库',
-          desc: '请输入访问k8s镜像仓库的地址,填写后覆盖默认仓库地址',
-        },
-        {
-          key: 'secretName',
-          value: '',
-          name: 'Secret名称',
-          desc: '请输入拉取镜像的Secret名称',
-        },
-      ],
-      paramsList: [],
+      includeArchived: false,
+      page: 1,
+      size: 10,
+      total: 0,
+      loading: false,
+      list: [],
+      counts: { unified: null, project: null },
+      loadSeq: 0,
+      searchTimer: null,
+      busyId: '',
+      busyAction: '',
+      unifiedDrawerVisible: false,
+      editingUnified: null,
+      projectDrawerVisible: false,
+      editingProject: null,
+      detailVisible: false,
+      detailEnvId: '',
+      renewVisible: false,
+      renewEnv: null,
+    }
+  },
+  created() {
+    this.loadList()
+  },
+  beforeDestroy() {
+    if (this.searchTimer) {
+      clearTimeout(this.searchTimer)
+      this.searchTimer = null
     }
   },
   methods: {
-    checkParam(rule, value, callback) {
-      let msg
-      this.paramsList.forEach((e) => {
-        if (!e.value && e.key != 'repository' && e.key != 'secretName') {
-          msg = e.desc
+    envStatusLabel(status) {
+      return envStatusLabel(status)
+    },
+    envStatusTagType(status) {
+      return envStatusTagType(status)
+    },
+    healthLabel(status) {
+      return healthLabel(status)
+    },
+    healthTagType(status) {
+      return healthTagType(status)
+    },
+    envLevelLabel(level) {
+      return envLevelLabel(level)
+    },
+    envTypeLabel(type) {
+      return envTypeLabel(type)
+    },
+    fallbackModeLabel(mode) {
+      return fallbackModeLabel(mode)
+    },
+    registryTypeLabel(type) {
+      return registryTypeLabel(type)
+    },
+    paramsOf(row) {
+      let params = row ? row.envParams : null
+      if (typeof params === 'string') {
+        try {
+          params = JSON.parse(params)
+        } catch (e) {
+          params = {}
         }
-      })
-
-      if (msg) {
-        callback(new Error(msg))
-      } else {
-        callback()
       }
+      return params || {}
+    },
+    connSummary(row) {
+      const params = this.paramsOf(row)
+      if (row.envType == 2) {
+        return params.apiService || '—'
+      }
+      if (!params.sshIp) {
+        return '—'
+      }
+      const user = params.user ? params.user + '@' : ''
+      const port = params.sshPort ? ':' + params.sshPort : ''
+      return user + params.sshIp + port
+    },
+    registrySummary(row) {
+      const list = (row && row.registryList) || []
+      if (!list.length) {
+        return '未配置注册中心'
+      }
+      return (
+        '注册中心 ' +
+        list
+          .map((item) => registryTypeLabel(item && item.type))
+          .join(' / ')
+      )
+    },
+    expireHint(row) {
+      if (!row || row.envStatus == ENV_STATUS.ARCHIVED) {
+        return null
+      }
+      const days = daysLeft(row.expireAt)
+      if (days === null) {
+        return null
+      }
+      if (days < 0) {
+        return { text: '已过期', cls: 'is-danger' }
+      }
+      if (days === 0) {
+        return { text: '今天到期', cls: 'is-danger' }
+      }
+      if (days <= 3) {
+        return { text: '剩 ' + days + ' 天', cls: 'is-warning' }
+      }
+      return { text: '剩 ' + days + ' 天', cls: 'is-muted' }
+    },
+    canEditProject(row) {
+      if (!row) {
+        return false
+      }
+      if (
+        row.envStatus != ENV_STATUS.ACTIVE &&
+        row.envStatus != ENV_STATUS.DISABLED &&
+        row.envStatus != ENV_STATUS.CREATE_FAILED
+      ) {
+        return false
+      }
+      return row.canManage !== false
+    },
+    canRenewProject(row) {
+      if (!row) {
+        return false
+      }
+      if (
+        row.envStatus != ENV_STATUS.ACTIVE &&
+        row.envStatus != ENV_STATUS.DISABLED
+      ) {
+        return false
+      }
+      return row.canRenew !== false
+    },
+    loadList() {
+      const category =
+        this.activeTab === 'project'
+          ? ENV_CATEGORY.PROJECT
+          : ENV_CATEGORY.UNIFIED
+      const seq = ++this.loadSeq
+      this.loading = true
+      envApi
+        .getEnvs(
+          category,
+          this.page,
+          this.size,
+          this.queryName.trim(),
+          this.activeTab === 'project' && this.includeArchived
+        )
+        .then((res) => {
+          if (seq !== this.loadSeq) {
+            return
+          }
+          const body = res && res.data
+          let rows = []
+          let total = 0
+          if (Array.isArray(body)) {
+            rows = body
+            total = body.length
+          } else if (body && typeof body === 'object') {
+            rows = body.data || body.list || body.records || []
+            total = body.total
+          }
+          if (!Array.isArray(rows)) {
+            rows = []
+          }
+          if (total === undefined || total === null) {
+            total = rows.length
+          }
+          this.list = rows
+          this.total = Number(total) || 0
+          this.counts[this.activeTab] = this.total
+        })
+        .catch(() => {
+          // 失败提示由全局拦截器统一处理
+        })
+        .finally(() => {
+          if (seq === this.loadSeq) {
+            this.loading = false
+          }
+        })
+    },
+    refreshAll() {
+      this.loadList()
+    },
+    switchTab(tab) {
+      if (this.activeTab === tab) {
+        return
+      }
+      this.activeTab = tab
+      this.page = 1
+      this.queryName = ''
+      this.list = []
+      this.total = 0
+      if (tab === 'project') {
+        this.includeArchived = false
+      }
+      this.loadList()
+    },
+    onSearchInput() {
+      if (this.searchTimer) {
+        clearTimeout(this.searchTimer)
+      }
+      this.searchTimer = setTimeout(() => {
+        this.searchTimer = null
+        this.searchNow()
+      }, 300)
+    },
+    searchNow() {
+      if (this.searchTimer) {
+        clearTimeout(this.searchTimer)
+        this.searchTimer = null
+      }
+      this.page = 1
+      this.loadList()
     },
     pageChange(page) {
-      this.currentPage = page
-      this.getEnvs()
+      this.page = page
+      this.loadList()
     },
-    handleDelete(row) {
-      this.$confirm(`确认删除环境【${row.envName}】?`, '提示', {
-        confirmButtonText: '确定',
+    setBusy(row, action) {
+      this.busyId = action ? row.envId : ''
+      this.busyAction = action || ''
+    },
+    isBusy(row, action) {
+      return this.busyId == row.envId && this.busyAction == action
+    },
+    openCreate() {
+      if (this.activeTab === 'project') {
+        this.editingProject = null
+        this.projectDrawerVisible = true
+      } else {
+        this.editingUnified = null
+        this.unifiedDrawerVisible = true
+      }
+    },
+    openUnifiedEdit(row) {
+      if (this.busyId) {
+        return
+      }
+      this.setBusy(row, 'load')
+      envApi
+        .getEnvDetail(row.envId)
+        .then((res) => {
+          this.editingUnified = (res && res.data) || row
+          this.unifiedDrawerVisible = true
+        })
+        .catch(() => {})
+        .finally(() => {
+          this.setBusy(row, '')
+        })
+    },
+    openProjectEdit(row) {
+      if (this.busyId) {
+        return
+      }
+      this.setBusy(row, 'load')
+      envApi
+        .getEnvDetail(row.envId)
+        .then((res) => {
+          this.editingProject = (res && res.data) || row
+          this.projectDrawerVisible = true
+        })
+        .catch(() => {})
+        .finally(() => {
+          this.setBusy(row, '')
+        })
+    },
+    openDetail(row) {
+      this.detailEnvId = row.envId
+      this.detailVisible = true
+    },
+    onDetailEdit(env) {
+      if (!env) {
+        return
+      }
+      this.detailVisible = false
+      this.editingProject = env
+      this.projectDrawerVisible = true
+    },
+    onDetailRenew(env) {
+      if (!env) {
+        return
+      }
+      this.detailVisible = false
+      this.openRenew(env)
+    },
+    openRenew(row) {
+      this.renewEnv = row
+      this.renewVisible = true
+    },
+    onListChanged() {
+      this.loadList()
+    },
+    toggleStatus(row) {
+      if (this.busyId) {
+        return
+      }
+      if (row.envStatus == ENV_STATUS.ACTIVE) {
+        this.$confirm(
+          `确认停用环境【${row.envName}】？停用后该环境不可用于流水线部署。`,
+          '停用环境',
+          {
+            confirmButtonText: '确认停用',
+            cancelButtonText: '取消',
+            type: 'warning',
+          }
+        )
+          .then(() => {
+            this.doUpdateStatus(row, ENV_STATUS.DISABLED)
+          })
+          .catch(() => {})
+      } else if (row.envStatus == ENV_STATUS.DISABLED) {
+        this.doUpdateStatus(row, ENV_STATUS.ACTIVE)
+      }
+    },
+    doUpdateStatus(row, targetStatus) {
+      this.setBusy(row, 'status')
+      envApi
+        .updateEnvStatus(row.envId, targetStatus)
+        .then((res) => {
+          if (res && res.data === false) {
+            this.$notify.warning(
+              targetStatus == ENV_STATUS.ACTIVE
+                ? '启用环境失败'
+                : '停用环境失败'
+            )
+            return
+          }
+          this.$notify.success(
+            targetStatus == ENV_STATUS.ACTIVE ? '环境已启用' : '环境已停用'
+          )
+          this.loadList()
+        })
+        .catch(() => {})
+        .finally(() => {
+          this.setBusy(row, '')
+        })
+    },
+    checkHealth(row) {
+      if (this.busyId) {
+        return
+      }
+      this.setBusy(row, 'check')
+      envApi
+        .checkHealth(row.envId)
+        .then((res) => {
+          const data = res && res.data
+          let healthy = true
+          let message = ''
+          if (data && typeof data === 'object') {
+            healthy = data.healthy !== false
+            message = data.message || ''
+          } else if (data === false) {
+            healthy = false
+          }
+          if (healthy) {
+            this.$notify.success(message || '环境检测通过')
+          } else {
+            this.$notify.warning(message || '环境检测未通过')
+          }
+          this.loadList()
+        })
+        .catch(() => {})
+        .finally(() => {
+          this.setBusy(row, '')
+        })
+    },
+    retryProvision(row) {
+      if (this.busyId) {
+        return
+      }
+      this.setBusy(row, 'retry')
+      envApi
+        .retryProvision(row.envId)
+        .then((res) => {
+          if (res && res.data === false) {
+            this.$notify.warning('重试请求未被受理')
+            return
+          }
+          this.$notify.success('已提交重试，正在重新准备环境资源')
+          this.loadList()
+        })
+        .catch(() => {})
+        .finally(() => {
+          this.setBusy(row, '')
+        })
+    },
+    archiveEnv(row) {
+      if (this.busyId) {
+        return
+      }
+      this.$confirm(
+        `确认归档项目环境【${row.envName}】？归档后将立即回收 K8s namespace、SSH 目录与进程、注册视图，环境不可恢复（部署记录保留）。`,
+        '归档项目环境',
+        {
+          confirmButtonText: '确认归档',
+          cancelButtonText: '取消',
+          type: 'warning',
+        }
+      )
+        .then(() => {
+          this.setBusy(row, 'archive')
+          envApi
+            .archiveEnv(row.envId)
+            .then((res) => {
+              if (res && res.data === false) {
+                this.$notify.warning('归档请求未被受理')
+                return
+              }
+              this.$notify.success('项目环境已归档')
+              this.loadList()
+              if (this.detailVisible && this.detailEnvId == row.envId) {
+                this.detailVisible = false
+              }
+            })
+            .catch(() => {})
+            .finally(() => {
+              this.setBusy(row, '')
+            })
+        })
+        .catch(() => {})
+    },
+    removeEnv(row) {
+      if (this.busyId) {
+        return
+      }
+      const label = this.activeTab === 'project' ? '已归档项目环境' : '统一环境'
+      this.$confirm(`确认删除${label}【${row.envName}】？删除后不可恢复。`, '删除环境', {
+        confirmButtonText: '确认删除',
         cancelButtonText: '取消',
         type: 'warning',
-      }).then(() => {
-        envApi.deleteEnv(row.envId).then((res) => {
-          if (res.data) {
-            this.$notify.success('删除环境成功')
-            this.getEnvs()
-          } else {
-            this.$notify.error('删除环境失败')
-          }
+      })
+        .then(() => {
+          this.setBusy(row, 'delete')
+          envApi
+            .deleteEnv(row.envId)
+            .then((res) => {
+              if (res && res.data === false) {
+                this.$notify.warning('删除环境失败')
+                return
+              }
+              this.$notify.success('环境已删除')
+              if (this.list.length === 1 && this.page > 1) {
+                this.page -= 1
+              }
+              this.loadList()
+            })
+            .catch(() => {})
+            .finally(() => {
+              this.setBusy(row, '')
+            })
         })
-      })
+        .catch(() => {})
     },
-    handleEdit(row) {
-      this.showEnvDialog = true
-      this.isEdit = true
-      this.titleName = '修改环境'
-      this.paramsList = this.translate(row)
-      this.limited = row.envStatus == 2
-      this.envForm = JSON.parse(JSON.stringify(row))
-      this.checked = row.envStatus == 1
-    },
-    translate(data) {
-      let params = JSON.parse(data.envParams)
-      let array = []
-      if (data.envType == 1) {
-        array = JSON.parse(JSON.stringify(this.sshParams))
-      }
-      if (data.envType == 2) {
-        array = JSON.parse(JSON.stringify(this.k8sParams))
-      }
-      this.setValue(array, params)
-      return array
-    },
-    setValue(array, data) {
-      array.forEach((e) => {
-        let value = data[e.key]
-        if (value) {
-          e.value = value
-        }
-      })
-    },
-    submit(formName) {
-      this.$refs[formName].validate((valid) => {
-        if (!valid) {
-          return false
-        }
-        if (!this.checked) {
-          this.$notify({
-            title: '提示',
-            message: '请先检查环境状态,检查通过才可添加环境',
-            type: 'warning',
-          })
-          return
-        }
-        let data = this.envForm
-        let param = {}
-        this.paramsList.forEach((e) => {
-          param[e.key] = e.value
-        })
-        data.envParams = JSON.stringify(param)
-        data.envStatus = 2
-        if (this.checked) {
-          data.envStatus = 1
-        }
-        if (this.isEdit) {
-          envApi.updateEnv(data).then((res) => {
-            if (res.data) {
-              this.$notify.success('修改环境成功')
-              this.cancellDialog()
-              this.getEnvs()
-            } else {
-              this.$notify.error('修改环境失败')
-            }
-          })
-          return
-        }
-
-        envApi.createEnv(data).then((res) => {
-          if (res.data) {
-            this.$notify.success('添加环境成功')
-            this.cancellDialog()
-            this.getEnvs()
-          } else {
-            this.$notify.error('添加环境失败')
-          }
-        })
-      })
-    },
-    cancellDialog() {
-      this.showEnvDialog = false
-      this.envForm = {}
-      this.checked = false
-      this.paramsList = []
-    },
-    selectType(type) {
-      this.paramsList = []
-      if (type == 1) {
-        this.paramsList = JSON.parse(JSON.stringify(this.sshParams))
-      }
-
-      if (type == 2) {
-        this.paramsList = JSON.parse(JSON.stringify(this.k8sParams))
-      }
-    },
-    getEnvs() {
-      this.envData = []
-      envApi.getEnvs(this.currentPage, 10, this.queryName).then((res) => {
-        if (!res.data.data) {
-          return
-        }
-        res.data.data.forEach((element) => {
-          element.configList = this.translate(element)
-          if (element.envType == 1) {
-            element.img = sshIcon
-          }
-          if (element.envType == 2) {
-            element.img = k8sIcon
-          }
-          this.envData.push(element)
-        })
-        this.totalSize = res.data.total
-      })
-    },
-    checkStatus() {
-      let data = {}
-      this.paramsList.forEach((e) => {
-        data[e.key] = e.value
-      })
-      envApi.checkEnv(this.envForm.envType, data).then((res) => {
-        if (res.data) {
-          this.$notify.success('环境检查成功')
-          this.limited = false
-          this.checked = true
-        } else {
-          this.checked = false
-          this.limited = true
-          let msg = '请检查远程访问地址IP、端口、远程用户名与密码是否正确'
-          if (this.envForm.envType == 2) {
-            msg = '请检查K8S访问地址、token权限、命名空间名称是否正确'
-          }
-          this.$notify({
-            title: '环境状态检测失败',
-            message: msg,
-            type: 'warning',
-          })
-        }
-      })
-    },
-    startQuery() {
-      this.getEnvs()
-    },
-    createEnv() {
-      this.showEnvDialog = true
-      this.envForm = { envType: 1 }
-      this.selectType(1)
-      this.limited = true
-      this.isEdit = false
-      this.titleName = '创建环境'
-    },
-  },
-  created() {
-    this.getEnvs()
   },
 }
 </script>
 
-<style scoped>
-.title {
-  margin: 10px;
-}
-.check {
-  margin-left: 20px;
-}
-.content {
-  margin: 10px;
-}
-.env-name {
-  vertical-align: middle;
-  line-height: 50px;
-
-  color: var(--wd-text-1);
-  font-weight: 900;
-  font-size: 18px;
+<style lang="less" scoped>
+.card-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 54px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--wd-border);
 }
 
-.env-name i {
-  margin-left: 10px;
+.spacer {
+  flex: 1;
 }
-.env-img {
-  float: right;
-  margin-right: 20px;
+
+.tab-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--wd-border);
+  border-radius: var(--wd-radius-sm);
+  background: var(--wd-surface-2);
 }
-.status-icon {
-  float: right;
-  margin-right: 20px;
-}
-.config-line {
-  color: var(--wd-text-3);
-  font-weight: 500;
-  margin: 2px;
-}
-.env-card {
-  height: 150px;
-  overflow: hidden;
-  margin: 10px;
+
+.tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 12px;
+  border: none;
+  border-radius: var(--wd-radius-xs);
+  background: transparent;
+  color: var(--wd-text-2);
+  font-family: inherit;
+  font-size: 12.5px;
   cursor: pointer;
+  transition: color 0.16s ease, background 0.16s ease;
+
+  i {
+    font-size: 13px;
+  }
+
+  &:hover {
+    color: var(--wd-text-1);
+    background: var(--wd-overlay-hover);
+  }
+
+  &.is-active {
+    color: var(--wd-brand-hover);
+    background: var(--wd-brand-soft);
+    box-shadow: inset 0 0 0 1px var(--wd-brand-ring);
+  }
 }
-.op-line {
-  margin-top: 20px;
+
+.tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--wd-surface-3);
+  color: var(--wd-text-3);
+  font-size: 11px;
 }
-.page-index {
-  margin-top: 20px;
+
+.tab-btn.is-active .tab-count {
+  background: var(--wd-brand-soft);
+  color: var(--wd-brand-hover);
+}
+
+.archive-switch ::v-deep .el-switch__label {
+  font-size: 12.5px;
+  color: var(--wd-text-2);
+}
+
+.archive-switch ::v-deep .el-switch__label.is-active {
+  color: var(--wd-brand-hover);
+}
+
+.env-search {
+  width: 240px;
+}
+
+.cell-title {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--wd-text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cell-link {
+  cursor: pointer;
+
+  &:hover {
+    color: var(--wd-brand-hover);
+  }
+}
+
+.cell-sub {
+  margin-top: 1px;
+  font-size: 11px;
+  color: var(--wd-text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cell-mono {
+  font-family: var(--wd-font-mono);
+  font-size: 12px;
+  color: var(--wd-text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.type-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  color: var(--wd-text-2);
+
+  i {
+    font-size: 13px;
+  }
+}
+
+.expire-hint {
+  margin-top: 1px;
+  font-size: 11px;
+
+  &.is-danger {
+    color: var(--wd-danger);
+    font-weight: 500;
+  }
+
+  &.is-warning {
+    color: var(--wd-warning);
+  }
+
+  &.is-muted {
+    color: var(--wd-text-3);
+  }
+}
+
+.danger-link {
+  color: var(--wd-danger) !important;
 }
 </style>

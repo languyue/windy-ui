@@ -239,6 +239,13 @@
             </div>
             <div class="detail-head__actions">
               <el-button
+                v-if="detailFullscreen"
+                size="small"
+                icon="el-icon-setting"
+                @click="showGlobalEnv"
+                >全局变量</el-button
+              >
+              <el-button
                 size="small"
                 class="detail-fullscreen-btn"
                 :type="detailFullscreen ? 'primary' : ''"

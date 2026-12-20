@@ -18,27 +18,69 @@
         </el-checkbox>
       </div>
 
+      <div class="fie__usage" :title="usageTip">
+        <template v-if="compareItem.showCustom">
+          <span class="fie__usage-item">
+            <span class="fie__usage-label">OGNL 表达式</span>
+            <code>${status} == 1</code>
+          </span>
+        </template>
+        <template v-else>
+          <span class="fie__usage-item">
+            <span class="fie__usage-label">比较参数</span>
+            <code>${变量名}</code>
+          </span>
+          <span class="fie__usage-item">
+            <span class="fie__usage-label">期望值</span>
+            <code>${变量名}</code>
+          </span>
+        </template>
+        <span class="fie__usage-item">
+          <span class="fie__usage-label">全局变量</span>
+          <code>$</code>
+          <span>联想</span>
+        </span>
+      </div>
+
       <div class="fie__cond">
-        <el-input
+        <el-autocomplete
           v-if="compareItem.showCustom"
           class="fie__custom-input"
           size="mini"
           :disabled="!isEdit"
           v-model="condition"
-          placeholder="请输入 ongl 表达式"
+          placeholder="请输入 OGNL 表达式，如 ${status} == 1"
+          :fetch-suggestions="fetchCustomVariables"
           @input="notifyCustom"
+          @select="onCustomVariableSelect"
           @pointerdown.stop.native
-        />
+        >
+          <template slot-scope="{ item }">
+            <div class="fie__var-option">
+              <span class="fie__var-option-name">{{ item.value }}</span>
+              <span class="fie__var-option-tag">全局变量</span>
+            </div>
+          </template>
+        </el-autocomplete>
         <template v-else>
-          <el-input
+          <el-autocomplete
             class="fie__key"
             size="mini"
             :disabled="!isEdit"
             v-model="compareItem.compareKey"
+            placeholder="上下文变量，如 ${status}"
+            :fetch-suggestions="fetchKeyVariables"
             @input="notifyCompare"
+            @select="onKeyVariableSelect"
             @pointerdown.stop.native
-            placeholder="请输入比较参数"
-          />
+          >
+            <template slot-scope="{ item }">
+              <div class="fie__var-option">
+                <span class="fie__var-option-name">{{ item.value }}</span>
+                <span class="fie__var-option-tag">全局变量</span>
+              </div>
+            </template>
+          </el-autocomplete>
           <el-select
             class="fie__op"
             size="mini"
@@ -64,16 +106,25 @@
             v-model="compareItem.propertyKey"
             placeholder="比较的属性Key"
           />
-          <el-input
+          <el-autocomplete
             v-if="compareItem.operator != 'not_null'"
             class="fie__expect"
             size="mini"
             :disabled="!isEdit"
-            @input="notifyCompare"
-            @pointerdown.stop.native
             v-model="compareItem.expectValue"
-            placeholder="请输入期望值"
-          />
+            placeholder="期望值，支持 ${变量}"
+            :fetch-suggestions="fetchExpectVariables"
+            @input="notifyCompare"
+            @select="onExpectVariableSelect"
+            @pointerdown.stop.native
+          >
+            <template slot-scope="{ item }">
+              <div class="fie__var-option">
+                <span class="fie__var-option-name">{{ item.value }}</span>
+                <span class="fie__var-option-tag">全局变量</span>
+              </div>
+            </template>
+          </el-autocomplete>
         </template>
       </div>
     </div>
@@ -150,7 +201,16 @@ export default {
         expectValue: undefined,
       },
       caseId: '',
+      pendingVarToken: null,
     }
+  },
+  computed: {
+    usageTip() {
+      if (this.compareItem.showCustom) {
+        return '自定义条件使用 OGNL 表达式，如 ${status} == 1，结果为 true 时执行分支；输入 $ 可联想当前测试集的全局变量'
+      }
+      return '比较参数与期望值统一使用 ${变量名}：比较参数如 ${status}（读取全局变量或前序步骤写入的变量），期望值执行时替换为实际值；输入 $ 可联想当前测试集的全局变量'
+    },
   },
   watch: {
     case(val) {
@@ -160,6 +220,116 @@ export default {
   methods: {
     getPasteList() {
       return this.points
+    },
+    getGlobalVariableNames() {
+      const caseId = this.caseId || this.case
+      const contextMap =
+        (this.$store && this.$store.state && this.$store.state.caseContext) ||
+        {}
+      const list = contextMap[caseId]
+      if (!Array.isArray(list)) {
+        return []
+      }
+      return list.filter(
+        (name) => typeof name === 'string' && name.trim() !== ''
+      )
+    },
+    getVariableToken(value) {
+      if (!value) {
+        return { start: 0, end: 0, query: '' }
+      }
+      // 统一使用 ${变量} 格式，同时兼容输入中未闭合的 ${变量 与旧格式 $变量
+      const regex = /\$(\{?)([^${}\s]*)$/
+      const match = regex.exec(value)
+      if (!match) {
+        return null
+      }
+      return {
+        start: match.index,
+        end: value.length,
+        query: match[2] || '',
+      }
+    },
+    buildVariableSuggestions(field, queryString, cb) {
+      const value = typeof queryString === 'string' ? queryString : ''
+      const globalNames = this.getGlobalVariableNames()
+      const isExactVariable =
+        !!value &&
+        globalNames.some(
+          (name) =>
+            '${' + name + '}' === value || '$' + name === value
+        )
+      // 已完整选中某个变量时再次聚焦，展示全部变量以便直接切换
+      const token = isExactVariable
+        ? { start: 0, end: value.length, query: '' }
+        : this.getVariableToken(value)
+      if (!token) {
+        if (this.pendingVarToken && this.pendingVarToken.field === field) {
+          this.pendingVarToken = null
+        }
+        cb([])
+        return
+      }
+      const keyword = token.query.toLowerCase()
+      const names = globalNames.filter((name) => {
+        if (!keyword) {
+          return true
+        }
+        return name.toLowerCase().indexOf(keyword) !== -1
+      })
+      this.pendingVarToken = {
+        field: field,
+        value: value,
+        token: token,
+      }
+      cb(names.map((name) => ({ value: '${' + name + '}' })))
+    },
+    fetchKeyVariables(queryString, cb) {
+      this.buildVariableSuggestions('compareKey', queryString, cb)
+    },
+    fetchExpectVariables(queryString, cb) {
+      this.buildVariableSuggestions('expectValue', queryString, cb)
+    },
+    fetchCustomVariables(queryString, cb) {
+      this.buildVariableSuggestions('custom', queryString, cb)
+    },
+    applyVariableSelection(field, item, done) {
+      const pending = this.pendingVarToken
+      if (!pending || pending.field !== field || !item) {
+        return
+      }
+      const source = pending.value || ''
+      const inserted = item.value || ''
+      const nextValue =
+        source.slice(0, pending.token.start) +
+        inserted +
+        source.slice(pending.token.end)
+      this.pendingVarToken = null
+      if (field === 'custom') {
+        this.condition = nextValue
+      } else if (field === 'compareKey') {
+        this.compareItem.compareKey = nextValue
+      } else if (field === 'expectValue') {
+        this.compareItem.expectValue = nextValue
+      }
+      if (done) {
+        done()
+      }
+    },
+    onKeyVariableSelect(item) {
+      this.applyVariableSelection('compareKey', item, () =>
+        this.notifyCompare()
+      )
+    },
+    onExpectVariableSelect(item) {
+      this.applyVariableSelection('expectValue', item, () =>
+        this.notifyCompare()
+      )
+    },
+    onCustomVariableSelect(item) {
+      this.applyVariableSelection('custom', item, () =>
+        this.notifyCustom()
+      )
     },
     isArrayMatch(operator) {
       return operator == 'array_item_match' || operator == 'none_item_match'
@@ -172,7 +342,7 @@ export default {
         operator: compareItem.operator,
         expectValue: compareItem.expectValue,
       }
-      if (compareItem.propertyKey) {
+      if (this.isArrayMatch(compareItem.operator) && compareItem.propertyKey) {
         condition.expectValue = `{${compareItem.propertyKey}}${compareItem.expectValue ||
           ''}`
       }
@@ -197,8 +367,8 @@ export default {
         return null
       }
       let result = {}
-      // 使用正则匹配方括号中的内容
-      const regex = /\{(.*?)\}(.*)/
+      // 仅匹配开头的 {属性Key} 前缀，避免把 ${变量名} 误解析为属性Key
+      const regex = /^\{([^}]*)\}([\s\S]*)/
       const match = input.match(regex)
       if (!match) {
         return null
@@ -257,6 +427,7 @@ export default {
           },
           featureId: e.featureId || this.executeData.featureId,
           pointId: e.pointId,
+          templateId: e.templateId,
           description: e.description,
           randomId: e.randomId,
           compareDefine: e.compareDefine,
@@ -312,6 +483,7 @@ export default {
           relatedId: executorUnit.relatedId,
           featureId: point.featureId,
           pointId: point.pointId,
+          templateId: point.templateId,
           writeType: '1',
           executeType: point.executeType,
           compareDefine: point.compareDefine,
@@ -336,10 +508,12 @@ export default {
       } catch (e) {
         // 条件内容不是合法 JSON 时保持空条件
       }
-      let splitResult = this.parseCompare(this.compareItem.expectValue)
-      if (splitResult) {
-        this.compareItem.propertyKey = splitResult.propertyKey
-        this.compareItem.expectValue = splitResult.expectValue
+      if (this.isArrayMatch(this.compareItem.operator)) {
+        let splitResult = this.parseCompare(this.compareItem.expectValue)
+        if (splitResult) {
+          this.compareItem.propertyKey = splitResult.propertyKey
+          this.compareItem.expectValue = splitResult.expectValue
+        }
       }
     } else if (this.data.method) {
       // service 为空且 method 有值时视为自定义条件
@@ -404,6 +578,66 @@ export default {
 .fie__hint {
   color: var(--wd-text-3);
   font-size: 11.5px;
+}
+
+.fie__usage {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 5px 8px;
+  border: 1px solid var(--wd-border);
+  border-radius: var(--wd-radius-xs);
+  background: var(--wd-surface-2);
+  color: var(--wd-text-3);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.fie__usage-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.fie__usage-label {
+  color: var(--wd-text-3);
+}
+
+.fie__usage code {
+  padding: 1px 5px;
+  border: 1px solid var(--wd-border);
+  border-radius: 4px;
+  background: var(--wd-surface);
+  color: var(--wd-text-1);
+  font-family: var(--wd-font-mono);
+  font-size: 10.5px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.fie__var-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.fie__var-option-name {
+  color: var(--wd-text-1);
+  font-family: var(--wd-font-mono);
+  font-size: 12px;
+}
+
+.fie__var-option-tag {
+  flex: none;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--wd-brand-soft);
+  color: var(--wd-brand-hover);
+  font-size: 10px;
+  line-height: 16px;
 }
 
 .fie__custom-toggle {

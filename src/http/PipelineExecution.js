@@ -20,6 +20,9 @@ export default {
       if (data.status) {
         query.push(`status=${data.status}`)
       }
+      if (data.artifactVersion) {
+        query.push(`artifactVersion=${encodeURIComponent(data.artifactVersion)}`)
+      }
       let url = `/v1/devops/pipeline/histories?${query.join('&')}`
       http
         .get(url)
@@ -45,11 +48,29 @@ export default {
         })
     })
   },
-  // body 可选：{ serviceId, branch, paramList }；不传时后端沿用 git_bind 的默认分支
-  // 系统流水线（预发/生产）多个服务共用，必须传 serviceId 以定位该服务的参数覆盖
+  // body 分阶段契约：
+  //   dev 阶段：{ serviceId, branch, paramList }
+  //     paramList 仅发布流水线需要 tagName/version
+  //     制品归档由流水线编排中的制品上传节点（ARTIFACT）完成，运行参数不再指定测试/发布
+  //   预发/生产阶段：{ serviceId, artifactId }（禁止 branch / tagName / version 直发）
   runPipeline(pipelineId, data) {
     return new Promise((resolve, reject) => {
       let url = `/v1/devops/pipeline/${pipelineId}`
+      http
+        .post(url, data || {})
+        .then((res) => {
+          resolve(res)
+        })
+        .catch((e) => {
+          reject(e)
+        })
+    })
+  },
+  // 回滚 / 重新部署到指定制品：POST /v1/devops/pipeline/{serviceId}/rollback
+  // body: { stage: 'staging' | 'prod', artifactId | deploymentId }
+  rollbackPipeline(serviceId, data) {
+    return new Promise((resolve, reject) => {
+      let url = `/v1/devops/pipeline/${serviceId}/rollback`
       http
         .post(url, data || {})
         .then((res) => {
@@ -65,6 +86,20 @@ export default {
       let url = `/v1/devops/pipeline/${historyId}/pause`
       http
         .put(url)
+        .then((res) => {
+          resolve(res)
+        })
+        .catch((e) => {
+          reject(e)
+        })
+    })
+  },
+  // 重试失败的流水线记录：从失败节点开始继续执行
+  retryPipelineHistory(historyId) {
+    return new Promise((resolve, reject) => {
+      let url = `/v1/devops/pipeline/histories/${historyId}/retry`
+      http
+        .post(url)
         .then((res) => {
           resolve(res)
         })

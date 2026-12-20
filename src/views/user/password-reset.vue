@@ -35,7 +35,7 @@
             v-model="resetForm.newPassword"
             show-password
             autocomplete="off"
-            placeholder="新密码（至少 6 位）"
+            placeholder="新密码（8 位以上，含大小写字母、数字、特殊字符中 3 类）"
             prefix-icon="el-icon-key"
           ></el-input>
         </el-form-item>
@@ -62,10 +62,32 @@
   </div>
 </template>
 <script>
-import cookies from 'js-cookie'
 import userApi from '../../http/User'
+import { clearSession } from '../../lib/http'
 export default {
   data() {
+    const validateStrength = (rule, value, callback) => {
+      if (!value) {
+        callback(new Error('请输入新密码'))
+        return
+      }
+      if (value.length < 8 || value.length > 64) {
+        callback(new Error('密码长度需为 8~64 位'))
+        return
+      }
+      let classes = 0
+      if (/[A-Z]/.test(value)) classes++
+      if (/[a-z]/.test(value)) classes++
+      if (/[0-9]/.test(value)) classes++
+      if (/[^A-Za-z0-9]/.test(value)) classes++
+      if (classes < 3) {
+        callback(
+          new Error('密码需包含大写字母、小写字母、数字、特殊字符中的至少 3 类')
+        )
+        return
+      }
+      callback()
+    }
     const validateConfirm = (rule, value, callback) => {
       if (value !== this.resetForm.newPassword) {
         callback(new Error('两次输入的新密码不一致'))
@@ -82,7 +104,7 @@ export default {
         oldPassword: [{ required: true, message: '请输入原密码', trigger: 'blur' }],
         newPassword: [
           { required: true, message: '请输入新密码', trigger: 'blur' },
-          { min: 6, message: '密码最少6位', trigger: 'blur' },
+          { validator: validateStrength, trigger: 'blur' },
         ],
         confirmPassword: [
           { required: true, message: '请再次输入新密码', trigger: 'blur' },
@@ -117,7 +139,7 @@ export default {
               return
             }
             // 后端会吊销当前会话，改完密码必须重新登录
-            cookies.remove('token')
+            clearSession()
             this.$notify.success('修改密码成功，请使用新密码重新登录')
             this.$router.replace('/login')
           })

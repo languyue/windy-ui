@@ -3,6 +3,20 @@
     <div class="history-bar">
       <span class="history-bar__count">共 {{ historyData.length }} 条记录</span>
       <div class="history-bar__actions">
+        <template v-if="selectedRows.length">
+          <span class="history-bar__selected"
+            >已选 {{ selectedRows.length }} 条</span
+          >
+          <el-button
+            type="danger"
+            plain
+            size="mini"
+            icon="el-icon-delete"
+            :loading="batchDeleting"
+            @click="batchDeleteHistory"
+            >批量删除</el-button
+          >
+        </template>
         <el-button size="mini" icon="el-icon-refresh" @click="refreshRecords"
           >刷新</el-button
         >
@@ -17,11 +31,14 @@
       </div>
     </div>
     <el-table
+      ref="historyTable"
       :data="historyData"
       size="mini"
       style="width: 100%"
       :height="$tableHeight"
+      @selection-change="handleSelectionChange"
     >
+      <el-table-column type="selection" width="48"></el-table-column>
       <el-table-column prop="featureName" label="用例" min-width="160">
         <template slot-scope="scope">
           <textview :text="scope.row.featureName" :len="15" />
@@ -215,6 +232,7 @@ export default {
     feature: {
       handler(val) {
         this.featureId = val || ''
+        this.resetSelection()
         if (this.featureId) {
           this.getFeatureHistory(this.featureId)
         } else {
@@ -226,6 +244,7 @@ export default {
     task: {
       handler(val) {
         this.taskId = val || ''
+        this.resetSelection()
         if (this.taskId) {
           this.getTaskHistories(this.taskId)
         } else {
@@ -254,6 +273,8 @@ export default {
       recordsLoading: false,
       recordsError: false,
       detailSeq: 0,
+      selectedRows: [],
+      batchDeleting: false,
     }
   },
   computed: {
@@ -319,6 +340,7 @@ export default {
       }
       taskApi.getTaskHistories(recordId).then((res) => {
         this.historyData = Array.isArray(res.data) ? res.data : []
+        this.resetSelection()
       })
     },
     startDebug() {
@@ -395,6 +417,7 @@ export default {
       this.historyData = []
       featureApi.getFeatureHistory(featureId).then((res) => {
         this.historyData = Array.isArray(res.data) ? res.data : []
+        this.resetSelection()
       })
     },
     getExecuteRecords(historyId) {
@@ -456,6 +479,51 @@ export default {
       this.showDrawer = true
       this.getExecuteRecords(this.selectHistoryId)
     },
+    handleSelectionChange(rows) {
+      this.selectedRows = Array.isArray(rows) ? rows : []
+    },
+    resetSelection() {
+      this.selectedRows = []
+      if (this.$refs.historyTable) {
+        this.$refs.historyTable.clearSelection()
+      }
+    },
+    batchDeleteHistory() {
+      if (!this.selectedRows.length || this.batchDeleting) {
+        return
+      }
+      const historyIds = this.selectedRows
+        .map((item) => item && item.historyId)
+        .filter((historyId) => !!historyId)
+      if (!historyIds.length) {
+        return
+      }
+      this.$confirm(
+        `确认删除选中的 ${historyIds.length} 条执行历史记录？删除后不可恢复。`,
+        '批量删除',
+        {
+          confirmButtonText: '确认删除',
+          cancelButtonText: '取消',
+          type: 'warning',
+        }
+      )
+        .then(() => {
+          this.batchDeleting = true
+          return featureApi
+            .batchDeleteHistory(historyIds)
+            .then(() => {
+              this.$notify.success(
+                `已删除 ${historyIds.length} 条执行历史记录`
+              )
+              this.resetSelection()
+              this.refreshRecords()
+            })
+            .finally(() => {
+              this.batchDeleting = false
+            })
+        })
+        .catch(() => {})
+    },
     deleteHistory(row) {
       if (!row) {
         return
@@ -481,6 +549,10 @@ export default {
 .history-bar__count {
   font-size: 12px;
   color: var(--wd-text-3);
+}
+.history-bar__selected {
+  font-size: 12px;
+  color: var(--wd-text-2);
 }
 .history-bar__actions {
   display: flex;

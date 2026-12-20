@@ -110,13 +110,15 @@
             <div v-loading="userLoading" class="org-tab">
               <div class="org-tab__bar">
                 <span class="org-tab__hint">该组织下的成员账号</span>
-                <el-button
-                  type="primary"
-                  size="mini"
-                  icon="el-icon-plus"
-                  @click="clickUser"
-                  >添加用户</el-button
-                >
+                <div class="org-tab__actions">
+                  <el-button
+                    type="primary"
+                    size="mini"
+                    icon="el-icon-plus"
+                    @click="clickUser"
+                    >添加用户</el-button
+                  >
+                </div>
               </div>
               <el-table
                 class="access-table"
@@ -146,8 +148,46 @@
                     scope.row.createTime | dateFormat
                   }}</template>
                 </el-table-column>
-                <el-table-column label="操作" width="210">
+                <el-table-column label="状态" min-width="120">
                   <template slot-scope="scope">
+                    <span class="user-badge" :class="userStatusClass(scope.row)">{{
+                      userStatusLabel(scope.row)
+                    }}</span>
+                    <span
+                      v-if="scope.row.mfaEnabled"
+                      class="user-badge is-mfa"
+                      >MFA</span
+                    >
+                  </template>
+                </el-table-column>
+                <el-table-column label="最后登录" min-width="190">
+                  <template slot-scope="scope">
+                    <div v-if="scope.row.lastLoginTime" class="user-login">
+                      <span class="user-login__time">{{
+                        formatTime(scope.row.lastLoginTime)
+                      }}</span>
+                      <span class="user-login__ip">{{
+                        scope.row.lastLoginIp || '-'
+                      }}</span>
+                    </div>
+                    <span v-else class="text-muted">从未登录</span>
+                  </template>
+                </el-table-column>
+                <el-table-column label="操作" width="270">
+                  <template slot-scope="scope">
+                    <el-button
+                      type="text"
+                      size="mini"
+                      @click="openUserSessions(scope.row)"
+                      >会话</el-button
+                    >
+                    <el-button
+                      v-if="scope.row.locked"
+                      type="text"
+                      size="mini"
+                      @click="unlockUser(scope.row)"
+                      >解锁</el-button
+                    >
                     <el-button
                       type="text"
                       size="mini"
@@ -436,7 +476,7 @@
         <el-form-item label="密码">
           <el-input
             v-model="userForm.password"
-            placeholder="请输入用户密码"
+            placeholder="至少 8 位，含大小写字母、数字、特殊字符中 3 类"
             show-password
             autocomplete="new-password"
           />
@@ -540,6 +580,131 @@
         >
       </span>
     </el-dialog>
+
+    <!-- 管理员：查看并强制下线指定用户的登录会话 -->
+    <el-dialog
+      :title="'登录会话 - ' + (sessionUser.userName || '')"
+      :visible.sync="showSessionDialog"
+      width="880px"
+      custom-class="access-dialog"
+      :close-on-click-modal="false"
+      @close="closeSessionDialog"
+    >
+      <div class="session-bar">
+        <span class="org-tab__hint">
+          查看该用户当前有效的登录设备与 IP，强制下线属于敏感操作，需要输入管理员登录密码确认
+        </span>
+        <div class="org-tab__actions">
+          <el-button size="mini" icon="el-icon-refresh" @click="loadUserSessions"
+            >刷新</el-button
+          >
+          <el-button
+            size="mini"
+            type="danger"
+            plain
+            :disabled="!userSessions.length"
+            @click="revokeAllUserSessions"
+            >全部下线</el-button
+          >
+        </div>
+      </div>
+      <el-table
+        class="access-table"
+        :data="userSessions"
+        size="mini"
+        style="width: 100%"
+        v-loading="userSessionsLoading"
+      >
+        <el-table-column label="设备" min-width="190">
+          <template slot-scope="scope">
+            <div class="user-session-device" :title="scope.row.userAgent || ''">
+              <span>{{ deviceLabel(scope.row.userAgent, scope.row.loginType) }}</span>
+              <span v-if="scope.row.current" class="user-badge is-mfa">当前</span>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column label="登录 IP" min-width="120">
+          <template slot-scope="scope">{{ scope.row.loginIp || '-' }}</template>
+        </el-table-column>
+        <el-table-column label="登录方式" min-width="90">
+          <template slot-scope="scope">{{
+            loginTypeLabel(scope.row.loginType)
+          }}</template>
+        </el-table-column>
+        <el-table-column label="登录时间" min-width="150">
+          <template slot-scope="scope">{{
+            formatTime(scope.row.createTime)
+          }}</template>
+        </el-table-column>
+        <el-table-column label="最近活跃" min-width="150">
+          <template slot-scope="scope">{{
+            formatTime(scope.row.lastAccessTime)
+          }}</template>
+        </el-table-column>
+        <el-table-column label="失效时间" min-width="150">
+          <template slot-scope="scope">{{
+            formatTime(scope.row.expireTime)
+          }}</template>
+        </el-table-column>
+        <el-table-column label="操作" width="86">
+          <template slot-scope="scope">
+            <el-button
+              type="text"
+              size="mini"
+              class="access-danger-btn"
+              @click="forceOffline(scope.row)"
+              >强制下线</el-button
+            >
+          </template>
+        </el-table-column>
+        <template slot="empty">
+          <div class="access-empty">
+            <span class="access-empty__icon"><i class="el-icon-monitor"></i></span>
+            <p class="access-empty__title">暂无有效会话</p>
+            <p class="access-empty__desc">该用户当前没有在线登录会话</p>
+          </div>
+        </template>
+      </el-table>
+    </el-dialog>
+
+    <!-- 临时密码一次性展示 -->
+    <el-dialog
+      title="临时密码"
+      :visible.sync="showTempPasswordDialog"
+      width="500px"
+      custom-class="access-dialog"
+      :close-on-click-modal="false"
+      @close="closeTempPassword"
+    >
+      <div class="temp-pwd-tip">
+        <i class="el-icon-warning-outline"></i>
+        <span
+          >临时密码只在本次展示一次，关闭后无法再次查看，请立即复制并线下告知用户
+          {{ tempPasswordInfo.userName || '' }}。用户首次登录后需立即修改密码。</span
+        >
+      </div>
+      <div class="temp-pwd-box">
+        <code class="temp-pwd-value">{{
+          tempPasswordInfo.temporaryPassword
+        }}</code>
+        <el-button
+          size="mini"
+          type="primary"
+          plain
+          icon="el-icon-document-copy"
+          @click="copyTempPassword"
+          >复制</el-button
+        >
+      </div>
+      <p v-if="tempPasswordInfo.expireTime" class="temp-pwd-expire">
+        临时密码有效期至 {{ formatTime(tempPasswordInfo.expireTime) }}，过期后需重新发起找回或联系管理员重置。
+      </p>
+      <div slot="footer" class="access-dialog-footer">
+        <el-button size="mini" type="primary" @click="showTempPasswordDialog = false"
+          >我已记录</el-button
+        >
+      </div>
+    </el-dialog>
   </div>
 </template>
 <script>
@@ -582,6 +747,12 @@ export default {
       groupUserPage: 1,
       groupUserSize: 10,
       groupUserTotal: 0,
+      showSessionDialog: false,
+      sessionUser: {},
+      userSessions: [],
+      userSessionsLoading: false,
+      showTempPasswordDialog: false,
+      tempPasswordInfo: {},
     }
   },
   computed: {
@@ -605,19 +776,28 @@ export default {
       return name ? String(name).charAt(0).toUpperCase() : '?'
     },
     resetPassword() {
-      userApi.resetPassword({ userId: this.userForm.userId }).then((res) => {
-        const temporaryPassword =
-          res.data.data && res.data.data.temporaryPassword
-        if (!temporaryPassword) {
-          this.$notify.error('重置密码失败')
+      const target = this.userForm
+      this.askReauthPassword(
+        '重置密码',
+        `将为用户「${target.userName}」重置密码并生成临时密码，请输入当前管理员登录密码确认`
+      ).then((password) => {
+        if (!password) {
           return
         }
-        // 临时密码只在本次响应返回，关闭后无法再次查看
-        this.$alert(
-          `临时密码：${temporaryPassword}（仅显示一次，请立即告知用户）`,
-          '密码已重置',
-          { confirmButtonText: '我已记录' }
-        )
+        userApi.resetPassword({ userId: target.userId }, password).then((res) => {
+          const payload = (res.data && res.data.data) || res.data || {}
+          const temporaryPassword = payload.temporaryPassword
+          if (!temporaryPassword) {
+            this.$notify.error('重置密码失败')
+            return
+          }
+          // 临时密码只在本次响应返回，关闭后无法再次查看
+          this.showTempPasswordInfo({
+            userName: target.userName,
+            temporaryPassword: temporaryPassword,
+            expireTime: payload.expireTime,
+          })
+        })
       })
     },
     groupClose() {
@@ -762,14 +942,37 @@ export default {
       this.showDialog = true
     },
     submitUser() {
-      this.userSaving = true
       const data = { ...this.userForm, groupId: this.chooseGroup.groupId }
-      if (this.edistUser) {
+      const actionTitle = this.edistUser ? '编辑用户' : '添加用户'
+      this.askReauthPassword(
+        actionTitle,
+        '修改用户信息属于敏感操作，请输入当前管理员登录密码确认'
+      ).then((password) => {
+        if (!password) {
+          return
+        }
+        this.userSaving = true
+        if (this.edistUser) {
+          userApi
+            .updateUser(data, password)
+            .then((res) => {
+              if (res) {
+                this.$notify.success('修改用户成功')
+                this.showUserDialog = false
+                this.getGroupUsers()
+              }
+              this.userSaving = false
+            })
+            .catch(() => {
+              this.userSaving = false
+            })
+          return
+        }
         userApi
-          .updateUser(data)
+          .createUser(data, password)
           .then((res) => {
             if (res) {
-              this.$notify.success('修改用户成功')
+              this.$notify.success('添加用户成功')
               this.showUserDialog = false
               this.getGroupUsers()
             }
@@ -778,28 +981,23 @@ export default {
           .catch(() => {
             this.userSaving = false
           })
-        return
-      }
-      userApi
-        .createUser(data)
-        .then((res) => {
-          if (res) {
-            this.$notify.success('添加用户成功')
-            this.showUserDialog = false
-            this.getGroupUsers()
-          }
-          this.userSaving = false
-        })
-        .catch(() => {
-          this.userSaving = false
-        })
+      })
     },
     deleteUser(row) {
       this.$confirm(`确定删除用户「${row.userName}」吗？`, '删除用户', {
         type: 'warning',
       })
         .then(() => {
-          userApi.deleteUser(row.userId).then((res) => {
+          return this.askReauthPassword(
+            '删除用户',
+            `删除用户「${row.userName}」属于敏感操作，请输入当前管理员登录密码确认`
+          )
+        })
+        .then((password) => {
+          if (!password) {
+            return
+          }
+          userApi.deleteUser(row.userId, password).then((res) => {
             if (res) {
               this.$notify.success('删除用户成功')
               this.getGroupUsers()
@@ -927,6 +1125,172 @@ export default {
             this.resourceLoadingId = ''
           }
         })
+    },
+    askReauthPassword(title, message) {
+      return this.$prompt(message, title || '二次确认', {
+        inputType: 'password',
+        inputPlaceholder: '当前登录密码',
+        confirmButtonText: '确认',
+        cancelButtonText: '取消',
+        closeOnClickModal: false,
+      })
+        .then(({ value }) => value)
+        .catch(() => null)
+    },
+    formatTime(timestamp) {
+      if (!timestamp) {
+        return '-'
+      }
+      const date = new Date(timestamp)
+      const pad = (n) => String(n).padStart(2, '0')
+      return (
+        date.getFullYear() +
+        '-' +
+        pad(date.getMonth() + 1) +
+        '-' +
+        pad(date.getDate()) +
+        ' ' +
+        pad(date.getHours()) +
+        ':' +
+        pad(date.getMinutes()) +
+        ':' +
+        pad(date.getSeconds())
+      )
+    },
+    userStatusClass(row) {
+      if (row.locked) return 'is-locked'
+      return row.status == 1 ? 'is-active' : 'is-disabled'
+    },
+    userStatusLabel(row) {
+      if (row.locked) return '已锁定'
+      return row.status == 1 ? '正常' : '冻结'
+    },
+    deviceLabel(userAgent, loginType) {
+      if (!userAgent) {
+        return loginType && loginType !== 'LOCAL'
+          ? loginType + ' 客户端'
+          : '未知设备'
+      }
+      const text = String(userAgent)
+      let os = ''
+      if (/Windows/i.test(text)) os = 'Windows'
+      else if (/iPhone|iPad|iPod/i.test(text)) os = 'iOS'
+      else if (/Android/i.test(text)) os = 'Android'
+      else if (/Mac OS X|Macintosh/i.test(text)) os = 'macOS'
+      else if (/Linux/i.test(text)) os = 'Linux'
+      let browser = ''
+      if (/Edg\//i.test(text)) browser = 'Edge'
+      else if (/Chrome\//i.test(text)) browser = 'Chrome'
+      else if (/Firefox\//i.test(text)) browser = 'Firefox'
+      else if (/Safari\//i.test(text)) browser = 'Safari'
+      else if (/curl/i.test(text)) browser = 'curl'
+      if (os && browser) return browser + ' · ' + os
+      if (os) return os
+      if (browser) return browser
+      return text.length > 32 ? text.slice(0, 32) + '…' : text
+    },
+    loginTypeLabel(type) {
+      const labels = {
+        LOCAL: '账号密码',
+        OIDC: 'OIDC 单点',
+        CAS: 'CAS 单点',
+        LDAP: 'LDAP',
+      }
+      return labels[type] || type || '账号密码'
+    },
+    openUserSessions(row) {
+      this.sessionUser = { ...row }
+      this.userSessions = []
+      this.showSessionDialog = true
+      this.loadUserSessions()
+    },
+    closeSessionDialog() {
+      this.showSessionDialog = false
+      this.sessionUser = {}
+      this.userSessions = []
+      this.userSessionsLoading = false
+    },
+    loadUserSessions() {
+      if (!this.sessionUser || !this.sessionUser.userId) {
+        return
+      }
+      this.userSessionsLoading = true
+      userApi
+        .listUserSessions(this.sessionUser.userId)
+        .then((res) => {
+          this.userSessions = res.data || []
+          this.userSessionsLoading = false
+        })
+        .catch(() => {
+          this.userSessionsLoading = false
+        })
+    },
+    forceOffline(session) {
+      const user = this.sessionUser
+      this.askReauthPassword(
+        '强制下线',
+        `将强制下线用户「${user.userName}」的设备（${this.deviceLabel(
+          session.userAgent,
+          session.loginType
+        )} · ${session.loginIp || '未知 IP'}），请输入当前管理员登录密码确认`
+      ).then((password) => {
+        if (!password) {
+          return
+        }
+        userApi
+          .revokeUserSession(user.userId, session.sessionId, password)
+          .then(() => {
+            this.$notify.success('已强制下线')
+            this.loadUserSessions()
+          })
+      })
+    },
+    revokeAllUserSessions() {
+      const user = this.sessionUser
+      this.askReauthPassword(
+        '全部下线',
+        `将强制下线用户「${user.userName}」的全部登录会话，请输入当前管理员登录密码确认`
+      ).then((password) => {
+        if (!password) {
+          return
+        }
+        userApi.revokeAllUserSessions(user.userId, password).then(() => {
+          this.$notify.success('已强制下线该用户全部会话')
+          this.loadUserSessions()
+        })
+      })
+    },
+    unlockUser(row) {
+      this.askReauthPassword(
+        '解锁账号',
+        `将解除用户「${row.userName}」的登录失败锁定，请输入当前管理员登录密码确认`
+      ).then((password) => {
+        if (!password) {
+          return
+        }
+        userApi.unlockUser(row.userId, password).then(() => {
+          this.$notify.success('账号已解锁')
+          this.getGroupUsers()
+        })
+      })
+    },
+    showTempPasswordInfo(info) {
+      this.tempPasswordInfo = info || {}
+      this.showTempPasswordDialog = true
+    },
+    closeTempPassword() {
+      this.tempPasswordInfo = {}
+    },
+    copyTempPassword() {
+      const text =
+        (this.tempPasswordInfo && this.tempPasswordInfo.temporaryPassword) || ''
+      const input = document.createElement('textarea')
+      input.value = text
+      document.body.appendChild(input)
+      input.select()
+      document.execCommand('copy')
+      document.body.removeChild(input)
+      this.$notify.success('已复制临时密码')
     },
     getGroupUsers() {
       this.userLoading = true
@@ -1243,6 +1607,148 @@ export default {
   display: flex;
   justify-content: flex-end;
   padding-top: var(--wd-s3);
+}
+
+.org-tab__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+
+  .el-button + .el-button {
+    margin-left: 0;
+  }
+}
+
+.user-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 10px;
+  background: var(--wd-surface-3);
+  color: var(--wd-text-2);
+  font-size: 11px;
+  line-height: 20px;
+  white-space: nowrap;
+
+  &.is-active {
+    background: var(--wd-success-soft);
+    color: var(--wd-success);
+  }
+
+  &.is-disabled {
+    background: var(--wd-surface-3);
+    color: var(--wd-text-3);
+  }
+
+  &.is-pending {
+    background: var(--wd-warning-soft);
+    color: var(--wd-warning);
+  }
+
+  &.is-locked {
+    background: var(--wd-danger-soft);
+    color: var(--wd-danger);
+  }
+
+  &.is-mfa {
+    margin-left: 4px;
+    background: var(--wd-brand-soft);
+    color: var(--wd-brand-hover);
+  }
+}
+
+.user-login {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.user-login__time {
+  font-size: 12px;
+  color: var(--wd-text-1);
+}
+
+.user-login__ip {
+  font-family: var(--wd-font-mono);
+  font-size: 11px;
+  color: var(--wd-text-3);
+}
+
+.session-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.user-session-device {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--wd-text-1);
+
+  > span:first-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .user-badge.is-mfa {
+    margin-left: 0;
+  }
+}
+
+.temp-pwd-tip {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--wd-warning-border);
+  border-radius: var(--wd-radius-sm);
+  background: var(--wd-warning-soft);
+  color: var(--wd-warning);
+  font-size: 12.5px;
+  line-height: 1.6;
+
+  i {
+    flex-shrink: 0;
+    margin-top: 2px;
+    font-size: 14px;
+  }
+}
+
+.temp-pwd-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--wd-border);
+  border-radius: var(--wd-radius-sm);
+  background: var(--wd-surface-2);
+}
+
+.temp-pwd-value {
+  flex: 1;
+  min-width: 0;
+  word-break: break-all;
+  font-family: var(--wd-font-mono);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--wd-text-1);
+}
+
+.temp-pwd-expire {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--wd-text-3);
 }
 
 /* ------------------------------------------------ 资源列表 */

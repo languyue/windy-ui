@@ -16,9 +16,9 @@
   </div>
 </template>
 <script>
-import cookies from 'js-cookie'
 import ssoApi from '../http/Sso'
 import resourceApi from '../http/Resource'
+import { saveSession } from '../lib/http'
 export default {
   data() {
     return {
@@ -44,7 +44,7 @@ export default {
             this.loading = false
             return
           }
-          cookies.set('token', result.token, { path: '/', expires: 1 / 24 })
+          saveSession(result)
           this.$store.commit('UPDATE_SERVICE_ID', '')
           if (result.passwordResetRequired) {
             this.$router.replace('/password-reset')

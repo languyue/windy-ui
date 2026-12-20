@@ -69,6 +69,12 @@
           >阶段从左到右串行执行，阶段内步骤从上到下执行；拖拽卡片可调整顺序，点击步骤配置参数与断言。保存后已复制的流水线不受影响（快照语义）。</span
         >
       </div>
+      <div v-if="isStageTemplate" class="editor-hint is-warning">
+        <i class="el-icon-warning-outline"></i>
+        <span
+          >预发 / 生产阶段由平台统一部署制品，不允许添加构建（BUILD）与制品上传（ARTIFACT）步骤。</span
+        >
+      </div>
 
       <div class="canvas-host">
         <pipeline-canvas
@@ -87,8 +93,8 @@
     <node-library-drawer
       :visible.sync="libraryVisible"
       :stage-name="libraryStageName"
-      :node-types="nodeTypes"
-      :executor-groups="executorGroups"
+      :node-types="filteredNodeTypes"
+      :executor-groups="filteredExecutorGroups"
       :added-action-ids="libraryAddedActionIds"
       :loading="catalogLoading"
       @pick="onPickAction"
@@ -204,6 +210,32 @@ export default {
     libraryAddedActionIds() {
       let stage = this.currentLibraryStage
       return stage ? stage.nodes.map((e) => e.actionId) : []
+    },
+    isStageTemplate() {
+      return this.form.stage === 'staging' || this.form.stage === 'prod'
+    },
+    // 预发 / 生产阶段禁止 BUILD/ARTIFACT：节点库中直接隐藏构建与制品上传步骤，已存在的保存时再拦截
+    filteredExecutorGroups() {
+      if (!this.isStageTemplate || !this.executorGroups) {
+        return this.executorGroups
+      }
+      let result = {}
+      Object.keys(this.executorGroups).forEach((nodeId) => {
+        let list = this.executorGroups[nodeId] || []
+        result[nodeId] = list.filter(
+          (action) => !this.isBuildOrArtifactAction(action)
+        )
+      })
+      return result
+    },
+    filteredNodeTypes() {
+      if (!this.isStageTemplate) {
+        return this.nodeTypes
+      }
+      return this.nodeTypes.filter((type) => {
+        let list = this.filteredExecutorGroups[type.nodeId] || []
+        return list.length > 0
+      })
     },
   },
   watch: {
@@ -371,6 +403,15 @@ export default {
       this.$set(stage.nodes, this.editingNodeIndex, node)
       this.editingNode = node
     },
+    isBuildOrArtifactAction(action) {
+      let type = String((action && action.executeType) || '').toUpperCase()
+      return type === 'BUILD' || type === 'ARTIFACT'
+    },
+    hasBuildOrArtifactNode() {
+      return this.stages.some((stage) =>
+        (stage.nodes || []).some((node) => this.isBuildOrArtifactAction(node))
+      )
+    },
     validateForm() {
       if (!this.form.templateName) {
         this.$message.warning('请输入模版名称')
@@ -390,6 +431,12 @@ export default {
           this.$message.warning(`阶段【${stage.stageName}】下还没有步骤`)
           return false
         }
+      }
+      if (this.isStageTemplate && this.hasBuildOrArtifactNode()) {
+        this.$message.error(
+          '预发 / 生产阶段不允许包含构建（BUILD）或制品上传（ARTIFACT）步骤，请移除后再保存'
+        )
+        return false
       }
       return true
     },
@@ -589,6 +636,12 @@ export default {
 .editor-hint i {
   margin-top: 2px;
   color: var(--wd-brand-cyan);
+}
+.editor-hint.is-warning {
+  color: var(--wd-warning);
+}
+.editor-hint.is-warning i {
+  color: var(--wd-warning);
 }
 .canvas-host {
   flex: 1;

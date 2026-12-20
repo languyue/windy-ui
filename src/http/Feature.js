@@ -208,6 +208,19 @@ export default {
         })
     })
   },
+  batchDeleteHistory(historyIds) {
+    return new Promise((resolve, reject) => {
+      let url = `/v1/devops/feature/histories`
+      http
+        .delete(url, historyIds)
+        .then((res) => {
+          resolve(res)
+        })
+        .catch((e) => {
+          reject(e)
+        })
+    })
+  },
   filterFeatureByTag(data) {
     return new Promise((resolve, reject) => {
       let url = `/v1/devops/feature/tag/filter`

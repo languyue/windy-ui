@@ -2,12 +2,118 @@ import axios from 'axios'
 import { Notification, MessageBox } from 'element-ui'
 import cookies from 'js-cookie'
 
+const TRACE_ID_HEADER = 'REQUEST-TRACE-ID'
+const REFRESH_TOKEN_COOKIE = 'refreshToken'
+const REFRESH_URL = '/v1/devops/user/token/refresh'
+
+let base = ''
+if (process.env.NODE_ENV != 'production') {
+  base = '/api'
+}
+
+// 与后端 TidInterceptor 保持一致：32 位无横线 UUID
+function newTraceId() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID().replace(/-/g, '')
+  }
+  if (
+    typeof crypto !== 'undefined' &&
+    typeof crypto.getRandomValues === 'function'
+  ) {
+    const bytes = new Uint8Array(16)
+    crypto.getRandomValues(bytes)
+    return Array.prototype.map
+      .call(bytes, (b) => b.toString(16).padStart(2, '0'))
+      .join('')
+  }
+  let traceId = ''
+  for (let i = 0; i < 32; i++) {
+    traceId += Math.floor(Math.random() * 16).toString(16)
+  }
+  return traceId
+}
+
+/**
+ * 登录/刷新成功后统一写入访问凭证与刷新凭证 Cookie
+ */
+export function saveSession(result) {
+  if (!result || !result.token) {
+    return
+  }
+  cookies.set('token', result.token, {
+    path: '/',
+    expires: Math.max(1, Math.ceil((result.expireTime || 86400) / 86400)),
+  })
+  if (result.refreshToken) {
+    let expires = 30
+    if (result.refreshExpireTime) {
+      const remainMs = Number(result.refreshExpireTime) - Date.now()
+      if (remainMs > 0) {
+        expires = Math.max(1, Math.ceil(remainMs / 86400000))
+      }
+    }
+    cookies.set(REFRESH_TOKEN_COOKIE, result.refreshToken, {
+      path: '/',
+      expires: expires,
+    })
+  }
+}
+
+/**
+ * 清理本地登录态（访问凭证与刷新凭证）
+ */
+export function clearSession() {
+  cookies.remove('token')
+  cookies.remove(REFRESH_TOKEN_COOKIE)
+}
+
+let refreshPromise = null
+
+/**
+ * 使用刷新凭证换取新的访问凭证，多个并发请求共享同一次刷新
+ */
+export function refreshAccessToken() {
+  if (refreshPromise) {
+    return refreshPromise
+  }
+  const refreshToken = cookies.get(REFRESH_TOKEN_COOKIE)
+  if (!refreshToken) {
+    return Promise.resolve(null)
+  }
+  refreshPromise = axios
+    .post(
+      base + REFRESH_URL,
+      { refreshToken: refreshToken },
+      {
+        __silent: true,
+        headers: { [TRACE_ID_HEADER]: newTraceId() },
+      }
+    )
+    .then((res) => {
+      const body = (res && res.data) || {}
+      const result = body.data || {}
+      if (result && result.token) {
+        saveSession(result)
+        return result.token
+      }
+      return null
+    })
+    .catch(() => null)
+    .then((token) => {
+      refreshPromise = null
+      return token
+    })
+  return refreshPromise
+}
+
 axios.interceptors.request.use(
   (config) => {
     let token = cookies.get('token')
     if (token) {
       config.headers['Authorization'] = 'Bearer ' + token
     }
+    const traceId = newTraceId()
+    config.headers[TRACE_ID_HEADER] = traceId
     return config
   },
   (error) => {
@@ -110,6 +216,21 @@ function openLoginInNewTab() {
     })
 }
 
+function handleAuthInvalid(error) {
+  clearSession()
+  if (isRedirecting) {
+    return Promise.reject(error)
+  }
+  let path = window.location.hash.replace(/^#/, '') || '/'
+  if (path.split('?')[0] == '/login') {
+    return Promise.reject(error)
+  }
+  // 登录失效后只允许当前页触发一次，避免并发请求重复弹窗/打开多个标签页。
+  isRedirecting = true
+  openLoginInNewTab()
+  return Promise.reject(error)
+}
+
 axios.interceptors.response.use(
   (res) => {
     return res
@@ -117,23 +238,36 @@ axios.interceptors.response.use(
   (error) => {
     //后端不可达、超时、跨域时 error.response 为 undefined，
     //此时直接取 .data.code 会在拦截器内部再抛一次 TypeError，下面的"访问服务器失败"兜底永远走不到
+    const config = error ? error.config : null
+    const requestUrl = (config && config.url) || ''
+    const isRefreshRequest = requestUrl.indexOf('/user/token/refresh') !== -1
+    if (config && (config.__silent || isRefreshRequest)) {
+      return Promise.reject(error)
+    }
     const resData = error.response ? error.response.data : null
     const bizCode = resData ? resData.code : null
     if (isTokenInvalidResponse(error)) {
-      cookies.remove('token')
-      if (isRedirecting) {
-        return Promise.reject(error)
+      const isLoginRequest = requestUrl.indexOf('/user/login') !== -1
+      // 访问令牌失效时优先尝试用刷新令牌无感续期并重放原请求一次
+      if (
+        config &&
+        !isLoginRequest &&
+        !config.__refreshRetried &&
+        cookies.get(REFRESH_TOKEN_COOKIE)
+      ) {
+        return refreshAccessToken().then((token) => {
+          if (token) {
+            config.__refreshRetried = true
+            if (!config.headers) {
+              config.headers = {}
+            }
+            config.headers['Authorization'] = 'Bearer ' + token
+            return axios(config)
+          }
+          return handleAuthInvalid(error)
+        })
       }
-
-      let path = window.location.hash.replace(/^#/, '') || '/'
-      if (path.split('?')[0] == '/login') {
-        return Promise.reject(error)
-      }
-
-      // 登录失效后只允许当前页触发一次，避免并发请求重复弹窗/打开多个标签页。
-      isRedirecting = true
-      openLoginInNewTab()
-      return Promise.reject(error)
+      return handleAuthInvalid(error)
     }
     // 密码被重置后，服务端只放行改密与登出接口，其余请求统一引导到改密页
     if (bizCode == 'Auth.000009') {
@@ -148,17 +282,12 @@ axios.interceptors.response.use(
       })
     } else {
       Notification.error({
-        message: `访问服务器失败`,
+        message: '访问服务器失败',
       })
     }
     return Promise.reject(error)
   }
 )
-
-let base = ''
-if (process.env.NODE_ENV != 'production') {
-  base = '/api'
-}
 
 // 需要浏览器直接跳转（而不是 ajax）的后端接口，用同一个 base 前缀
 export function apiBase() {
@@ -181,10 +310,11 @@ export default {
         })
     })
   },
-  delete(url, data) {
+  delete(url, data, config) {
     return new Promise((resolve, reject) => {
+      const options = Object.assign({}, config || {}, { data: data })
       axios
-        .delete(base + url, { data: data })
+        .delete(base + url, options)
         .then((res) => {
           if (res && res.status && res.status == 200) {
             resolve(res.data)
@@ -217,10 +347,10 @@ export default {
         })
     })
   },
-  post(url, data) {
+  post(url, data, config) {
     return new Promise((resolve, reject) => {
       axios
-        .post(base + url, data)
+        .post(base + url, data, config)
         .then((res) => {
           if (res && res.status && res.status == 200) {
             resolve(res.data)
@@ -233,10 +363,10 @@ export default {
         })
     })
   },
-  put(url, data) {
+  put(url, data, config) {
     return new Promise((resolve, reject) => {
       axios
-        .put(base + url, data)
+        .put(base + url, data, config)
         .then((res) => {
           if (res && res.status && res.status == 200) {
             resolve(res.data)

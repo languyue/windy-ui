@@ -107,6 +107,19 @@
             <div class="cell-sub">{{ pipelineText(scope.row) }}</div>
           </template>
         </el-table-column>
+        <el-table-column label="关联需求/变更" min-width="170">
+          <template slot-scope="scope">
+            <template v-if="scope.row.changeName || scope.row.relationName">
+              <div class="cell-main" :title="scope.row.changeName || ''">
+                {{ scope.row.changeName || '-' }}
+              </div>
+              <div class="cell-sub" :title="relationText(scope.row)">
+                {{ relationText(scope.row) }}
+              </div>
+            </template>
+            <span v-else class="cell-sub">-</span>
+          </template>
+        </el-table-column>
         <el-table-column label="大小" width="90">
           <template slot-scope="scope">
             <span class="cell-sub">{{ sizeText(scope.row.size) }}</span>
@@ -135,11 +148,29 @@
             </span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="80" fixed="right">
+        <el-table-column label="操作" width="140" fixed="right">
           <template slot-scope="scope">
             <el-button type="text" size="mini" @click="showDetail(scope.row)"
               >详情</el-button
             >
+            <el-dropdown
+              v-if="canUseForPublish(scope.row)"
+              class="publish-dropdown"
+              trigger="click"
+              @command="(stage) => goPublish(scope.row, stage)"
+            >
+              <el-button type="text" size="mini" class="publish-btn"
+                >用于发布<i class="el-icon-arrow-down el-icon--right"></i
+              ></el-button>
+              <el-dropdown-menu slot="dropdown">
+                <el-dropdown-item command="staging"
+                  >发布到预发环境</el-dropdown-item
+                >
+                <el-dropdown-item command="prod"
+                  >发布到生产环境</el-dropdown-item
+                >
+              </el-dropdown-menu>
+            </el-dropdown>
           </template>
         </el-table-column>
       </el-table>
@@ -217,6 +248,12 @@
           <el-descriptions-item label="提交说明">{{
             detail.commitMessage || '-'
           }}</el-descriptions-item>
+          <el-descriptions-item label="关联变更">{{
+            detail.changeName || '-'
+          }}</el-descriptions-item>
+          <el-descriptions-item label="关联需求/缺陷">{{
+            detail.relationName || '-'
+          }}</el-descriptions-item>
         </el-descriptions>
 
         <div class="section-title">部署记录</div>
@@ -277,6 +314,7 @@ import {
   deployStatusMeta as getDeployStatusMeta,
   shortDigest,
   formatArtifactSize,
+  relationTypeLabel,
 } from '../../lib/artifact'
 
 export default {
@@ -302,6 +340,12 @@ export default {
   computed: {
     deployments() {
       return (this.detail && this.detail.deployments) || []
+    },
+    // 制品库与工作台共用 m10005 权限码，具备该权限的用户才展示「用于发布」
+    canExecutePipeline() {
+      let list =
+        (this.$store && this.$store.state && this.$store.state.rbacList) || []
+      return list.indexOf('m10005') > -1
     },
   },
   methods: {
@@ -393,6 +437,30 @@ export default {
           this.detailLoading = false
         })
     },
+    canUseForPublish(row) {
+      return (
+        !!row &&
+        row.status == 1 &&
+        this.canExecutePipeline &&
+        !!this.serviceId &&
+        (!row.serviceId || row.serviceId == this.serviceId)
+      )
+    },
+    // 跳转工作台对应阶段，并通过 query 预选当前制品
+    goPublish(row, stage) {
+      if (!row || !row.artifactId || !stage) {
+        return
+      }
+      if (this.serviceId) {
+        this.$store.commit('UPDATE_SERVICE_ID', this.serviceId)
+      }
+      this.$router
+        .push({
+          path: `/pipeline/workbench/${stage}`,
+          query: { artifactId: row.artifactId },
+        })
+        .catch(() => {})
+    },
     typeLabel(type) {
       return artifactTypeLabel(type)
     },
@@ -419,6 +487,13 @@ export default {
         return row.pipelineName
       }
       return row.pipelineId || ''
+    },
+    // 变更快照的关联对象：relationType 1需求 2缺陷 3工作项
+    relationText(row) {
+      if (!row || !row.relationName) {
+        return '-'
+      }
+      return `${relationTypeLabel(row.relationType)} · ${row.relationName}`
     },
     stageText(stage) {
       return stageLabel(stage)
@@ -502,6 +577,15 @@ export default {
 .artifact-card ::v-deep .el-table th.el-table__cell {
   background: var(--wd-surface-3);
 }
+/* 固定列表头补丁块与表头同色，避免右上角露出浅一档的色块 */
+.artifact-card ::v-deep .el-table__fixed-right-patch {
+  background: var(--wd-surface-3);
+}
+/* 卡片底色是 surface，固定列（操作列）同步用 surface，否则会露出页面底色 */
+.artifact-card ::v-deep .el-table__fixed-body-wrapper .el-table__body td.el-table__cell,
+.artifact-card ::v-deep .el-table__fixed-right .el-table__fixed-body-wrapper .el-table__body td.el-table__cell {
+  background-color: var(--wd-surface);
+}
 .spacer {
   flex: 1;
 }
@@ -562,5 +646,11 @@ export default {
   padding: 12px 0;
   color: var(--wd-text-3);
   font-size: 12px;
+}
+.publish-dropdown {
+  margin-left: 10px;
+}
+.publish-btn {
+  padding: 0;
 }
 </style>

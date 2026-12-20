@@ -303,6 +303,7 @@
           <el-radio-group v-model="executeType" @change="chooseExecuteType">
             <el-radio label="HTTP" :disabled="isEditAction">默认</el-radio>
             <el-radio label="BUILD" disabled>构建</el-radio>
+            <el-radio label="ARTIFACT" disabled>制品上传</el-radio>
             <el-radio label="WAIT" disabled>等待</el-radio>
             <el-radio label="DEPLOY" disabled>部署</el-radio>
             <el-radio label="TEST" disabled>用例测试</el-radio>
@@ -371,6 +372,7 @@ import MergeAct from './comp/merge-action.vue'
 const EXECUTE_TYPE_META = {
   HTTP: { label: 'HTTP 默认', icon: 'el-icon-connection', tone: 'purple' },
   BUILD: { label: '构建', icon: 'el-icon-s-operation', tone: 'brand' },
+  ARTIFACT: { label: '制品上传', icon: 'el-icon-upload', tone: 'cyan' },
   WAIT: { label: '等待', icon: 'el-icon-timer', tone: 'warning' },
   DEPLOY: { label: '部署', icon: 'el-icon-upload2', tone: 'success' },
   TEST: { label: '用例测试', icon: 'el-icon-s-claim', tone: 'cyan' },
@@ -771,6 +773,15 @@ export default {
 /* 表头加深一档，与内容区分开 */
 .panel-card ::v-deep .el-table th.el-table__cell {
   background: var(--wd-surface-3);
+}
+/* 固定列表头补丁块与表头同色，避免右上角露出浅一档的色块 */
+.panel-card ::v-deep .el-table__fixed-right-patch {
+  background: var(--wd-surface-3);
+}
+/* 卡片底色是 surface，固定列（操作列）同步用 surface，否则会露出页面底色 */
+.panel-card ::v-deep .el-table__fixed-body-wrapper .el-table__body td.el-table__cell,
+.panel-card ::v-deep .el-table__fixed-right .el-table__fixed-body-wrapper .el-table__body td.el-table__cell {
+  background-color: var(--wd-surface);
 }
 .pagination {
   padding: 8px 16px 12px;

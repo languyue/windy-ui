@@ -31,6 +31,7 @@ import PipelineWorkbench from '../views/pipeline/workbench.vue'
 import PipelineArtifact from '../views/pipeline/artifact.vue'
 import PipelineTemplate from '../views/pipeline/template.vue'
 import DemandMetrics from '../views/metrics/demand-metrics.vue'
+import Audit from '../views/user/audit.vue'
 
 Vue.use(VueRouter)
 const subRoutes = [
@@ -185,6 +186,12 @@ const subRoutes = [
     name: 'DemandMetrics',
     auth: 'm10015',
     component: DemandMetrics,
+  },
+  {
+    path: 'audit',
+    name: 'Audit',
+    auth: 'm10021',
+    component: Audit,
   },
 ]
 

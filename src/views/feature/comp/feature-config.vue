@@ -265,7 +265,12 @@
                         @show="showExecutePoint(executePoint)"
                         @hide="hideTemplate"
                       >
-                        <el-descriptions :column="1" size="mini" border>
+                        <el-descriptions
+                          v-if="executePoint.templateId"
+                          :column="1"
+                          size="mini"
+                          border
+                        >
                           <el-descriptions-item label="所属服务">
                             {{ pointTemplate.service }}
                           </el-descriptions-item>
@@ -279,6 +284,9 @@
                             {{ pointTemplate.description }}
                           </el-descriptions-item>
                         </el-descriptions>
+                        <div v-else class="fc-template-empty">
+                          该组件未关联模版信息，可重新从组件库拖入并配置模版
+                        </div>
                         <button
                           slot="reference"
                           type="button"
@@ -675,6 +683,23 @@ import { getNodeMeta, isTemplatePoint } from './canvas/node-meta'
 const FLOW_TEMPLATE_TYPES = [2, 3, 6, 7]
 const WAIT_INVOKER_SERVICE =
   'com.zj.client.handler.feature.ability.wait.WaitInvoker'
+const DEFAULT_WAIT_TIMEOUT = '5'
+
+function isWaitPoint(point) {
+  return (
+    !!point &&
+    (point.service === WAIT_INVOKER_SERVICE ||
+      point.method === 'waitTimeout' ||
+      point.name === '等待执行')
+  )
+}
+
+function findWaitTimeoutParam(point) {
+  const params = Array.isArray(point && point.params) ? point.params : []
+  return params.find(
+    (item) => item && (item.paramKey === 'timeout' || item.key === 'timeout')
+  )
+}
 
 function isFlowTool(item) {
   if (!item) {
@@ -881,6 +906,8 @@ export default {
       servicesLoading: false,
       relatedSaving: false,
       servicesPromise: null,
+      pendingLoopFix: false,
+      loopFixSaving: false,
     }
   },
   methods: {
@@ -1017,6 +1044,7 @@ export default {
           this.featureInfo = res.data || {}
           this.featureInfoLoaded = true
           this.tryRestoreDraft()
+          this.tryAutoFixLoopCount()
         })
         .catch(() => {})
     },
@@ -1089,6 +1117,10 @@ export default {
       if (!point.pointId) {
         return
       }
+      if (!point.templateId) {
+        this.pointTemplate = {}
+        return
+      }
       featureApi
         .getExecutePointTemplate(point.pointId)
         .then((res) => {
@@ -1156,6 +1188,7 @@ export default {
       if (pasteItem.desc === undefined) {
         pasteItem.desc = pasteItem.description || ''
       }
+      this.ensureWaitTimeout(pasteItem)
       this.allPoints.push(pasteItem)
       this.isEdit = true
       this.displayExepoints()
@@ -1285,6 +1318,17 @@ export default {
       if (this.debugging) {
         return
       }
+      if (this.loopFixSaving) {
+        return
+      }
+      if (this.pendingLoopFix) {
+        this.tryAutoFixLoopCount()
+        this.$message.warning('正在自动修正循环次数为 1，请稍后重试调试')
+        return
+      }
+      if (!this.validateBeforeSave()) {
+        return
+      }
       this.debugging = true
       featureApi
         .startFeature(this.featureId)
@@ -1314,8 +1358,139 @@ export default {
         return 0
       })
     },
+    isPositiveCount(value) {
+      if (value === '' || value === null || value === undefined) {
+        return false
+      }
+      const count = Number(value)
+      return !isNaN(count) && count > 0
+    },
+    tryAutoFixLoopCount() {
+      if (
+        !this.pendingLoopFix ||
+        !this.featureId ||
+        !this.featureInfoLoaded ||
+        !this.executePointsLoaded ||
+        this.isEdit ||
+        this.loopFixSaving
+      ) {
+        return
+      }
+      this.loopFixSaving = true
+      this.pendingLoopFix = false
+      let data = this.convertFeatureData(true)
+      featureApi
+        .updateFeature(data)
+        .then(() => {
+          this.$notify.success('循环次数已自动修正为 1 并保存')
+          this.getExecutePoint()
+        })
+        .catch(() => {
+          this.pendingLoopFix = true
+          this.$notify.warning(
+            '循环次数自动修正保存失败，请在用例配置中重新保存'
+          )
+        })
+        .then(() => {
+          this.loopFixSaving = false
+        })
+    },
+    ensureWaitTimeout(point) {
+      if (!isWaitPoint(point)) {
+        return
+      }
+      const target = findWaitTimeoutParam(point)
+      if (!target) {
+        if (!Array.isArray(point.params)) {
+          this.$set(point, 'params', [])
+        }
+        point.params.push({
+          paramKey: 'timeout',
+          type: 'Long',
+          description: '等待时间，单位秒',
+          value: DEFAULT_WAIT_TIMEOUT,
+        })
+        return
+      }
+      const value = target.value
+      if (
+        value === undefined ||
+        value === null ||
+        String(value).trim() === ''
+      ) {
+        this.$set(target, 'value', DEFAULT_WAIT_TIMEOUT)
+      }
+    },
+    validateWaitPoints(points) {
+      const list = Array.isArray(points) ? points : []
+      for (let i = 0; i < list.length; i++) {
+        const point = list[i]
+        if (!point) {
+          continue
+        }
+        if (isWaitPoint(point)) {
+          const param = findWaitTimeoutParam(point)
+          const raw = param ? param.value : ''
+          const text =
+            raw === undefined || raw === null ? '' : String(raw).trim()
+          if (!text) {
+            this.$message.warning(
+              `等待执行点「${this.displayTitle(point)}」的等待时长不能为空`
+            )
+            return false
+          }
+          if (text.indexOf('$') === -1 && !/^[1-9]\d*$/.test(text)) {
+            this.$message.warning(
+              `等待执行点「${this.displayTitle(point)}」的等待时长必须为大于 0 的整数（秒）`
+            )
+            return false
+          }
+        }
+        if (Array.isArray(point.executePoints)) {
+          if (!this.validateWaitPoints(point.executePoints)) {
+            return false
+          }
+        }
+      }
+      return true
+    },
+    validateBeforeSave() {
+      if (!this.validateWaitPoints(this.allPoints)) {
+        return false
+      }
+      for (let i = 0; i < this.allPoints.length; i++) {
+        const point = this.allPoints[i]
+        if (!point || Number(point.executeType) !== 2) {
+          continue
+        }
+        const points = point.executePoints
+        if (!Array.isArray(points) || !points.length) {
+          this.$message.warning(
+            `循环执行点「${this.displayTitle(point)}」未配置循环体子步骤，请先拖入组件`
+          )
+          return false
+        }
+        const count = Number(point.method)
+        if (
+          point.method === '' ||
+          point.method === null ||
+          point.method === undefined ||
+          isNaN(count) ||
+          count <= 0
+        ) {
+          this.$message.warning(
+            `循环执行点「${this.displayTitle(point)}」的循环次数必须大于 0`
+          )
+          return false
+        }
+      }
+      return true
+    },
     saveConfig() {
       if (this.saving) {
+        return
+      }
+      if (!this.validateBeforeSave()) {
         return
       }
       this.displayList.forEach((e) => {
@@ -1336,10 +1511,12 @@ export default {
           this.saving = false
         })
     },
-    convertFeatureData() {
+    convertFeatureData(skipReset) {
       let index = 0
       let array = []
-      this.resetOrder()
+      if (!skipReset) {
+        this.resetOrder()
+      }
       this.allPoints.forEach((e) => {
         let item = {
           method: e.method,
@@ -1441,6 +1618,7 @@ export default {
       item.pointId = null
       item.editDesc = false
       item.desc = item.description || ''
+      this.ensureWaitTimeout(item)
       this.allPoints.push(item)
       this.isEdit = true
       this.isDrag = false
@@ -1524,14 +1702,22 @@ export default {
         .then((res) => {
           const list = (res && res.data) || []
           const allPoints = []
+          let needFixLoop = false
           list.forEach((e) => {
             let executePoint = e.executorUnit || {}
+            let method = executePoint.method
+            // 历史数据或未保存的循环次数可能是 0/空，统一按 1 次展示并回写
+            if (Number(e.executeType) === 2 && !this.isPositiveCount(method)) {
+              method = '1'
+              needFixLoop = true
+            }
             allPoints.push({
               id: e.sortOrder,
               pointId: e.pointId,
+              templateId: e.templateId,
               relatedId: executePoint.relatedId,
               name: executePoint.name,
-              method: executePoint.method,
+              method: method,
               service: executePoint.service,
               description: e.description,
               invokeType: executePoint.invokeType,
@@ -1550,10 +1736,12 @@ export default {
             })
           })
           this.allPoints = allPoints
+          this.pendingLoopFix = needFixLoop
           this.menuType = '2'
           this.displayExepoints()
           this.executePointsLoaded = true
           this.tryRestoreDraft()
+          this.tryAutoFixLoopCount()
         })
         .catch(() => {})
         .then(() => {
@@ -2312,6 +2500,13 @@ export default {
   display: flex;
   align-items: center;
   gap: 0;
+}
+
+.fc-template-empty {
+  padding: 6px 2px;
+  color: #909399;
+  font-size: 12px;
+  line-height: 1.6;
 }
 
 .fc-icon-btn {

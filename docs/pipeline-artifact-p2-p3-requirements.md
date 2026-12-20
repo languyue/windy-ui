@@ -699,7 +699,7 @@ ALTER TABLE `pipeline_artifact`
 | # | 问题 | 默认建议（未确认前按此实施） |
 | --- | --- | --- |
 | 1 | 历史 `common` 模版如何处理？ | 已归一为 `dev`（`STAGE_OPTIONS` 仅 dev/staging/prod），不再有 common 分支；staging/prod 模版禁止 BUILD |
-| 2 | maven 仓库未配置（`getMavenConfig()` 为空或校验失败）时，dev 构建归档如何处理？ | 降级：BUILD 仍成功但跳过归档（warn 日志，无制品）；如需严格可直接失败（待确认） |
+| 2 | maven 仓库未配置（`getMavenConfig()` 为空或校验失败）时，dev 构建归档如何处理？ | 兜底：上传到 master 内置制品库（`~/.windy/artifacts`），由 `LocalArtifactRest` 落盘并返回下载 URL；上传失败则 BUILD 失败 |
 | 3 | 归档上传失败时 BUILD 节点失败还是降级？ | 失败（BUILD=FAIL，提示归档失败原因），保证「成功构建必有可用制品」 |
 | 4 | 制品 digest 格式 | 统一 `sha256:<64位hex>`（前端已兼容去前缀展示） |
 | 5 | 制品版本号来源 | 优先 `BuildCodeContext.version`（动态 revision），否则 pom `<version>`；maven 上传坐标 version 同此值；重复上传导致仓库拒绝时按失败处理 |

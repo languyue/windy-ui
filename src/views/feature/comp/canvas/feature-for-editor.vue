@@ -14,6 +14,7 @@
             v-model="condition"
             size="mini"
             class="ffe__count-input"
+            :min="1"
             :disabled="!isEdit"
             controls-position="right"
             @input="notifyData"
@@ -147,6 +148,7 @@ export default {
           },
           featureId: e.featureId || this.forData.featureId,
           pointId: e.pointId,
+          templateId: e.templateId,
           description: e.description,
           randomId: e.randomId,
           compareDefine: e.compareDefine,
@@ -171,8 +173,14 @@ export default {
   created() {
     this.caseId = this.case
     this.forData = this.data
-    if (this.data.method) {
-      this.condition = this.data.method
+    const loopCount = Number(this.data.method)
+    if (this.data.method && !isNaN(loopCount) && loopCount > 0) {
+      this.condition = loopCount
+    } else {
+      this.condition = 1
+      this.$nextTick(() => {
+        this.notifyData()
+      })
     }
 
     this.forFeatures = []
@@ -190,6 +198,7 @@ export default {
           relatedId: executorUnit.relatedId,
           featureId: point.featureId,
           pointId: point.pointId,
+          templateId: point.templateId,
           writeType: '1',
           executeType: point.executeType,
           compareDefine: point.compareDefine,

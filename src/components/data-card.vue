@@ -76,4 +76,11 @@ export default {
 .is-flush .data-card__body {
   padding: 0;
 }
+
+/* 卡片底色是 --wd-surface，内部表格的固定列必须同色，
+   否则操作列会露出一块 --wd-bg 底色，与同行普通单元格对不上 */
+.data-card ::v-deep .el-table__fixed-body-wrapper .el-table__body td.el-table__cell,
+.data-card ::v-deep .el-table__fixed-right .el-table__fixed-body-wrapper .el-table__body td.el-table__cell {
+  background-color: var(--wd-surface);
+}
 </style>

@@ -6,10 +6,14 @@ import http from '../lib/http'
  * artifact:
  *   { artifactId, serviceId, version, type, digest, size, repoUrl, filePath,
  *     imageName, commitId, commitUser, commitMessage, branch,
- *     pipelineId, pipelineName, historyId, status, createTime }
+ *     pipelineId, pipelineName, historyId,
+ *     changeId, changeName, relationType, relationId, relationName,
+ *     status, createTime }
+ *   changeId/changeName/relationType/relationId/relationName 为归档时的变更快照，
+ *   关联对象类型 relationType：1需求 2缺陷 3工作项
  * deployment:
- *   { stage, artifactId, artifactVersion, artifactType, artifactDigest,
- *     status, deployTime, operator, historyId }
+ *   { deploymentId, serviceId, stage, artifactId, artifactVersion, artifactType,
+ *     artifactDigest, status, deployTime, operator, historyId }
  */
 export default {
   // 服务制品列表：GET /v1/devops/pipeline/{serviceId}/artifacts?page&size&version&type&status
@@ -43,6 +47,27 @@ export default {
   getArtifactDetail(artifactId) {
     return new Promise((resolve, reject) => {
       let url = `/v1/devops/pipeline/artifact/${artifactId}`
+      http
+        .get(url)
+        .then((res) => {
+          resolve(res)
+        })
+        .catch((e) => {
+          reject(e)
+        })
+    })
+  },
+  // 服务部署历史分页：GET /v1/devops/pipeline/{serviceId}/deployment/histories?stage=&page=&size=
+  getDeploymentHistories(serviceId, params) {
+    return new Promise((resolve, reject) => {
+      let data = params || {}
+      let query = [`page=${data.page || 1}`, `size=${data.size || 10}`]
+      if (data.stage) {
+        query.push(`stage=${encodeURIComponent(data.stage)}`)
+      }
+      let url = `/v1/devops/pipeline/${serviceId}/deployment/histories?${query.join(
+        '&'
+      )}`
       http
         .get(url)
         .then((res) => {

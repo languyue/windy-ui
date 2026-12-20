@@ -2,7 +2,7 @@
   <div class="page system-page">
     <page-header
       title="系统配置"
-      description="管理平台级的 Git、镜像仓库、Maven、构建工具与效能阈值配置，修改将作用于全局"
+      description="管理平台级的 Git、镜像仓库、制品仓库、构建工具与效能阈值配置，修改将作用于全局"
     >
       <template #actions>
         <span class="scope-badge">
@@ -215,13 +215,13 @@
           </footer>
         </template>
 
-        <!-- Maven 配置 -->
-        <template v-else-if="activeSection === 'maven'">
+        <!-- 制品仓库 -->
+        <template v-else-if="activeSection === 'artifact'">
           <header class="panel-head">
             <div class="panel-head__main">
-              <h2 class="panel-head__title">二方包 Maven 配置</h2>
+              <h2 class="panel-head__title">制品仓库</h2>
               <p class="panel-head__desc">
-                配置私有 Maven 仓库地址与凭据，用于二方包依赖的拉取与推送
+                配置制品归档与拉取使用的远程仓库地址与凭据，构建产出的不可变制品将上传至该仓库；未配置时归档到平台内置制品库
               </p>
             </div>
           </header>
@@ -232,44 +232,69 @@
               class="settings-form"
             >
               <section class="form-section">
-                <h3 class="form-section__title">推送远程仓库</h3>
-                <el-form-item label="Maven 仓库地址" prop="mavenUrl">
+                <h3 class="form-section__title">远程制品仓库</h3>
+                <el-form-item label="Release 仓库地址" prop="mavenUrl">
                   <el-input
                     v-model="mavenForm.mavenUrl"
                     placeholder="例如：https://nexus.example.com/repository/maven-releases/"
                   />
                   <p class="field-hint">
-                    二方包发布与拉取的远程仓库地址
+                    Release 制品（正式版本）上传与下载的远程仓库地址，支持 Nexus 等 Maven 协议仓库
+                  </p>
+                </el-form-item>
+                <el-form-item label="Snapshot 仓库地址" prop="snapshotUrl">
+                  <el-input
+                    v-model="mavenForm.snapshotUrl"
+                    placeholder="例如：https://nexus.example.com/repository/maven-snapshots/"
+                  />
+                  <p class="field-hint">
+                    Snapshot 制品（快照版本，版本号以 -SNAPSHOT 结尾）上传的远程仓库地址；建议填写 Nexus 的
+                    maven-snapshots 仓库地址，留空时回退使用 Release 仓库地址（仅当该仓库允许 SNAPSHOT 版本时可用）
                   </p>
                 </el-form-item>
                 <div class="form-grid">
                   <el-form-item label="用户名" prop="userName">
                     <el-input
                       v-model="mavenForm.userName"
-                      placeholder="访问 Maven 仓库的用户名"
+                      placeholder="访问制品仓库的用户名"
                     />
                   </el-form-item>
                   <el-form-item label="密码" prop="password">
                     <el-input
                       v-model="mavenForm.password"
-                      placeholder="访问 Maven 仓库的密码"
+                      placeholder="访问制品仓库的密码"
                       show-password
                     />
                   </el-form-item>
                 </div>
+                <p class="field-hint">
+                  Release 仓库地址、用户名、密码需完整配置才会启用远程仓库；Snapshot
+                  地址留空时复用 Release 地址，但快照版本需目标仓库允许 SNAPSHOT 版本策略；必填项为空时，构建制品将归档到平台内置制品库（master
+                  节点本地存储）
+                </p>
               </section>
             </el-form>
           </div>
           <footer class="panel-foot">
             <span class="panel-foot__hint"
-              >保存后将作用于所有服务与流水线</span
+              >探测将校验当前填写地址的连通性与账号凭据，单独填写 Snapshot
+              地址时一并探测；保存后作用于所有服务与流水线</span
             >
-            <el-button
-              type="primary"
-              icon="el-icon-check"
-              @click="submitMaven"
-              >保存配置</el-button
-            >
+            <div class="panel-foot__actions">
+              <el-button
+                plain
+                icon="el-icon-connection"
+                :loading="mavenProbing"
+                @click="probeMaven"
+                >探测连接</el-button
+              >
+              <el-button
+                type="primary"
+                icon="el-icon-check"
+                @click="submitMaven"
+                >保存配置</el-button
+              >
+            </div>
           </footer>
         </template>
 
@@ -656,9 +681,9 @@ export default {
               icon: 'el-icon-box',
             },
             {
-              key: 'maven',
-              label: 'Maven 配置',
-              desc: '二方包私服仓库',
+              key: 'artifact',
+              label: '制品仓库',
+              desc: '制品归档与拉取仓库',
               icon: 'el-icon-files',
             },
           ],
@@ -693,7 +718,13 @@ export default {
         secrets: [],
       },
       repoForm: {},
-      mavenForm: {},
+      mavenForm: {
+        mavenUrl: '',
+        snapshotUrl: '',
+        userName: '',
+        password: '',
+      },
+      mavenProbing: false,
       metricForm: {
         leadTimeMax: 9,
         cycleTimeMax: 5,
@@ -781,7 +812,7 @@ export default {
       if (key == 'repo') {
         this.getRepoConfig()
       }
-      if (key == 'maven') {
+      if (key == 'artifact') {
         this.getMavenConfig()
       }
       if (key == 'metric') {
@@ -935,17 +966,69 @@ export default {
     },
     getMavenConfig() {
       systemApi.requestMavenConfig().then((res) => {
-        this.mavenForm = res.data
+        const data = res.data || {}
+        this.mavenForm = Object.assign({}, data, {
+          mavenUrl: data.mavenUrl || '',
+          snapshotUrl: data.snapshotUrl || '',
+          userName: data.userName || '',
+          password: data.password || '',
+        })
       })
     },
     submitMaven() {
-      systemApi.updateMavenConfig(this.mavenForm).then((res) => {
+      const form = this.mavenForm || {}
+      const payload = Object.assign({}, form, {
+        mavenUrl: String(form.mavenUrl || '').trim(),
+        snapshotUrl: String(form.snapshotUrl || '').trim(),
+      })
+      this.mavenForm = payload
+      systemApi.updateMavenConfig(payload).then((res) => {
         if (res.data) {
-          this.$notify.success('修改Maven配置成功')
+          this.$notify.success('修改制品仓库配置成功')
         } else {
-          this.$notify.error('修改Maven配置失败')
+          this.$notify.error('修改制品仓库配置失败')
         }
       })
+    },
+    probeMaven() {
+      if (this.mavenProbing) {
+        return
+      }
+      const form = this.mavenForm || {}
+      const missing = []
+      if (!String(form.mavenUrl || '').trim()) {
+        missing.push('Release 仓库地址')
+      }
+      if (!String(form.userName || '').trim()) {
+        missing.push('用户名')
+      }
+      if (!String(form.password || '').trim()) {
+        missing.push('密码')
+      }
+      if (missing.length) {
+        this.$notify.warning(`请先填写${missing.join('、')}`)
+        return
+      }
+      this.mavenProbing = true
+      systemApi
+        .probeMavenConfig({
+          mavenUrl: String(form.mavenUrl).trim(),
+          snapshotUrl: String(form.snapshotUrl || '').trim(),
+          userName: form.userName,
+          password: form.password,
+        })
+        .then((res) => {
+          const result = res.data || {}
+          if (result.success) {
+            this.$notify.success(result.message || '探测成功，仓库配置可用')
+          } else {
+            this.$notify.error(result.message || '探测失败，请检查仓库配置')
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          this.mavenProbing = false
+        })
     },
     submitGit() {
       systemApi.updateGitConfig(this.systemForm).then((res) => {
@@ -1285,6 +1368,17 @@ export default {
 .panel-foot__hint {
   font-size: 12px;
   color: var(--wd-text-3);
+}
+
+.panel-foot__actions {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 8px;
+
+  ::v-deep .el-button + .el-button {
+    margin-left: 0;
+  }
 }
 
 /* -------------------------------------------------------------- 构建工具 */

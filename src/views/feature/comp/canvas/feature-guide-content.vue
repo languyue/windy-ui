@@ -3,7 +3,7 @@
     <div class="fgc__intro">
       <i class="el-icon-info"></i>
       <span>
-        本说明介绍断言与「条件」组件共用的比较运算符，以及 IF、FOR、等待执行、异步线程四类流程控制组件的执行逻辑。
+        本说明介绍断言与「条件」组件共用的比较运算符、IF、FOR、等待执行、异步线程四类流程控制组件的执行逻辑，以及 JS 脚本读取与输出环境变量的写法。
       </span>
     </div>
 
@@ -26,7 +26,7 @@
           <span class="fgc__rule-v">
             断言中填写响应字段路径，如 <code>data.code</code>、<code>list[0].id</code>；<code>$code</code>
             表示 HTTP 状态码，<code>$body.data.id</code> 取响应体字段。IF 条件中填写上下文变量，如
-            <code>$status</code>。
+            <code>${status}</code>。
           </span>
         </div>
         <div class="fgc__rule">
@@ -107,6 +107,80 @@
             </li>
           </ul>
         </article>
+      </div>
+    </section>
+
+    <section class="fgc__section">
+      <div class="fgc__sec-head">
+        <span class="fgc__sec-icon is-cyan">
+          <i class="el-icon-tickets"></i>
+        </span>
+        <div class="fgc__sec-text">
+          <div class="fgc__sec-title">JS 脚本</div>
+          <div class="fgc__sec-sub">
+            从「流程与脚本」分组拖入「JS 脚本」，支持 JavaScript（ES5）脚本
+          </div>
+        </div>
+      </div>
+
+      <div class="fgc__rules">
+        <div class="fgc__rule">
+          <span class="fgc__rule-k">执行方式</span>
+          <span class="fgc__rule-v">
+            脚本内容会被包装成函数执行，并注入上下文对象 <code>context</code>，其中包含测试集「全局变量」中配置的环境变量，以及前面步骤写入上下文的变量。
+          </span>
+        </div>
+        <div class="fgc__rule">
+          <span class="fgc__rule-k">获取变量</span>
+          <span class="fgc__rule-v">
+            通过 <code>context.变量名</code> 读取环境变量；变量名含 <code>-</code> 等特殊字符时改用
+            <code>context['变量名']</code>。
+          </span>
+        </div>
+        <div class="fgc__rule">
+          <span class="fgc__rule-k">输出变量</span>
+          <span class="fgc__rule-v">
+            脚本必须 <code>return</code> 一个对象，对象的每个字段都会写入当前用例上下文：后续步骤可用
+            <code>${变量名}</code> 引用，后面的脚本可用 <code>context.变量名</code> 读取。
+          </span>
+        </div>
+        <div class="fgc__rule">
+          <span class="fgc__rule-k">覆盖全局</span>
+          <span class="fgc__rule-v">
+            勾选「覆盖全局变量」后，返回字段会同时写回测试集的全局上下文：同测试集后续用例可直接使用；在全局变量中声明过的参数会被回收，下一轮执行也使用本次输出的值。
+          </span>
+        </div>
+      </div>
+
+      <div class="fgc__code-card">
+        <div class="fgc__code-head">
+          <span class="fgc__code-name">获取环境变量</span>
+          <span class="fgc__code-tip">context 即当前上下文中的所有变量</span>
+        </div>
+        <pre class="fgc__code"><code>var domain = context.domain;
+var token = context['access-token'];
+var url = domain + '/api?token=' + token;</code></pre>
+      </div>
+
+      <div class="fgc__code-card">
+        <div class="fgc__code-head">
+          <span class="fgc__code-name">输出环境变量</span>
+          <span class="fgc__code-tip">return 对象的每个字段都会写入上下文</span>
+        </div>
+        <pre class="fgc__code"><code>var domain = context.domain;
+
+return {
+  loginUrl: domain + '/login',
+  tokenExpire: 3600
+};</code></pre>
+      </div>
+
+      <div class="fgc__note">
+        <i class="el-icon-warning-outline"></i>
+        <span>
+          脚本为空、未写 <code>return</code>、返回的不是对象，或返回对象中包含 <code>null</code>
+          值时，该步骤会判定失败；返回值同时会作为该步骤的响应体展示在执行记录中。
+        </span>
       </div>
     </section>
   </div>
@@ -201,12 +275,17 @@ export default {
               {
                 t: '结构化条件：填写比较参数、运算符与期望值。比较参数写上下文变量，如 ',
               },
-              { c: '$status' },
-              { t: '；运算符规则与上方「比较运算符」一致。' },
+              { c: '${status}' },
+              { t: '；期望值写法一致，执行时替换为实际值；运算符规则与上方「比较运算符」一致。' },
+            ],
+            [
+              { t: '输入框中输入 ' },
+              { c: '$' },
+              { t: ' 可动态联想当前测试集的全局变量，点击候选项自动填入；全局变量在顶部「全局变量」中配置。' },
             ],
             [
               { t: '自定义条件：勾选「自定义条件」后填写 OGNL 表达式，如 ' },
-              { c: '$status == 1' },
+              { c: '${status} == 1' },
               { t: '，结果为 true 时条件成立。' },
             ],
           ],
@@ -371,6 +450,12 @@ code.fgc__op-code {
     border-color: var(--wd-info-border);
     background: var(--wd-info-soft);
     color: var(--wd-info);
+  }
+
+  &.is-cyan {
+    border-color: var(--wd-brand-cyan-ring);
+    background: var(--wd-brand-cyan-soft);
+    color: var(--wd-brand-cyan);
   }
 }
 
@@ -607,5 +692,77 @@ code.fgc__op-code {
   font-family: var(--wd-font-mono);
   font-size: 11px;
   white-space: nowrap;
+}
+
+.fgc__code-card {
+  border: 1px solid var(--wd-border);
+  border-radius: var(--wd-radius-sm);
+  background: var(--wd-surface);
+  overflow: hidden;
+}
+
+.fgc__code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--wd-border);
+  background: var(--wd-surface-2);
+}
+
+.fgc__code-name {
+  color: var(--wd-text-1);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.fgc__code-tip {
+  color: var(--wd-text-3);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.fgc__code {
+  margin: 0;
+  padding: 10px 12px;
+  overflow-x: auto;
+  background: var(--wd-surface);
+  color: var(--wd-text-1);
+  font-family: var(--wd-font-mono);
+  font-size: 11.5px;
+  line-height: 1.65;
+  white-space: pre;
+}
+
+.fgc__code code {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-size: inherit;
+  white-space: inherit;
+}
+
+.fgc__note {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px dashed var(--wd-border-strong);
+  border-radius: var(--wd-radius-sm);
+  background: var(--wd-surface-2);
+  color: var(--wd-text-3);
+  font-size: 11.5px;
+  line-height: 1.6;
+
+  i {
+    flex: none;
+    margin-top: 2px;
+    color: var(--wd-warning);
+    font-size: 13px;
+  }
 }
 </style>

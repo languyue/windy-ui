@@ -607,7 +607,7 @@
 
   /* 固定列容器本身不铺底色：空态或行数撑不满视口时，容器白底会在固定列位置
      露出一条与页面底色不一致的白带。遮挡横向滚动内容依赖下面
-     fixed-body-wrapper 里 td 的白底，与容器背景无关 */
+     fixed-body-wrapper 里 td 的不透明底色，与容器背景无关 */
   &__fixed,
   &__fixed-right {
     background-color: transparent;
@@ -635,9 +635,12 @@
     color: var(--wd-text-2);
   }
 
+  /* 固定列 td 必须用不透明底色遮住下层滚动内容，颜色要与普通行一致：
+     普通行透明透出页面底色 --wd-bg，若写成 --wd-surface 在浅色主题下
+     会在操作列形成一整块白色底，与周围行底色对不上 */
   &__fixed-body-wrapper .el-table__body td.el-table__cell,
   &__fixed-right .el-table__fixed-body-wrapper .el-table__body td.el-table__cell {
-    background-color: var(--wd-surface);
+    background-color: var(--wd-bg);
   }
 
   .el-table__body tr:hover > td.el-table__cell,
@@ -653,6 +656,17 @@
   &--striped &__body tr.el-table__row--striped.current-row td.el-table__cell,
   &--striped &__body tr.el-table__row--striped.selection-row td.el-table__cell {
     background-color: var(--wd-brand-soft) !important;
+  }
+}
+
+/* 抽屉 / 弹框的表面色是 --wd-surface，其中的表格固定列必须同色，
+   否则会在操作列露出一块 --wd-bg 的底色，与同行普通单元格对不上。
+   页面内卡片里的表格由各自容器覆盖（data-card 组件已统一处理） */
+.el-drawer,
+.el-dialog {
+  .el-table__fixed-body-wrapper .el-table__body td.el-table__cell,
+  .el-table__fixed-right .el-table__fixed-body-wrapper .el-table__body td.el-table__cell {
+    background-color: var(--wd-surface);
   }
 }
 

@@ -13,6 +13,19 @@ export default {
         })
     })
   },
+  getLoginOptions() {
+    return new Promise((resolve, reject) => {
+      let url = `/v1/devops/sso/login-options`
+      http
+        .get(url)
+        .then((res) => {
+          resolve(res)
+        })
+        .catch((e) => {
+          reject(e)
+        })
+    })
+  },
   exchange(code) {
     return new Promise((resolve, reject) => {
       let url = `/v1/devops/sso/exchange`

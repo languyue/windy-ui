@@ -46,6 +46,13 @@
             point.typeLabel
           }}</span>
           <span class="log-point__spacer"></span>
+          <span
+            v-if="point.startTimeText"
+            class="log-meta-chip"
+            :title="'组件开始执行时间：' + point.startTimeText"
+          >
+            <i class="el-icon-time"></i>开始 {{ point.startTimeText }}
+          </span>
           <span v-if="point.totalSpend > 0" class="log-meta-chip">
             <i class="el-icon-timer"></i>{{ point.totalSpend }}ms
           </span>
@@ -70,14 +77,33 @@
           <div
             v-for="result in point.resultList"
             :key="result.key"
+            v-show="!result.hiddenByParent"
             class="log-result"
             :class="{ 'is-nested': result.depth > 0 }"
           >
-            <div v-if="result.showHead" class="log-result__head">
+            <div
+              v-if="result.showHead"
+              class="log-result__head"
+              :class="{ 'is-collapsed': !result.show }"
+              @click="toggleResult(point, result)"
+            >
+              <i
+                class="log-chevron"
+                :class="
+                  result.show ? 'el-icon-arrow-down' : 'el-icon-arrow-right'
+                "
+              ></i>
               <span class="log-result__name" :title="result.name">{{
                 result.name
               }}</span>
               <span class="log-result__spacer"></span>
+              <span
+                v-if="result.startTimeText"
+                class="log-meta-chip"
+                :title="'组件开始执行时间：' + result.startTimeText"
+              >
+                <i class="el-icon-time"></i>开始 {{ result.startTimeText }}
+              </span>
               <span v-if="result.spendTime" class="log-meta-chip">
                 <i class="el-icon-timer"></i>{{ result.spendTime }}
               </span>
@@ -86,82 +112,93 @@
               }}</span>
             </div>
 
-            <div v-else-if="result.spendTime" class="log-result__meta">
-              <span class="log-meta-chip">
-                <i class="el-icon-timer"></i>请求耗时 {{ result.spendTime }}
-              </span>
-            </div>
-
-            <div v-if="result.compareError" class="log-alert">
-              <i class="el-icon-warning-outline"></i>
-              <div class="log-alert__text">
-                <span class="log-alert__label">断言失败</span>
-                {{ result.compareError }}
-              </div>
-            </div>
-
-            <div v-if="result.errorMessage" class="log-alert">
-              <i class="el-icon-warning-outline"></i>
-              <div class="log-alert__text">
-                <span class="log-alert__label">执行报错</span>
-                <span class="log-alert__message">{{
-                  result.errorMessage
-                }}</span>
-              </div>
-            </div>
-
-            <div v-if="result.hasRequest" class="log-section">
-              <div class="log-section__head">
-                <span class="log-section__title">
-                  <i class="el-icon-s-promotion"></i> 请求信息
+            <div v-show="result.show" class="log-result__body">
+              <div
+                v-if="
+                  !result.showHead && (result.startTimeText || result.spendTime)
+                "
+                class="log-result__meta"
+              >
+                <span v-if="result.startTimeText" class="log-meta-chip">
+                  <i class="el-icon-time"></i>开始执行
+                  {{ result.startTimeText }}
                 </span>
-                <button
-                  type="button"
-                  class="log-copy-btn"
-                  @click="copyContent(result.requestRaw)"
-                >
-                  <i class="el-icon-document-copy"></i> 复制
-                </button>
-              </div>
-              <div class="log-code">
-                <json-viewer
-                  :value="result.requestValue"
-                  :expand-depth="4"
-                ></json-viewer>
-              </div>
-            </div>
-
-            <div v-if="result.hasResponse" class="log-section">
-              <div class="log-section__head">
-                <span class="log-section__title">
-                  <i class="el-icon-camera-solid"></i> 响应信息
+                <span v-if="result.spendTime" class="log-meta-chip">
+                  <i class="el-icon-timer"></i>请求耗时 {{ result.spendTime }}
                 </span>
-                <button
-                  type="button"
-                  class="log-copy-btn"
-                  @click="copyContent(result.responseRaw)"
-                >
-                  <i class="el-icon-document-copy"></i> 复制
-                </button>
               </div>
-              <div class="log-code">
-                <json-viewer
-                  :value="result.responseValue"
-                  :expand-depth="4"
-                ></json-viewer>
-              </div>
-            </div>
 
-            <div
-              v-if="
-                !result.hasRequest &&
-                !result.hasResponse &&
-                !result.errorMessage &&
-                !result.compareError
-              "
-              class="log-result-empty"
-            >
-              未记录请求 / 响应内容
+              <div v-if="result.compareError" class="log-alert">
+                <i class="el-icon-warning-outline"></i>
+                <div class="log-alert__text">
+                  <span class="log-alert__label">断言失败</span>
+                  {{ result.compareError }}
+                </div>
+              </div>
+
+              <div v-if="result.errorMessage" class="log-alert">
+                <i class="el-icon-warning-outline"></i>
+                <div class="log-alert__text">
+                  <span class="log-alert__label">执行报错</span>
+                  <span class="log-alert__message">{{
+                    result.errorMessage
+                  }}</span>
+                </div>
+              </div>
+
+              <div v-if="result.hasRequest" class="log-section">
+                <div class="log-section__head">
+                  <span class="log-section__title">
+                    <i class="el-icon-s-promotion"></i> 请求信息
+                  </span>
+                  <button
+                    type="button"
+                    class="log-copy-btn"
+                    @click="copyContent(result.requestRaw)"
+                  >
+                    <i class="el-icon-document-copy"></i> 复制
+                  </button>
+                </div>
+                <div class="log-code">
+                  <json-viewer
+                    :value="result.requestValue"
+                    :expand-depth="4"
+                  ></json-viewer>
+                </div>
+              </div>
+
+              <div v-if="result.hasResponse" class="log-section">
+                <div class="log-section__head">
+                  <span class="log-section__title">
+                    <i class="el-icon-camera-solid"></i> 响应信息
+                  </span>
+                  <button
+                    type="button"
+                    class="log-copy-btn"
+                    @click="copyContent(result.responseRaw)"
+                  >
+                    <i class="el-icon-document-copy"></i> 复制
+                  </button>
+                </div>
+                <div class="log-code">
+                  <json-viewer
+                    :value="result.responseValue"
+                    :expand-depth="4"
+                  ></json-viewer>
+                </div>
+              </div>
+
+              <div
+                v-if="
+                  !result.hasRequest &&
+                  !result.hasResponse &&
+                  !result.errorMessage &&
+                  !result.compareError
+                "
+                class="log-result-empty"
+              >
+                未记录请求 / 响应内容
+              </div>
             </div>
           </div>
         </div>
@@ -223,15 +260,21 @@ export default {
       return { label: '', chip: '' }
     },
     resolveStatus(status, compare) {
+      if (status !== undefined && status !== null && status !== '') {
+        const num = Number(status)
+        if (!isNaN(num)) {
+          return num
+        }
+      }
       if (
         compare &&
         typeof compare === 'object' &&
-        compare.compareStatus !== undefined &&
-        compare.compareStatus !== null
+        compare.compareSuccess !== undefined &&
+        compare.compareSuccess !== null
       ) {
-        return compare.compareStatus ? 1 : 2
+        return compare.compareSuccess ? 1 : 2
       }
-      return Number(status) || 0
+      return 0
     },
     statusMeta(status) {
       switch (Number(status)) {
@@ -280,10 +323,13 @@ export default {
       }
     },
     compareErrorOf(compare) {
-      if (compare && !compare.compareStatus && compare.description) {
-        return String(compare.description)
+      if (!compare || typeof compare !== 'object') {
+        return ''
       }
-      return ''
+      if (compare.compareSuccess !== false) {
+        return ''
+      }
+      return String(compare.description || compare.errorMessage || '')
     },
     toText(value) {
       if (value === null || value === undefined) {
@@ -337,6 +383,31 @@ export default {
       }
       return Math.round(num * 100) / 100
     },
+    parseStartTime(value) {
+      if (value === null || value === undefined || value === '') {
+        return null
+      }
+      const num = Number(value)
+      if (!isFinite(num) || num <= 0) {
+        return null
+      }
+      return num
+    },
+    formatStartTime(timestamp) {
+      if (!timestamp) return ''
+      const date = new Date(timestamp)
+      if (isNaN(date.getTime())) return ''
+      const pad = (value, length) => String(value).padStart(length, '0')
+      return (
+        `${date.getFullYear()}-${pad(date.getMonth() + 1, 2)}-${pad(
+          date.getDate(),
+          2
+        )} ${pad(date.getHours(), 2)}:${pad(date.getMinutes(), 2)}:${pad(
+          date.getSeconds(),
+          2
+        )}.${pad(date.getMilliseconds(), 3)}`
+      )
+    },
     exchangeData(array) {
       const list = Array.isArray(array) ? array : []
       const single = list.length === 1
@@ -344,6 +415,9 @@ export default {
       this.resultList = list.map((item, index) =>
         this.normalizePoint(item, index, single, expandErrors)
       )
+      this.resultList.forEach((point) => {
+        this.refreshResultVisibility(point.resultList)
+      })
     },
     normalizePoint(source, index, autoOpen, expandErrors) {
       const raw = source || {}
@@ -356,9 +430,16 @@ export default {
         this.collectResults(records, 0, resultList, isGroup)
       }
       let totalSpend = 0
+      let earliestStart = null
       resultList.forEach((item) => {
         if (item.spendNumber > 0) {
           totalSpend += item.spendNumber
+        }
+        if (
+          item.startTimestamp &&
+          (earliestStart === null || item.startTimestamp < earliestStart)
+        ) {
+          earliestStart = item.startTimestamp
         }
       })
       const isError = status !== 0 && status !== 1
@@ -372,6 +453,7 @@ export default {
         statusMeta: this.statusMeta(status),
         compareError: this.compareErrorOf(raw.compareResult),
         resultList,
+        startTimeText: this.formatStartTime(earliestStart),
         totalSpend: Math.round(totalSpend * 100) / 100,
         show:
           resultList.length > 0 && (autoOpen || (expandErrors && isError)),
@@ -396,6 +478,7 @@ export default {
       const detail = raw.executeDetailVo || {}
       const resp = detail.responseDetailVo || {}
       const status = this.resolveStatus(raw.status, raw.compareResult)
+      const startTimestamp = this.parseStartTime(raw.startTime)
       const spendNumber = this.parseSpend(raw.spendTime)
       const requestRaw = detail.requestTips
       const responseRaw = resp.responseBody
@@ -408,8 +491,12 @@ export default {
           `记录 ${index + 1}`,
         depth,
         showHead: parentIsGroup || depth > 0,
+        show: true,
+        hiddenByParent: false,
         status,
         statusMeta: this.statusMeta(status),
+        startTimestamp,
+        startTimeText: this.formatStartTime(startTimestamp),
         spendNumber,
         spendTime: spendNumber === null ? '' : `${spendNumber}ms`,
         compareError: this.compareErrorOf(raw.compareResult),
@@ -425,9 +512,27 @@ export default {
     togglePoint(point) {
       point.show = !point.show
     },
+    toggleResult(point, result) {
+      result.show = !result.show
+      this.refreshResultVisibility(point.resultList)
+    },
+    refreshResultVisibility(list) {
+      const openStack = []
+      list.forEach((item) => {
+        const parentOpen =
+          item.depth === 0 ? true : openStack[item.depth - 1] !== false
+        item.hiddenByParent = !parentOpen
+        openStack.length = item.depth
+        openStack[item.depth] = parentOpen && item.show
+      })
+    },
     toggleAll(open) {
       this.resultList.forEach((point) => {
         point.show = open
+        point.resultList.forEach((result) => {
+          result.show = open
+        })
+        this.refreshResultVisibility(point.resultList)
       })
     },
     stringifyForCopy(raw) {
@@ -781,6 +886,21 @@ export default {
   border: 1px solid var(--wd-border);
   border-radius: var(--wd-radius-xs);
   background: var(--wd-surface-2);
+  cursor: pointer;
+  user-select: none;
+  transition: border-color 0.16s ease, background 0.16s ease;
+
+  &:hover {
+    border-color: var(--wd-border-strong);
+    background: var(--wd-surface-3);
+  }
+}
+
+.log-result__body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
 }
 
 .log-result__name {

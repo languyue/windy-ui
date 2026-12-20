@@ -131,6 +131,14 @@
               v-if="activeStage != 'dev'"
               plain
               size="mini"
+              icon="el-icon-tickets"
+              @click="openDeploymentHistory"
+              >部署记录</el-button
+            >
+            <el-button
+              v-if="activeStage != 'dev'"
+              plain
+              size="mini"
               icon="el-icon-s-tools"
               @click="openBinding"
               >发布配置</el-button
@@ -184,6 +192,15 @@
             <span class="history-card__title">执行历史</span>
             <span class="history-card__count">共 {{ historyTotal }} 条</span>
             <div class="spacer"></div>
+            <el-input
+              v-model="filter.artifactVersion"
+              size="mini"
+              clearable
+              placeholder="制品版本"
+              style="width: 140px"
+              @keyup.enter.native="startQuery"
+              @clear="startQuery"
+            ></el-input>
             <el-input
               v-model="filter.branch"
               size="mini"
@@ -297,20 +314,41 @@
                 </span>
               </template>
             </el-table-column>
-            <el-table-column label="创建时间" width="160">
+            <el-table-column
+              v-if="activeStage != 'dev'"
+              label="创建时间"
+              width="160"
+            >
               <template slot-scope="scope">
                 <span class="cell-sub">
                   {{ scope.row.createTime | dateFormat }}
                 </span>
               </template>
             </el-table-column>
-            <el-table-column label="操作" width="80" fixed="right">
+            <el-table-column label="操作" width="120" fixed="right">
               <template slot-scope="scope">
                 <el-button
                   type="text"
                   size="mini"
                   @click.stop="showDetail(scope.row)"
                   >详情</el-button
+                >
+                <el-button
+                  v-if="canRetryHistory(scope.row)"
+                  type="text"
+                  size="mini"
+                  :loading="retryingId === scope.row.historyId"
+                  @click.stop="retryHistory(scope.row)"
+                  >重试</el-button
+                >
+                <el-button
+                  v-if="scope.row.pipelineStatus == 4"
+                  type="text"
+                  size="mini"
+                  class="danger-text"
+                  :loading="cancelingId === scope.row.historyId"
+                  @click.stop="cancelHistory(scope.row)"
+                  >取消</el-button
                 >
               </template>
             </el-table-column>
@@ -333,52 +371,214 @@
 
     <!-- 历史详情 -->
     <el-drawer
-      title="执行详情"
+      class="exec-detail-drawer"
       :visible.sync="detailVisible"
-      size="80%"
-      @close="stopPoll"
+      :with-header="false"
+      :append-to-body="true"
+      :wrapper-closable="false"
+      :size="detailDrawerSize"
+      @close="onDetailClose"
     >
-      <div v-loading="detailLoading" class="detail-body">
-        <div class="detail-head">
-          <span class="detail-branch">{{ detailHistory.branch || '-' }}</span>
-          <el-tag :type="statusType(detailHistory.pipelineStatus)" size="mini">{{
-            statusText(detailHistory.pipelineStatus)
-          }}</el-tag>
-          <el-tag
-            v-if="detailHistory.artifactVersion"
-            size="mini"
-            type="info"
-            class="detail-artifact"
-            :title="detailHistory.artifactDigest || ''"
-            >制品 {{ detailHistory.artifactVersion }}</el-tag
-          >
-          <span class="cell-sub" style="margin-left: 10px">
-            {{ shortCommit(detailHistory.commitId) }}
-            {{ detailHistory.commitUser || '' }}
-          </span>
+      <div class="ed">
+        <div
+          class="ed__resizer"
+          :class="{ 'is-active': detailResizing }"
+          title="拖动调整宽度，双击恢复默认"
+          @mousedown.prevent="startDetailResize"
+          @dblclick="resetDetailWidth"
+        >
+          <span class="ed__resizer-tip">{{
+            detailResizing
+              ? '宽度 ' + detailWidth + 'px'
+              : '拖动调整宽度 · 双击恢复默认'
+          }}</span>
         </div>
-        <stage-flow :stages="detailStages" />
-        <div class="message-list">
-          <div
-            v-for="stage in detailStages"
-            :key="stage.stageId"
-            class="message-group"
-          >
-            <div class="message-stage">{{ stage.stageName }}</div>
-            <div
-              v-for="node in stage.nodes"
-              :key="node.nodeId"
-              class="message-node"
-            >
-              <span class="message-node-name">{{ node.nodeName }}</span>
-              <span class="message-node-status">{{
-                nodeStatusText(node.status)
+        <div class="ed__head">
+          <div class="ed__head-main">
+            <span class="ed__eyebrow">执行详情</span>
+            <div class="ed__title-row">
+              <span class="ed__title" :title="detailPipelineTitle">{{
+                detailPipelineTitle
               }}</span>
+              <span
+                v-if="detailHasStatus"
+                class="ed__status"
+                :class="'is-' + statusType(detailHistory.pipelineStatus)"
+              >
+                <i :class="statusIcon(detailHistory.pipelineStatus)"></i>
+                {{ statusText(detailHistory.pipelineStatus) }}
+              </span>
+              <span v-if="isDetailRunning" class="ed__polling">
+                <i class="el-icon-loading"></i>
+                自动刷新中
+              </span>
+            </div>
+            <div class="ed__meta">
+              <span class="ed__meta-item">
+                <i class="el-icon-share"></i>
+                <span class="ed__meta-label">分支</span>
+                <span
+                  class="ed__meta-value mono"
+                  :title="detailHistory.branch || ''"
+                  >{{ detailHistory.branch || '-' }}</span
+                >
+              </span>
+              <span
+                v-if="detailHistory.commitId"
+                class="ed__meta-item"
+                :title="detailCommitTitle"
+              >
+                <i class="el-icon-document"></i>
+                <span class="ed__meta-label">提交</span>
+                <span class="ed__meta-value mono">{{
+                  shortCommit(detailHistory.commitId)
+                }}</span>
+                <span v-if="detailHistory.commitUser" class="ed__meta-sub">{{
+                  detailHistory.commitUser
+                }}</span>
+              </span>
+              <span
+                v-if="detailHistory.artifactVersion"
+                class="ed__meta-item"
+                :title="detailHistory.artifactDigest || ''"
+              >
+                <i class="el-icon-box"></i>
+                <span class="ed__meta-label">制品</span>
+                <span class="ed__meta-value mono">{{
+                  detailHistory.artifactVersion
+                }}</span>
+              </span>
+              <span class="ed__meta-item">
+                <i class="el-icon-time"></i>
+                <span class="ed__meta-label">开始</span>
+                <span class="ed__meta-value">{{ detailStartTimeText }}</span>
+              </span>
+              <span class="ed__meta-item">
+                <i class="el-icon-timer"></i>
+                <span class="ed__meta-label">耗时</span>
+                <span class="ed__meta-value">{{ detailDurationText }}</span>
+              </span>
+              <span v-if="detailHistory.triggerType" class="ed__meta-item">
+                <i class="el-icon-s-promotion"></i>
+                <span class="ed__meta-label">触发</span>
+                <span class="ed__meta-value">{{
+                  triggerText(detailHistory.triggerType)
+                }}</span>
+              </span>
             </div>
           </div>
+          <div class="ed__head-actions">
+            <el-button
+              v-if="detailCanRetry"
+              type="primary"
+              size="mini"
+              class="ed__retry-btn"
+              :loading="retryingId === detailHistory.historyId"
+              @click="retryHistory(detailHistory)"
+              >重试</el-button
+            >
+            <button
+              type="button"
+              class="ed__icon-btn"
+              :class="{ 'is-loading': detailLoading || detailFetching }"
+              title="刷新详情"
+              :disabled="detailLoading || detailFetching"
+              @click="refreshDetail"
+            >
+              <i class="el-icon-refresh"></i>
+            </button>
+            <button
+              type="button"
+              class="ed__icon-btn"
+              title="关闭"
+              @click="closeDetail"
+            >
+              <i class="el-icon-close"></i>
+            </button>
+          </div>
         </div>
-        <div v-if="!detailStages.length" class="empty-tip">
-          暂未获取到阶段明细，后端支持 stageList 后自动展示
+
+        <div v-loading="detailLoading" class="ed__body">
+          <template v-if="detailStages.length">
+            <section class="ed-card">
+              <div class="ed-card__head">
+                <span class="ed-card__title">阶段流程</span>
+                <span class="ed-card__sub">
+                  共 {{ detailStages.length }} 个阶段 · 成功
+                  {{ detailStageDone }} 个
+                </span>
+                <span class="ed-card__spacer"></span>
+                <span v-if="detailCurrentStageName" class="ed-card__current">
+                  <i class="el-icon-position"></i>
+                  当前阶段：{{ detailCurrentStageName }}
+                </span>
+              </div>
+              <div class="ed-card__body ed-flow">
+                <stage-flow
+                  :stages="detailStages"
+                  selectable
+                  :selected-node-id="detailSelectedNodeId"
+                  @node-click="onDetailNodeClick"
+                />
+              </div>
+            </section>
+
+            <section class="ed-card">
+              <div class="ed-card__head">
+                <span class="ed-card__title">节点执行明细</span>
+                <span class="ed-card__sub"
+                  >共 {{ detailNodeTotal }} 个节点</span
+                >
+                <span class="ed-card__spacer"></span>
+                <span class="ed-card__hint">
+                  <i class="el-icon-pointer"></i>
+                  点击上方阶段流程中的节点切换
+                </span>
+              </div>
+              <div class="ed-card__body">
+                <div
+                  v-if="detailSelectedEntry"
+                  class="ed-node"
+                  :class="nodeStatusTone(detailSelectedEntry.node.status)"
+                >
+                  <div class="ed-node__head">
+                    <span class="ed-node__dot"></span>
+                    <span
+                      class="ed-node__name"
+                      :title="detailSelectedEntry.node.nodeName"
+                      >{{
+                        detailSelectedEntry.node.nodeName || '未命名节点'
+                      }}</span
+                    >
+                    <span class="ed-node__stage">{{
+                      detailSelectedEntry.stage.stageName || '未命名阶段'
+                    }}</span>
+                    <span class="ed-node__state">{{
+                      nodeStatusText(detailSelectedEntry.node.status)
+                    }}</span>
+                  </div>
+                  <div
+                    v-if="nodeLogText(detailSelectedEntry.node)"
+                    class="ed-node__log is-detail"
+                    >{{ nodeLogText(detailSelectedEntry.node) }}</div
+                  >
+                  <div v-else class="ed-node__hint">
+                    {{ nodeHintText(detailSelectedEntry.node) }}
+                  </div>
+                </div>
+                <div v-else class="ed-empty-line">
+                  点击上方阶段流程中的任意节点，查看对应节点的执行日志
+                </div>
+              </div>
+            </section>
+          </template>
+          <div v-else-if="!detailLoading" class="ed-empty">
+            <i class="el-icon-s-data"></i>
+            <p class="ed-empty__title">暂无执行明细</p>
+            <p class="ed-empty__sub">
+              未获取到该次执行的阶段与节点信息，可稍后点击右上角刷新重试
+            </p>
+          </div>
         </div>
       </div>
     </el-drawer>
@@ -387,7 +587,7 @@
     <el-dialog
       :title="runDialogTitle"
       :visible.sync="runVisible"
-      width="560px"
+      :width="runDialogWidth"
       append-to-body
       @close="resetRun"
     >
@@ -451,37 +651,140 @@
             >
           </div>
         </el-form-item>
-        <el-form-item label="运行分支" required>
-          <el-select
-            v-model="runForm.branch"
-            filterable
-            allow-create
-            default-first-option
-            placeholder="选择或输入分支"
-            style="width: 100%"
-          >
-            <el-option
-              v-for="item in branches"
-              :key="item"
-              :label="item"
-              :value="item"
-            ></el-option>
-          </el-select>
-        </el-form-item>
-        <template v-if="isPublishPipeline">
-          <el-form-item label="发布版本">
-            <el-input
-              v-model="runForm.paramList.tagName"
-              placeholder="如 v1.2.0"
-            ></el-input>
+        <template v-if="activeStage == 'dev'">
+          <el-form-item label="运行分支" required>
+            <el-select
+              v-model="runForm.branch"
+              :loading="branchesLoading"
+              filterable
+              allow-create
+              default-first-option
+              placeholder="选择或输入分支"
+              style="width: 100%"
+            >
+              <el-option
+                v-for="item in branches"
+                :key="item"
+                :label="item"
+                :value="item"
+              ></el-option>
+              <template slot="empty">
+                <div class="branch-empty">
+                  <template v-if="branchesLoading">
+                    <i class="el-icon-loading"></i>
+                    <span>加载中...</span>
+                  </template>
+                  <template v-else>无数据</template>
+                </div>
+              </template>
+            </el-select>
           </el-form-item>
-          <el-form-item label="内部版本号">
-            <el-input
-              v-model="runForm.paramList.version"
-              placeholder="如 1.2.0"
-            ></el-input>
-          </el-form-item>
+          <template v-if="isPublishPipeline">
+            <el-form-item label="发布版本">
+              <el-input
+                v-model="runForm.paramList.tagName"
+                placeholder="如 v1.2.0"
+              ></el-input>
+            </el-form-item>
+            <el-form-item label="内部版本号">
+              <el-input
+                v-model="runForm.paramList.version"
+                placeholder="如 1.2.0"
+              ></el-input>
+            </el-form-item>
+          </template>
         </template>
+        <el-form-item v-else label="发布制品" required>
+          <div class="artifact-picker">
+            <div class="artifact-picker__head">
+              <el-input
+                v-model="runArtifactKeyword"
+                size="mini"
+                clearable
+                prefix-icon="el-icon-search"
+                placeholder="按版本号过滤可用制品"
+                @keyup.enter.native="startRunArtifactQuery"
+                @clear="startRunArtifactQuery"
+              ></el-input>
+              <el-button
+                size="mini"
+                icon="el-icon-refresh"
+                :loading="runArtifactLoading"
+                @click="startRunArtifactQuery"
+                >刷新</el-button
+              >
+            </div>
+            <div v-loading="runArtifactLoading" class="artifact-picker__body">
+              <template v-if="runArtifacts.length">
+                <div
+                  v-for="item in runArtifacts"
+                  :key="item.artifactId"
+                  class="artifact-picker__item"
+                  :class="{
+                    'is-active': runForm.artifactId === item.artifactId,
+                  }"
+                  @click="selectRunArtifact(item)"
+                >
+                  <span class="artifact-picker__radio"></span>
+                  <div class="artifact-picker__main">
+                    <div class="artifact-picker__title">
+                      <span class="artifact-picker__version">{{
+                        item.version || '-'
+                      }}</span>
+                      <el-tag
+                        v-if="isCurrentRunArtifact(item)"
+                        size="mini"
+                        type="success"
+                        >当前部署</el-tag
+                      >
+                      <el-tag v-if="item.type" size="mini" type="info">{{
+                        artifactTypeText(item.type)
+                      }}</el-tag>
+                    </div>
+                    <div class="artifact-picker__meta">
+                      <span class="mono" :title="item.digest || ''">{{
+                        digestText(item.digest)
+                      }}</span>
+                      <span v-if="item.branch">{{ item.branch }}</span>
+                      <span v-if="item.commitId">{{
+                        shortCommit(item.commitId)
+                      }}</span>
+                      <span>{{ item.createTime | dateFormat }}</span>
+                    </div>
+                  </div>
+                </div>
+                <div
+                  v-if="runArtifacts.length < runArtifactTotal"
+                  class="artifact-picker__more"
+                >
+                  <el-button
+                    type="text"
+                    size="mini"
+                    :loading="runArtifactLoading"
+                    @click="loadMoreRunArtifacts"
+                    >加载更多（共 {{ runArtifactTotal }} 个）</el-button
+                  >
+                </div>
+              </template>
+              <div
+                v-else-if="!runArtifactLoading"
+                class="artifact-picker__empty"
+              >
+                <i class="el-icon-box"></i>
+                <p>请先在开发阶段构建产出制品</p>
+                <span v-if="runArtifactKeyword"
+                  >当前过滤条件下暂无可用制品</span
+                >
+              </div>
+            </div>
+            <div class="artifact-picker__foot">
+              <span>共 {{ runArtifactTotal }} 个可用制品</span>
+              <span v-if="runForm.artifactId" class="artifact-picker__picked">
+                已选：{{ selectedRunArtifactVersion }}
+              </span>
+            </div>
+          </div>
+        </el-form-item>
       </el-form>
       <el-alert
         v-if="isProdStage"
@@ -489,7 +792,7 @@
         :closable="false"
         show-icon
         :title="runAlertTitle"
-        description="请再次核对运行分支、发布版本与内部版本号，确认无误后再执行"
+        description="请再次核对所选制品版本与目标环境，确认无误后再执行"
       ></el-alert>
       <el-checkbox
         v-if="isProdStage"
@@ -503,11 +806,7 @@
           :type="runButtonType"
           size="mini"
           :loading="running"
-          :disabled="
-            !runForm.pipelineId ||
-            !runForm.branch ||
-            (activeStage == 'prod' && !runConfirmChecked)
-          "
+          :disabled="runSubmitDisabled"
           @click="submitRun"
           >{{ activeStage == 'prod' ? '确认执行' : '运 行' }}</el-button
         >
@@ -599,7 +898,7 @@
               <span class="branch-source__body">
                 <span class="branch-source__name">使用自定义分支</span>
                 <span class="branch-source__desc"
-                  >选择或输入仓库中已有的分支</span
+                  >输入分支名或选择远程分支，不存在时自动创建</span
                 >
               </span>
             </label>
@@ -626,24 +925,53 @@
         </el-form-item>
 
         <el-form-item label="分支" prop="changeBranch">
-          <el-select
-            v-if="changeMode === 'custom'"
-            v-model="changeForm.changeBranch"
-            filterable
-            allow-create
-            default-first-option
-            clearable
-            placeholder="选择已有分支，或输入分支名"
-            style="width: 100%"
-            @change="onBranchChange"
-          >
-            <el-option
-              v-for="item in branches"
-              :key="item"
-              :label="item"
-              :value="item"
-            ></el-option>
-          </el-select>
+          <template v-if="changeMode === 'custom'">
+            <el-autocomplete
+              v-model="changeForm.changeBranch"
+              class="custom-branch-input"
+              popper-class="branch-suggest-popper"
+              :fetch-suggestions="queryBranchSuggestions"
+              :trigger-on-focus="true"
+              :select-when-unmatched="true"
+              :debounce="0"
+              clearable
+              placeholder="输入分支名，或从远程分支中选择"
+              style="width: 100%"
+              @input="onCustomBranchInput"
+              @select="onBranchChange"
+              @blur="onCustomBranchBlur"
+              @clear="onCustomBranchClear"
+            >
+              <template slot-scope="{ item }">
+                <div class="branch-suggest" :class="{ 'is-create': item.create }">
+                  <i
+                    class="branch-suggest__icon"
+                    :class="item.create ? 'el-icon-plus' : 'el-icon-share'"
+                  ></i>
+                  <span class="branch-suggest__name">{{ item.value }}</span>
+                  <span class="branch-suggest__tag">{{
+                    item.create ? '自动创建' : '远程分支'
+                  }}</span>
+                </div>
+              </template>
+            </el-autocomplete>
+            <div class="branch-preview">
+              <span class="branch-preview__label">实际分支名</span>
+              <span
+                class="branch-preview__value"
+                :class="{ 'is-empty': !changeForm.changeBranch }"
+                >{{ changeForm.changeBranch || '输入或选择远程分支' }}</span
+              >
+              <el-tag
+                v-if="changeForm.changeBranch"
+                size="mini"
+                :type="branchExists ? 'info' : 'success'"
+                >{{
+                  branchExists ? '远程分支已存在，将复用' : '远程分支不存在，保存后自动创建'
+                }}</el-tag
+              >
+            </div>
+          </template>
           <div v-else class="branch-prefix">
             <el-input
               v-model="branchSuffix"
@@ -674,7 +1002,7 @@
               固定前缀 {{ branchPrefix }} 不可修改；分支已存在时直接复用，不存在时自动创建
             </template>
             <template v-else>
-              自定义分支需为仓库中已有的分支，如需自动创建请选择「固定前缀 + 自定义」
+              可手动输入分支名，也可从下拉列表选择远程分支；远程分支不存在时保存后自动创建
             </template>
           </div>
         </el-form-item>
@@ -800,11 +1128,7 @@
         <div class="change-footer">
           <span class="change-footer__tip">
             <i class="el-icon-info"></i>
-            {{
-              changeMode === 'prefix'
-                ? '分支不存在时将自动创建'
-                : '仅可使用仓库已有分支'
-            }}
+            远程分支不存在时将自动创建
           </span>
           <el-button size="small" @click="changeVisible = false"
             >取消</el-button
@@ -846,6 +1170,20 @@
       @edit="openChangeEdit"
       @changed="loadBranches"
     />
+
+    <!-- 部署记录：预发 / 生产阶段历史部署与重新部署 / 回滚入口 -->
+    <deployment-history-drawer
+      ref="deploymentDrawer"
+      :visible.sync="deploymentHistoryVisible"
+      :service-id="serviceId"
+      :service-name="currentServiceName"
+      :stage="activeStage"
+      :pipeline-id="currentPipelineId"
+      :current-deployment="currentDeployment"
+      :can-execute="canExecutePipeline"
+      @refresh="onDeploymentActionTriggered"
+      @open-history="openHistoryFromDeployment"
+    />
   </div>
 </template>
 <script>
@@ -861,6 +1199,7 @@ import StageFlow from './comp/stage-flow.vue'
 import BindingDrawer from './comp/binding-drawer.vue'
 import PublishConfigDrawer from './comp/publish-config-drawer.vue'
 import ChangeDrawer from './comp/change-drawer.vue'
+import DeploymentHistoryDrawer from './comp/deployment-history-drawer.vue'
 import artifactApi from '../../http/PipelineArtifact'
 import {
   artifactTypeLabel as getArtifactTypeLabel,
@@ -872,6 +1211,7 @@ const STATUS_TEXT = {
   2: '失败',
   3: '超时',
   4: '运行中',
+  6: '已取消',
 }
 
 const NODE_STATUS_TEXT = {
@@ -880,7 +1220,40 @@ const NODE_STATUS_TEXT = {
   3: '不稳定',
   4: '运行中',
   5: '不稳定',
-  6: '已暂停',
+  6: '已停止',
+}
+
+// 抽屉详情独立轮询间隔：抽屉打开且仍处于运行中时定时刷新节点状态
+const DETAIL_POLL_INTERVAL = 3000
+
+// 执行详情抽屉宽度：支持拖动左边缘调节，宽度持久化到 localStorage
+const DETAIL_WIDTH_STORAGE_KEY = 'wd-pipeline-detail-width'
+const DETAIL_WIDTH_DEFAULT = 900
+const DETAIL_WIDTH_MIN = 480
+
+function clampDetailWidth(width) {
+  const viewportMax = Math.max(
+    DETAIL_WIDTH_MIN,
+    typeof window !== 'undefined' ? window.innerWidth : DETAIL_WIDTH_DEFAULT
+  )
+  const numeric = Number(width)
+  const safeWidth = Number.isFinite(numeric) ? numeric : DETAIL_WIDTH_DEFAULT
+  return Math.min(Math.max(Math.round(safeWidth), DETAIL_WIDTH_MIN), viewportMax)
+}
+
+function readDetailWidth() {
+  try {
+    const saved = window.localStorage.getItem(DETAIL_WIDTH_STORAGE_KEY)
+    if (saved) {
+      const parsed = Number(saved)
+      if (Number.isFinite(parsed) && parsed > 0) {
+        return parsed
+      }
+    }
+  } catch (e) {
+    // localStorage 不可用时使用默认宽度
+  }
+  return DETAIL_WIDTH_DEFAULT
 }
 
 // 固定前缀模式的分支前缀：前端负责拼接，后端按 branchType=default 自动建分支
@@ -954,21 +1327,30 @@ const STAGE_META = {
 
 export default {
   name: 'PipelineWorkbench',
-  components: { StageFlow, BindingDrawer, PublishConfigDrawer, ChangeDrawer },
+  components: {
+    StageFlow,
+    BindingDrawer,
+    PublishConfigDrawer,
+    ChangeDrawer,
+    DeploymentHistoryDrawer,
+  },
   data() {
     return {
       services: [],
       serviceId: '',
       bindings: {},
       pipelines: [],
-      filter: { branch: '', status: '' },
+      filter: { branch: '', status: '', artifactVersion: '' },
       statusOptions: [
         { value: 1, label: '成功' },
         { value: 2, label: '失败' },
         { value: 3, label: '超时' },
         { value: 4, label: '运行中' },
+        { value: 6, label: '已取消' },
       ],
       historyList: [],
+      cancelingId: '',
+      retryingId: '',
       historyTotal: 0,
       currentPage: 1,
       pageSize: 10,
@@ -978,13 +1360,26 @@ export default {
       currentDeployment: null,
       deploymentSeq: 0,
       branches: [],
+      branchesLoading: false,
+      branchSeq: 0,
       runVisible: false,
       running: false,
       runForm: {
         pipelineId: '',
         branch: '',
         paramList: { tagName: '', version: '' },
+        artifactId: '',
       },
+      // 阶段流水线运行弹窗的可用制品列表（按版本过滤、分页加载）
+      runArtifacts: [],
+      runArtifactTotal: 0,
+      runArtifactPage: 1,
+      runArtifactPageSize: 10,
+      runArtifactLoading: false,
+      runArtifactKeyword: '',
+      runArtifactSeq: 0,
+      presetArtifactId: '',
+      presetConsumed: false,
       runConfirmChecked: false,
       changeVisible: false,
       changeSaving: false,
@@ -1005,11 +1400,22 @@ export default {
       relationSearchTimer: null,
       detailVisible: false,
       detailLoading: false,
+      detailFetching: false,
       detailHistory: {},
       detailStages: [],
+      detailCurrentStageId: '',
+      detailSelectedNodeId: '',
+      detailNow: 0,
+      detailSeq: 0,
+      detailPollTimer: null,
+      detailWidth: clampDetailWidth(readDetailWidth()),
+      detailResizing: false,
+      detailResizeStartX: 0,
+      detailResizeStartWidth: 0,
       bindingVisible: false,
       publishConfigVisible: false,
       changeDrawerVisible: false,
+      deploymentHistoryVisible: false,
       pollTimer: null,
       pollCount: 0,
     }
@@ -1025,6 +1431,22 @@ export default {
     // 只有生产环境需要保留风险提示与二次确认
     isProdStage() {
       return this.activeStage == 'prod'
+    },
+    // 制品库与工作台共用 m10005 权限码，具备该权限才允许部署记录内操作
+    canExecutePipeline() {
+      let list =
+        (this.$store && this.$store.state && this.$store.state.rbacList) || []
+      return list.indexOf('m10005') > -1
+    },
+    currentPipelineId() {
+      return (this.currentBinding && this.currentBinding.pipelineId) || ''
+    },
+    currentPipelineName() {
+      return (
+        (this.currentBinding &&
+          (this.currentBinding.pipelineName || this.currentBinding.pipelineId)) ||
+        ''
+      )
     },
     panelStyle() {
       let meta = this.activeMeta
@@ -1054,6 +1476,28 @@ export default {
           return '运行生产发布'
       }
       return '运行开发流水线'
+    },
+    runDialogWidth() {
+      return this.activeStage == 'dev' ? '560px' : '680px'
+    },
+    runSubmitDisabled() {
+      if (this.activeStage == 'dev') {
+        if (!this.runForm.pipelineId || !this.runForm.branch) {
+          return true
+        }
+      } else if (!this.runForm.artifactId) {
+        return true
+      }
+      return this.isProdStage && !this.runConfirmChecked
+    },
+    selectedRunArtifactVersion() {
+      let selected = this.runArtifacts.find(
+        (item) => item && item.artifactId === this.runForm.artifactId
+      )
+      if (!selected) {
+        return this.runForm.artifactId || ''
+      }
+      return selected.version || selected.artifactId
     },
     runAlertType() {
       switch (this.activeStage) {
@@ -1140,9 +1584,9 @@ export default {
       )
     },
     isPublishPipeline() {
-      // 预发 / 生产流水线均来自阶段模版，固定按发布流水线处理（需 tagName / version）
+      // 预发 / 生产阶段统一选择制品发布，不再需要运行级发布参数
       if (this.activeStage != 'dev') {
-        return true
+        return false
       }
       // 开发阶段仅发布类型的流水线需要运行级发布参数
       return (
@@ -1171,10 +1615,8 @@ export default {
       return BRANCH_PREFIX
     },
     branchExists() {
-      return (
-        !!this.changeForm.changeBranch &&
-        this.branches.indexOf(this.changeForm.changeBranch) > -1
-      )
+      let branch = ((this.changeForm && this.changeForm.changeBranch) || '').trim()
+      return !!branch && this.branches.indexOf(branch) > -1
     },
     hasRelation() {
       return !!(this.changeForm.relationId && this.relationName)
@@ -1192,6 +1634,91 @@ export default {
     isEditChange() {
       return !!this.changeForm.changeId
     },
+    // 抽屉详情状态是否仍在运行，用于决定是否继续独立轮询
+    isDetailRunning() {
+      return this.isStatusRunning(
+        this.detailHistory && this.detailHistory.pipelineStatus
+      )
+    },
+    detailHasStatus() {
+      return (
+        !!this.detailHistory &&
+        this.detailHistory.pipelineStatus !== undefined &&
+        this.detailHistory.pipelineStatus !== null
+      )
+    },
+    // 仅开发环境的失败流水线记录可在执行详情内重试
+    detailCanRetry() {
+      return (
+        this.activeStage == 'dev' &&
+        this.detailHasStatus &&
+        this.isRetryableStatus(this.detailHistory.pipelineStatus)
+      )
+    },
+    detailPipelineTitle() {
+      return (
+        (this.detailHistory &&
+          (this.detailHistory.pipelineName || this.detailHistory.pipelineId)) ||
+        '流水线执行'
+      )
+    },
+    detailCommitTitle() {
+      const history = this.detailHistory || {}
+      let parts = []
+      if (history.commitId) {
+        parts.push(history.commitId)
+      }
+      if (history.commitUser) {
+        parts.push(history.commitUser)
+      }
+      if (history.commitMessage) {
+        parts.push(history.commitMessage)
+      }
+      return parts.join(' · ')
+    },
+    detailStartTimeText() {
+      const startTime = this.detailHistory && this.detailHistory.startTime
+      if (!startTime) {
+        return '-'
+      }
+      const date = new Date(startTime)
+      const pad = (value) => String(value).padStart(2, '0')
+      return (
+        `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(
+          date.getDate()
+        )} ` +
+        `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(
+          date.getSeconds()
+        )}`
+      )
+    },
+    detailDurationText() {
+      return this.durationText(this.detailHistory || {}, this.isDetailRunning)
+    },
+    detailCurrentStageName() {
+      if (!this.detailCurrentStageId) {
+        return ''
+      }
+      const stage = this.detailStages.find(
+        (item) => item.stageId === this.detailCurrentStageId
+      )
+      return (stage && stage.stageName) || ''
+    },
+    detailStageDone() {
+      return this.detailStages.filter((item) => item.status === 1).length
+    },
+    detailNodeTotal() {
+      return this.detailStages.reduce(
+        (total, item) => total + ((item.nodes && item.nodes.length) || 0),
+        0
+      )
+    },
+    detailSelectedEntry() {
+      return this.findDetailNode(this.detailSelectedNodeId)
+    },
+    detailDrawerSize() {
+      return `${this.detailWidth}px`
+    },
     changeRules() {
       return {
         changeName: [
@@ -1208,6 +1735,12 @@ export default {
     activeStage() {
       this.onStageChange()
     },
+    '$route.query.artifactId'(value) {
+      if (value) {
+        this.presetConsumed = false
+        this.$nextTick(() => this.openPresetArtifactIfNeeded())
+      }
+    },
   },
   methods: {
     getServices() {
@@ -1223,6 +1756,8 @@ export default {
     onServiceChange() {
       this.$store.commit('UPDATE_SERVICE_ID', this.serviceId)
       this.currentDeployment = null
+      this.deploymentHistoryVisible = false
+      this.closeDetail()
       this.refreshAll()
     },
     refreshAll() {
@@ -1231,6 +1766,7 @@ export default {
       // 历史列表按 serviceId + stage 查询，需等流水线与绑定加载完再刷新
       Promise.all([this.loadPipelines(), this.loadBindings()]).then(() => {
         this.loadHistories()
+        this.openPresetArtifactIfNeeded()
       })
     },
     loadPipelines() {
@@ -1267,15 +1803,41 @@ export default {
     },
     loadBranches() {
       if (!this.serviceId) {
+        this.branchSeq++
+        this.branches = []
+        this.branchesLoading = false
         return
       }
+      let seq = ++this.branchSeq
+      this.branchesLoading = true
       serviceApi
         .getServiceBranches(this.serviceId)
         .then((res) => {
-          this.branches = res.data || []
+          if (seq !== this.branchSeq) {
+            return
+          }
+          this.branches = (res.data || []).filter(Boolean)
+          // 运行弹窗已打开且分支尚未选中时，回填第一个分支
+          if (
+            !this.runForm.branch &&
+            this.runVisible &&
+            this.activeStage == 'dev' &&
+            this.branches.length
+          ) {
+            this.runForm.branch = this.branches[0]
+          }
         })
         .catch(() => {
+          if (seq !== this.branchSeq) {
+            return
+          }
           this.branches = []
+        })
+        .then(() => {
+          if (seq !== this.branchSeq) {
+            return
+          }
+          this.branchesLoading = false
         })
     },
     // 当前阶段已部署的制品（部署记录），无记录时返回 null
@@ -1318,8 +1880,10 @@ export default {
         })
     },
     onStageChange() {
+      this.closeDetail()
+      this.deploymentHistoryVisible = false
       this.currentPage = 1
-      this.filter = { branch: '', status: '' }
+      this.filter = { branch: '', status: '', artifactVersion: '' }
       this.currentDeployment = null
       this.loadHistories()
       this.loadDeployments()
@@ -1351,6 +1915,7 @@ export default {
           size: this.pageSize,
           branch: this.filter.branch,
           status: this.filter.status,
+          artifactVersion: this.filter.artifactVersion,
         })
         .then((res) => {
           // 筛选、分页快速变化时丢弃过期响应，避免旧数据覆盖当前列表
@@ -1400,6 +1965,10 @@ export default {
           return '代码提交触发'
         case 3:
           return '定时触发'
+        case 4:
+          return '重跑'
+        case 5:
+          return '回滚'
       }
       return '-'
     },
@@ -1414,6 +1983,128 @@ export default {
     },
     statusText(status) {
       return STATUS_TEXT[status] || '未执行'
+    },
+    isStatusRunning(status) {
+      return status === 4 || status === '4'
+    },
+    statusIcon(status) {
+      switch (status) {
+        case 1:
+          return 'el-icon-circle-check'
+        case 2:
+          return 'el-icon-circle-close'
+        case 3:
+        case 5:
+          return 'el-icon-warning-outline'
+        case 4:
+          return 'el-icon-loading'
+        case 6:
+          return 'el-icon-remove-outline'
+      }
+      return 'el-icon-time'
+    },
+    nodeStatusTone(status) {
+      switch (status) {
+        case 1:
+          return 'is-success'
+        case 2:
+          return 'is-danger'
+        case 3:
+        case 5:
+          return 'is-warning'
+        case 4:
+          return 'is-running'
+        case 6:
+          return 'is-stopped'
+      }
+      return 'is-pending'
+    },
+    findDetailNode(nodeId) {
+      if (!nodeId) {
+        return null
+      }
+      let matched = null
+      this.detailStages.forEach((stage) => {
+        if (matched) {
+          return
+        }
+        const node = (stage.nodes || []).find(
+          (item) => item.nodeId === nodeId
+        )
+        if (node) {
+          matched = { stage, node }
+        }
+      })
+      return matched
+    },
+    // 默认选中第一个运行中的节点，没有运行中节点时选中第一个节点
+    pickDefaultDetailNode() {
+      let firstNodeId = ''
+      let runningNodeId = ''
+      this.detailStages.forEach((stage) => {
+        const nodes = stage.nodes || []
+        nodes.forEach((node) => {
+          if (!node.nodeId) {
+            return
+          }
+          if (!firstNodeId) {
+            firstNodeId = node.nodeId
+          }
+          if (!runningNodeId && node.status === 4) {
+            runningNodeId = node.nodeId
+          }
+        })
+      })
+      this.detailSelectedNodeId = runningNodeId || firstNodeId
+    },
+    onDetailNodeClick(entry) {
+      if (entry && entry.node && entry.node.nodeId) {
+        this.detailSelectedNodeId = entry.node.nodeId
+      }
+    },
+    nodeHintText(node) {
+      const status = node && node.status
+      if (status === undefined || status === null) {
+        return '节点尚未执行，等待上游阶段完成'
+      }
+      if (status === 4) {
+        return '节点执行中，等待日志输出'
+      }
+      return '暂无执行日志'
+    },
+    nodeLogText(node) {
+      const message = node && node.message
+      if (!message) {
+        return ''
+      }
+      const formatLines = (lines) =>
+        lines
+          .filter((line) => line !== null && line !== undefined)
+          .map((line) =>
+            typeof line === 'string' ? line : JSON.stringify(line)
+          )
+          .join('\n')
+      if (Array.isArray(message)) {
+        return formatLines(message)
+      }
+      if (typeof message !== 'string') {
+        return ''
+      }
+      const text = message.trim()
+      if (!text) {
+        return ''
+      }
+      if (text.startsWith('[')) {
+        try {
+          const parsed = JSON.parse(text)
+          if (Array.isArray(parsed)) {
+            return formatLines(parsed)
+          }
+        } catch (e) {
+          // 非 JSON 文本按原文展示
+        }
+      }
+      return text
     },
     statusType(status) {
       switch (status) {
@@ -1434,21 +2125,66 @@ export default {
       }
       return NODE_STATUS_TEXT[status] || '未执行'
     },
-    durationText(row) {
-      if (!row.startTime || !row.endTime) {
+    durationText(row, running) {
+      if (!row || !row.startTime) {
         return '-'
       }
-      let seconds = Math.max(
-        0,
-        Math.round((row.endTime - row.startTime) / 1000)
-      )
+      let endTime = row.endTime
+      if (!endTime && running) {
+        endTime = this.detailNow || Date.now()
+      }
+      if (!endTime) {
+        return '-'
+      }
+      let seconds = Math.max(0, Math.round((endTime - row.startTime) / 1000))
       if (seconds < 60) {
         return `${seconds}s`
       }
-      return `${Math.floor(seconds / 60)}m${seconds % 60}s`
+      if (seconds < 3600) {
+        return `${Math.floor(seconds / 60)}m${seconds % 60}s`
+      }
+      return `${Math.floor(seconds / 3600)}h${Math.floor(
+        (seconds % 3600) / 60
+      )}m`
     },
     openBinding() {
       this.bindingVisible = true
+    },
+    openDeploymentHistory() {
+      if (!this.serviceId) {
+        this.$message.warning('请先选择服务')
+        return
+      }
+      this.deploymentHistoryVisible = true
+    },
+    // 部署记录抽屉触发重新部署 / 回滚后：刷新当前部署横幅、历史列表并短轮询
+    onDeploymentActionTriggered() {
+      this.loadDeployments()
+      this.currentPage = 1
+      this.loadHistories()
+      this.startPoll()
+    },
+    openHistoryFromDeployment(row) {
+      if (!row || !row.historyId) {
+        return
+      }
+      this.deploymentHistoryVisible = false
+      let matched = this.historyList.find(
+        (item) => item && item.historyId === row.historyId
+      )
+      if (matched) {
+        this.showDetail(matched)
+        return
+      }
+      this.showDetail({
+        historyId: row.historyId,
+        pipelineName: this.currentPipelineName || '部署流水线',
+        pipelineStatus: null,
+        branch: '',
+        artifactId: row.artifactId || '',
+        artifactVersion: row.artifactVersion || '',
+        artifactDigest: row.artifactDigest || '',
+      })
     },
     // 开发阶段：打开发布配置抽屉（管理关联流水线，后续扩展更多发布配置）
     openPublishConfig() {
@@ -1466,13 +2202,177 @@ export default {
       }
     },
     openRun() {
-      this.runForm = {
-        pipelineId: '',
-        branch: this.branches.length ? this.branches[0] : '',
-        paramList: { tagName: '', version: '' },
+      this.resetRun()
+      if (this.activeStage == 'dev') {
+        this.runForm.branch = this.branches.length ? this.branches[0] : ''
+        // 分支数据尚未返回或为空时重新拉取，下拉中展示加载中
+        if (!this.branches.length && !this.branchesLoading) {
+          this.loadBranches()
+        }
+      } else {
+        let queryArtifactId =
+          this.$route && this.$route.query ? this.$route.query.artifactId : ''
+        this.presetArtifactId = queryArtifactId ? String(queryArtifactId) : ''
+        this.loadRunArtifacts(false)
       }
-      this.runConfirmChecked = false
       this.runVisible = true
+    },
+    // 从制品库「用于发布」跳转时自动打开运行弹窗并预选制品
+    openPresetArtifactIfNeeded() {
+      if (this.presetConsumed || this.activeStage == 'dev') {
+        return
+      }
+      let query = (this.$route && this.$route.query) || {}
+      if (!query.artifactId) {
+        return
+      }
+      this.presetConsumed = true
+      if (!this.hasPipeline) {
+        return
+      }
+      this.openRun()
+      let nextQuery = Object.assign({}, query)
+      delete nextQuery.artifactId
+      if (this.$router && this.$router.replace) {
+        this.$router
+          .replace({ path: this.$route.path, query: nextQuery })
+          .catch(() => {})
+      }
+    },
+    loadRunArtifacts(append) {
+      if (!this.serviceId) {
+        return
+      }
+      if (append && this.runArtifacts.length >= this.runArtifactTotal) {
+        return
+      }
+      let page = append ? this.runArtifactPage + 1 : 1
+      let seq = ++this.runArtifactSeq
+      this.runArtifactLoading = true
+      artifactApi
+        .getArtifacts(this.serviceId, {
+          page: page,
+          size: this.runArtifactPageSize,
+          status: 1,
+          version: (this.runArtifactKeyword || '').trim(),
+        })
+        .then((res) => {
+          if (seq !== this.runArtifactSeq) {
+            return
+          }
+          let data = res.data || {}
+          let list = Array.isArray(data) ? data : data.data || []
+          let total = Array.isArray(data) ? data.length : data.total || 0
+          this.runArtifactPage = page
+          this.runArtifactTotal = total
+          let merged = append ? this.runArtifacts.concat(list) : list
+          let preset = !append ? this.presetArtifactId : ''
+          let hasPreset =
+            !preset ||
+            merged.some((item) => item && item.artifactId === preset)
+          if (hasPreset) {
+            this.runArtifacts = this.sortRunArtifacts(merged)
+            if (!append) {
+              this.applyDefaultRunArtifact()
+              this.presetArtifactId = ''
+            }
+            return
+          }
+          // 「用于发布」预选的制品可能不在第一页，单独拉取详情后置顶
+          return artifactApi
+            .getArtifactDetail(preset)
+            .then((detailRes) => {
+              if (seq !== this.runArtifactSeq) {
+                return
+              }
+              let item = detailRes && detailRes.data
+              if (
+                item &&
+                item.artifactId &&
+                item.status == 1 &&
+                (!item.serviceId || item.serviceId == this.serviceId)
+              ) {
+                merged = [item].concat(
+                  merged.filter((e) => e && e.artifactId !== item.artifactId)
+                )
+              }
+              this.runArtifacts = this.sortRunArtifacts(merged)
+              this.applyDefaultRunArtifact()
+              this.presetArtifactId = ''
+            })
+            .catch(() => {
+              if (seq !== this.runArtifactSeq) {
+                return
+              }
+              this.runArtifacts = this.sortRunArtifacts(merged)
+              this.applyDefaultRunArtifact()
+              this.presetArtifactId = ''
+            })
+        })
+        .catch(() => {
+          if (seq !== this.runArtifactSeq) {
+            return
+          }
+          if (!append) {
+            this.runArtifacts = []
+            this.runArtifactTotal = 0
+          }
+        })
+        .finally(() => {
+          if (seq === this.runArtifactSeq) {
+            this.runArtifactLoading = false
+          }
+        })
+    },
+    loadMoreRunArtifacts() {
+      this.loadRunArtifacts(true)
+    },
+    startRunArtifactQuery() {
+      this.runArtifactPage = 1
+      this.loadRunArtifacts(false)
+    },
+    selectRunArtifact(item) {
+      if (item && item.artifactId) {
+        this.runForm.artifactId = item.artifactId
+      }
+    },
+    sortRunArtifacts(list) {
+      let currentId = this.currentDeployment && this.currentDeployment.artifactId
+      if (!currentId || !Array.isArray(list)) {
+        return list || []
+      }
+      let index = list.findIndex((item) => item && item.artifactId === currentId)
+      if (index <= 0) {
+        return list
+      }
+      let next = list.slice()
+      let current = next.splice(index, 1)[0]
+      next.unshift(current)
+      return next
+    },
+    applyDefaultRunArtifact() {
+      let exists = (id) =>
+        !!id && this.runArtifacts.some((item) => item && item.artifactId === id)
+      if (exists(this.runForm.artifactId)) {
+        return
+      }
+      if (exists(this.presetArtifactId)) {
+        this.runForm.artifactId = this.presetArtifactId
+        return
+      }
+      let currentId = this.currentDeployment && this.currentDeployment.artifactId
+      if (exists(currentId)) {
+        this.runForm.artifactId = currentId
+        return
+      }
+      this.runForm.artifactId = ''
+    },
+    isCurrentRunArtifact(item) {
+      return (
+        !!item &&
+        !!this.currentDeployment &&
+        this.currentDeployment.artifactId === item.artifactId
+      )
     },
     submitRun() {
       let pipelineId =
@@ -1487,11 +2387,26 @@ export default {
         )
         return
       }
-      this.running = true
-      let payload = { serviceId: this.serviceId, branch: this.runForm.branch }
-      if (this.isPublishPipeline) {
-        payload.paramList = this.runForm.paramList
+      let payload
+      if (this.activeStage == 'dev') {
+        payload = {
+          serviceId: this.serviceId,
+          branch: this.runForm.branch,
+        }
+        if (this.isPublishPipeline) {
+          payload.paramList = this.runForm.paramList
+        }
+      } else {
+        if (!this.runForm.artifactId) {
+          this.$message.warning('请选择要发布的制品')
+          return
+        }
+        payload = {
+          serviceId: this.serviceId,
+          artifactId: this.runForm.artifactId,
+        }
       }
+      this.running = true
       executionApi
         .runPipeline(pipelineId, payload)
         .then(() => {
@@ -1511,8 +2426,16 @@ export default {
         pipelineId: '',
         branch: '',
         paramList: { tagName: '', version: '' },
+        artifactId: '',
       }
       this.runConfirmChecked = false
+      this.presetArtifactId = ''
+      this.runArtifacts = []
+      this.runArtifactTotal = 0
+      this.runArtifactPage = 1
+      this.runArtifactKeyword = ''
+      this.runArtifactLoading = false
+      this.runArtifactSeq++
     },
     // 运行后短轮询，直到状态不再是「运行中」
     startPoll() {
@@ -1521,6 +2444,14 @@ export default {
       this.pollTimer = setInterval(() => {
         this.pollCount++
         this.loadHistories()
+        this.loadDeployments()
+        if (
+          this.deploymentHistoryVisible &&
+          this.$refs.deploymentDrawer &&
+          this.$refs.deploymentDrawer.reload
+        ) {
+          this.$refs.deploymentDrawer.reload()
+        }
         if (this.pollCount >= 12) {
           this.stopPoll()
         }
@@ -1533,25 +2464,287 @@ export default {
       }
     },
     showDetail(row) {
-      this.detailHistory = row
+      this.stopDetailPoll()
+      this.detailSeq++
+      this.detailFetching = false
+      this.detailLoading = false
+      this.detailHistory = Object.assign({}, row)
       this.detailStages = []
+      this.detailCurrentStageId = ''
+      this.detailSelectedNodeId = ''
+      this.detailNow = Date.now()
       this.detailVisible = true
-      if (!row.historyId) {
+      if (!row || !row.historyId) {
         return
       }
-      this.detailLoading = true
-      executionApi
-        .getHistoryStatus(row.historyId)
+      this.fetchDetailStatus(true).then((running) => {
+        if (running && this.detailVisible) {
+          this.startDetailPoll()
+        }
+      })
+    },
+    // 拉取抽屉详情状态：initial 为 true 时展示整体 loading，轮询刷新保持静默
+    fetchDetailStatus(initial) {
+      const historyId = this.detailHistory && this.detailHistory.historyId
+      if (!historyId) {
+        return Promise.resolve(false)
+      }
+      if (!initial && this.detailFetching) {
+        return Promise.resolve(this.isDetailRunning)
+      }
+      this.detailSeq++
+      const seq = this.detailSeq
+      if (initial) {
+        this.detailLoading = true
+      } else {
+        this.detailFetching = true
+      }
+      return executionApi
+        .getHistoryStatus(historyId)
         .then((res) => {
-          let data = res.data || {}
+          if (seq !== this.detailSeq) {
+            return false
+          }
+          const data = res.data || {}
+          this.detailNow = Date.now()
           this.detailStages = data.stageList || []
+          this.detailCurrentStageId = data.currentStageId || ''
+          if (!this.findDetailNode(this.detailSelectedNodeId)) {
+            this.pickDefaultDetailNode()
+          }
+          const hasStatus =
+            data.pipelineStatus !== undefined && data.pipelineStatus !== null
+          const status = hasStatus
+            ? data.pipelineStatus
+            : this.detailHistory.pipelineStatus
+          if (hasStatus) {
+            this.detailHistory = Object.assign({}, this.detailHistory, {
+              pipelineStatus: data.pipelineStatus,
+            })
+            // 同步列表行状态，关闭抽屉后列表无需等待下一次轮询
+            const row = this.historyList.find(
+              (item) => item.historyId === historyId
+            )
+            if (row) {
+              row.pipelineStatus = data.pipelineStatus
+            }
+          }
+          const running = this.isStatusRunning(status)
+          if (!running) {
+            this.stopDetailPoll()
+          }
+          return running
         })
         .catch(() => {
-          this.detailStages = []
+          if (seq !== this.detailSeq) {
+            return false
+          }
+          if (initial) {
+            this.detailStages = []
+            this.detailSelectedNodeId = ''
+          }
+          return this.isDetailRunning
         })
         .finally(() => {
-          this.detailLoading = false
+          if (seq !== this.detailSeq) {
+            return
+          }
+          if (initial) {
+            this.detailLoading = false
+          }
+          this.detailFetching = false
         })
+    },
+    // 抽屉独立轮询：只在抽屉打开且流水线仍处于运行中时定时刷新
+    startDetailPoll() {
+      this.stopDetailPoll()
+      if (!this.detailVisible || !this.isDetailRunning) {
+        return
+      }
+      this.detailPollTimer = setInterval(() => {
+        if (!this.detailVisible || !this.isDetailRunning) {
+          this.stopDetailPoll()
+          return
+        }
+        this.fetchDetailStatus(false)
+      }, DETAIL_POLL_INTERVAL)
+    },
+    stopDetailPoll() {
+      if (this.detailPollTimer) {
+        clearInterval(this.detailPollTimer)
+        this.detailPollTimer = null
+      }
+    },
+    onDetailClose() {
+      this.stopDetailPoll()
+      this.detailSeq++
+      this.detailFetching = false
+      this.detailLoading = false
+    },
+    closeDetail() {
+      this.detailVisible = false
+      this.onDetailClose()
+    },
+    refreshDetail() {
+      if (!this.detailHistory || !this.detailHistory.historyId) {
+        return
+      }
+      this.fetchDetailStatus(false)
+    },
+    // 拖动抽屉左边缘调节宽度：向左拖变宽，向右拖变窄
+    startDetailResize(event) {
+      if (event.button !== 0) {
+        return
+      }
+      const drawerEl = event.currentTarget.closest('.el-drawer')
+      this.detailResizeStartWidth = drawerEl
+        ? drawerEl.getBoundingClientRect().width
+        : this.detailWidth
+      this.detailResizeStartX = event.clientX
+      this.detailResizing = true
+      document.body.style.cursor = 'col-resize'
+      document.body.style.userSelect = 'none'
+      document.addEventListener('mousemove', this.onDetailResizeMove)
+      document.addEventListener('mouseup', this.onDetailResizeEnd)
+    },
+    onDetailResizeMove(event) {
+      if (!this.detailResizing) {
+        return
+      }
+      const delta = this.detailResizeStartX - event.clientX
+      this.detailWidth = clampDetailWidth(
+        this.detailResizeStartWidth + delta
+      )
+    },
+    onDetailResizeEnd() {
+      if (!this.detailResizing) {
+        return
+      }
+      this.detailResizing = false
+      document.body.style.cursor = ''
+      document.body.style.userSelect = ''
+      document.removeEventListener('mousemove', this.onDetailResizeMove)
+      document.removeEventListener('mouseup', this.onDetailResizeEnd)
+      this.saveDetailWidth()
+    },
+    saveDetailWidth() {
+      try {
+        window.localStorage.setItem(
+          DETAIL_WIDTH_STORAGE_KEY,
+          String(this.detailWidth)
+        )
+      } catch (e) {
+        // localStorage 不可用时忽略持久化
+      }
+    },
+    // 双击拖动手柄恢复默认宽度
+    resetDetailWidth() {
+      this.detailWidth = clampDetailWidth(DETAIL_WIDTH_DEFAULT)
+      try {
+        window.localStorage.removeItem(DETAIL_WIDTH_STORAGE_KEY)
+      } catch (e) {
+        // localStorage 不可用时忽略
+      }
+    },
+    isRetryableStatus(status) {
+      return status === 2 || status === '2' || status === 3 || status === '3'
+    },
+    canRetryHistory(row) {
+      return (
+        this.activeStage == 'dev' &&
+        !!row &&
+        this.isRetryableStatus(row.pipelineStatus)
+      )
+    },
+    retryHistory(row) {
+      if (!row || !row.historyId || this.retryingId) {
+        return
+      }
+      let name = row.pipelineName || row.pipelineId || row.historyId
+      this.$confirm(
+        `确认重试执行【${name}】？将从失败节点重新开始执行。`,
+        '重试执行',
+        {
+          confirmButtonText: '确认重试',
+          cancelButtonText: '再想想',
+          type: 'warning',
+        }
+      )
+        .then(() => {
+          this.retryingId = row.historyId
+          return executionApi
+            .retryPipelineHistory(row.historyId)
+            .then((res) => {
+              if (!res || res.data === false) {
+                this.$message.warning('重试指令未被受理，该执行可能已结束')
+                return
+              }
+              this.$notify.success('已触发重试')
+              const runningStatus = 4
+              const listRow = this.historyList.find(
+                (item) => item.historyId === row.historyId
+              )
+              if (listRow) {
+                listRow.pipelineStatus = runningStatus
+                listRow.endTime = null
+                listRow.duration = null
+              }
+              if (
+                this.detailVisible &&
+                this.detailHistory &&
+                this.detailHistory.historyId === row.historyId
+              ) {
+                this.detailHistory = Object.assign({}, this.detailHistory, {
+                  pipelineStatus: runningStatus,
+                  endTime: null,
+                  duration: null,
+                })
+                this.detailNow = Date.now()
+                this.fetchDetailStatus(false).then((running) => {
+                  if (running && this.detailVisible) {
+                    this.startDetailPoll()
+                  }
+                })
+              }
+              this.loadHistories()
+              this.startPoll()
+            })
+            .catch(() => {})
+            .finally(() => {
+              this.retryingId = ''
+            })
+        })
+        .catch(() => {})
+    },
+    cancelHistory(row) {
+      if (!row || !row.historyId || this.cancelingId) {
+        return
+      }
+      let name = row.pipelineName || row.pipelineId || row.historyId
+      this.$confirm(`确认取消执行【${name}】？取消后将停止正在运行的节点。`, '取消执行', {
+        confirmButtonText: '确认取消',
+        cancelButtonText: '再想想',
+        type: 'warning',
+      })
+        .then(() => {
+          this.cancelingId = row.historyId
+          return executionApi
+            .pausePipeline(row.historyId)
+            .then((res) => {
+              if (!res || res.data === false) {
+                this.$message.warning('取消指令未被受理，该执行可能已结束')
+              } else {
+                this.$notify.success('已发送取消指令')
+              }
+              this.loadHistories()
+              this.startPoll()
+            })
+            .catch(() => {})
+            .finally(() => {
+              this.cancelingId = ''
+            })
+        })
+        .catch(() => {})
     },
     openChange() {
       this.changeMode = 'prefix'
@@ -1566,6 +2759,8 @@ export default {
       }
       this.relationName = ''
       this.changeVisible = true
+      // 重新拉取远程分支，保证下拉选择的是最新分支列表
+      this.loadBranches()
       this.$nextTick(() => {
         if (this.$refs.changeForm) {
           this.$refs.changeForm.clearValidate()
@@ -1599,6 +2794,7 @@ export default {
       }
       this.relationName = row.relationName || ''
       this.changeVisible = true
+      this.loadBranches()
       this.$nextTick(() => {
         if (this.$refs.changeForm) {
           this.$refs.changeForm.clearValidate()
@@ -1647,6 +2843,57 @@ export default {
       if (this.changeForm.changeBranch) {
         this.changeForm.changeBranch = this.changeForm.changeBranch.trim()
       }
+      if (this.changeMode === 'custom') {
+        this.changeForm.branchType = 'custom'
+      }
+      if (this.$refs.changeForm) {
+        this.$refs.changeForm.clearValidate('changeBranch')
+      }
+    },
+    // 自定义分支联想：从已拉取的远程分支中过滤，输入不存在时提供「自动创建」选项
+    queryBranchSuggestions(queryString, callback) {
+      let rawKeyword = (queryString || '').trim()
+      let keyword = rawKeyword.toLowerCase()
+      let list = (this.branches || [])
+        .map((item) => String(item || ''))
+        .filter(Boolean)
+      let hasExact = list.indexOf(rawKeyword) > -1
+      if (keyword) {
+        list = list
+          .filter((item) => item.toLowerCase().indexOf(keyword) > -1)
+          .sort((a, b) => {
+            // 前缀命中优先，便于快速选中目标远程分支
+            let aPrefix = a.toLowerCase().indexOf(keyword) === 0 ? 0 : 1
+            let bPrefix = b.toLowerCase().indexOf(keyword) === 0 ? 0 : 1
+            return aPrefix - bPrefix || a.localeCompare(b)
+          })
+      }
+      let suggestions = list.slice(0, 50).map((item) => ({ value: item }))
+      if (rawKeyword && !hasExact) {
+        suggestions.push({ value: rawKeyword, create: true })
+      }
+      callback(suggestions)
+    },
+    onCustomBranchInput() {
+      this.changeForm.branchType = 'custom'
+      if (this.$refs.changeForm) {
+        this.$refs.changeForm.clearValidate('changeBranch')
+      }
+    },
+    onCustomBranchBlur() {
+      if (this.changeForm.changeBranch) {
+        this.changeForm.changeBranch = this.changeForm.changeBranch.trim()
+      }
+      if (this.changeMode === 'custom') {
+        this.changeForm.branchType = 'custom'
+      }
+      if (this.$refs.changeForm) {
+        this.$refs.changeForm.validateField('changeBranch')
+      }
+    },
+    onCustomBranchClear() {
+      this.changeForm.changeBranch = ''
+      this.changeForm.branchType = 'custom'
       if (this.$refs.changeForm) {
         this.$refs.changeForm.clearValidate('changeBranch')
       }
@@ -1958,6 +3205,8 @@ export default {
   beforeDestroy() {
     this.cancelRelationSearch()
     this.stopPoll()
+    this.onDetailClose()
+    this.onDetailResizeEnd()
   },
 }
 </script>
@@ -2156,8 +3405,25 @@ export default {
   font-size: 11px;
   color: var(--wd-text-3);
 }
+/* 表头用不透明的实底叠加阶段色：fixed 操作列表头若用半透明底色，
+   横向滚动时下层列文字会透出来与操作列重叠 */
 .history-card ::v-deep .el-table th.el-table__cell {
-  background: var(--stage-soft);
+  background-color: var(--wd-surface);
+  background-image: linear-gradient(var(--stage-soft), var(--stage-soft));
+}
+.history-card ::v-deep .el-table__fixed-right-patch {
+  background-color: var(--wd-surface);
+  background-image: linear-gradient(var(--stage-soft), var(--stage-soft));
+}
+.history-card ::v-deep .el-table__fixed-body-wrapper .el-table__body td.el-table__cell,
+.history-card ::v-deep .el-table__fixed-right .el-table__fixed-body-wrapper .el-table__body td.el-table__cell {
+  background-color: var(--wd-surface);
+}
+.danger-text {
+  color: var(--wd-danger);
+}
+.danger-text:hover {
+  color: var(--wd-danger-solid);
 }
 .stage-empty {
   padding: 54px 0 60px;
@@ -2254,6 +3520,16 @@ export default {
 .run-form ::v-deep .el-form-item {
   margin-bottom: 16px;
 }
+.branch-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 0;
+  font-size: 13px;
+  color: var(--wd-text-3);
+  line-height: 1.4;
+}
 .run-pipeline {
   display: flex;
   align-items: center;
@@ -2263,6 +3539,108 @@ export default {
   font-size: 13px;
   font-weight: 500;
   color: var(--wd-text-1);
+}
+.artifact-picker {
+  width: 100%;
+}
+.artifact-picker__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.artifact-picker__head .el-input {
+  flex: 1;
+}
+.artifact-picker__body {
+  margin-top: 8px;
+  max-height: 260px;
+  overflow-y: auto;
+  border: 1px solid var(--wd-border);
+  border-radius: var(--wd-radius-sm);
+  background: var(--wd-surface-2);
+}
+.artifact-picker__item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  cursor: pointer;
+  border-bottom: 1px solid var(--wd-border);
+  transition: background 0.15s ease;
+}
+.artifact-picker__item:last-child {
+  border-bottom: none;
+}
+.artifact-picker__item:hover {
+  background: var(--wd-surface-3);
+}
+.artifact-picker__item.is-active {
+  background: var(--wd-brand-soft);
+}
+.artifact-picker__radio {
+  flex-shrink: 0;
+  width: 12px;
+  height: 12px;
+  margin-top: 3px;
+  border: 1px solid var(--wd-border-strong);
+  border-radius: 50%;
+  background: var(--wd-surface);
+}
+.artifact-picker__item.is-active .artifact-picker__radio {
+  border-color: var(--wd-brand-hover);
+  background: var(--wd-brand-hover);
+  box-shadow: inset 0 0 0 2px var(--wd-surface);
+}
+.artifact-picker__main {
+  flex: 1;
+  min-width: 0;
+}
+.artifact-picker__title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.artifact-picker__version {
+  font-family: var(--wd-font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--wd-text-1);
+}
+.artifact-picker__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--wd-text-3);
+}
+.artifact-picker__more {
+  padding: 4px 0 6px;
+  text-align: center;
+}
+.artifact-picker__empty {
+  padding: 28px 0;
+  text-align: center;
+  color: var(--wd-text-3);
+  font-size: 12px;
+}
+.artifact-picker__empty i {
+  font-size: 24px;
+  opacity: 0.6;
+}
+.artifact-picker__empty p {
+  margin: 6px 0 2px;
+}
+.artifact-picker__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--wd-text-3);
+}
+.artifact-picker__picked {
+  color: var(--wd-brand-hover);
 }
 .run-confirm {
   margin-top: 12px;
@@ -2606,55 +3984,523 @@ export default {
   padding: 8px 16px 12px;
   text-align: right;
 }
-.detail-body {
-  padding: 0 20px 20px 20px;
-}
-.detail-head {
-  display: flex;
-  align-items: center;
-  margin-bottom: 12px;
-}
-.detail-branch {
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--wd-text-1);
-  margin-right: 10px;
-}
-.detail-artifact {
-  margin-left: 8px;
-}
 .mono {
   font-family: var(--wd-font-mono);
 }
-.message-list {
-  margin-top: 16px;
+/* 执行详情抽屉 */
+.exec-detail-drawer ::v-deep .el-drawer {
+  max-width: 100vw;
+  background: var(--wd-surface);
+  border-left: 1px solid var(--wd-border);
+  box-shadow: var(--wd-shadow-pop);
 }
-.message-group {
-  margin-bottom: 12px;
+.exec-detail-drawer ::v-deep .el-drawer__body {
+  display: flex;
+  padding: 0;
+  overflow: hidden;
 }
-.message-stage {
-  font-size: 13px;
-  font-weight: 500;
+@media (max-width: 900px) {
+  .exec-detail-drawer ::v-deep .el-drawer {
+    width: 100% !important;
+  }
+}
+.ed {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  background: var(--wd-surface);
   color: var(--wd-text-1);
-  margin-bottom: 6px;
 }
-.message-node {
+.ed__resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 20;
+  width: 14px;
+  cursor: col-resize;
+  background: transparent;
+  transition: background 0.16s ease;
+}
+/* 全高分隔高亮条：悬停 / 拖拽时整条边缘亮起，提示可拖拽范围 */
+.ed__resizer::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 2px;
+  background: transparent;
+  transition: background 0.16s ease;
+}
+/* 居中抓手：常驻显示，带三点拖拽纹 */
+.ed__resizer::after {
+  --grip-dot: var(--wd-text-2);
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 10px;
+  height: 44px;
+  margin-top: -22px;
+  border: 1px solid var(--wd-border-strong);
+  border-left: none;
+  border-radius: 0 8px 8px 0;
+  background-color: var(--wd-surface-2);
+  background-image: radial-gradient(
+      circle,
+      var(--grip-dot) 1.5px,
+      transparent 1.6px
+    ),
+    radial-gradient(circle, var(--grip-dot) 1.5px, transparent 1.6px),
+    radial-gradient(circle, var(--grip-dot) 1.5px, transparent 1.6px);
+  background-position: center 12px, center center, center calc(100% - 12px);
+  background-size: 4px 4px;
+  background-repeat: no-repeat;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+.ed__resizer:hover,
+.ed__resizer.is-active {
+  background: var(--wd-brand-soft);
+}
+.ed__resizer:hover::before,
+.ed__resizer.is-active::before {
+  background: var(--wd-brand);
+}
+.ed__resizer:hover::after,
+.ed__resizer.is-active::after {
+  --grip-dot: #fff;
+  border-color: var(--wd-brand);
+  background-color: var(--wd-brand);
+}
+/* 悬停 / 拖拽时在抓手右侧展示操作提示 / 当前宽度 */
+.ed__resizer-tip {
+  position: absolute;
+  top: 50%;
+  left: 18px;
+  transform: translateY(-50%);
+  padding: 4px 9px;
+  border: 1px solid var(--wd-border);
+  border-radius: var(--wd-radius-xs);
+  background: var(--wd-surface-3);
+  box-shadow: var(--wd-shadow);
+  color: var(--wd-text-1);
+  font-size: 11.5px;
+  line-height: 1.5;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.16s ease;
+}
+.ed__resizer:hover .ed__resizer-tip,
+.ed__resizer.is-active .ed__resizer-tip {
+  opacity: 1;
+}
+.ed__head {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 14px 14px 20px;
+  border-bottom: 1px solid var(--wd-border);
+  background: var(--wd-surface);
+}
+.ed__head-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ed__eyebrow {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  color: var(--wd-text-2);
+}
+.ed__title-row {
   display: flex;
   align-items: center;
-  padding: 4px 0;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+.ed__title {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--wd-text-1);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ed__status {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1;
+}
+.ed__status i {
+  font-size: 12px;
+}
+.ed__status.is-success {
+  border-color: var(--wd-success-border);
+  background: var(--wd-success-soft);
+  color: var(--wd-success);
+}
+.ed__status.is-danger {
+  border-color: var(--wd-danger-border);
+  background: var(--wd-danger-soft);
+  color: var(--wd-danger);
+}
+.ed__status.is-warning {
+  border-color: var(--wd-warning-border);
+  background: var(--wd-warning-soft);
+  color: var(--wd-warning);
+}
+.ed__status.is-primary {
+  border-color: var(--wd-brand-ring);
+  background: var(--wd-brand-soft);
+  color: var(--wd-brand-hover);
+}
+.ed__status.is-info {
+  border-color: var(--wd-info-border);
+  background: var(--wd-info-soft);
+  color: var(--wd-info);
+}
+.ed__polling {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 11px;
+  background: var(--wd-surface-2);
+  color: var(--wd-text-2);
+  font-size: 11.5px;
+  line-height: 1;
+}
+.ed__polling i {
+  font-size: 12px;
+  color: var(--wd-brand-hover);
+}
+.ed__meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 16px;
   font-size: 12px;
   color: var(--wd-text-2);
 }
-.message-node-name {
-  min-width: 160px;
+.ed__meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
 }
-.message-node-status {
-  color: var(--wd-text-3);
-}
-.empty-tip {
-  padding: 12px 0;
-  color: var(--wd-text-3);
+.ed__meta-item i {
   font-size: 12px;
+  color: var(--wd-text-2);
+}
+.ed__meta-label {
+  color: var(--wd-text-2);
+}
+.ed__meta-value {
+  max-width: 280px;
+  overflow: hidden;
+  color: var(--wd-text-1);
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ed__meta-sub {
+  color: var(--wd-text-2);
+}
+.ed__head-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ed__retry-btn {
+  height: 30px;
+  padding: 0 14px;
+}
+.ed__icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--wd-radius-sm);
+  background: transparent;
+  color: var(--wd-text-2);
+  font-size: 14px;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+.ed__icon-btn:hover:not(:disabled) {
+  border-color: var(--wd-border);
+  background: var(--wd-surface-2);
+  color: var(--wd-text-1);
+}
+.ed__icon-btn:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+.ed__icon-btn.is-loading i {
+  animation: ed-spin 0.9s linear infinite;
+}
+@keyframes ed-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+.ed__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 16px 20px 24px;
+  overflow-y: auto;
+  background: var(--wd-bg);
+}
+.ed-card {
+  border: 1px solid var(--wd-border);
+  border-radius: var(--wd-radius);
+  background: var(--wd-surface);
+  overflow: hidden;
+}
+.ed-card + .ed-card {
+  margin-top: 14px;
+}
+.ed-card__head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 11px 16px;
+  border-bottom: 1px solid var(--wd-border);
+  background: var(--wd-surface);
+}
+.ed-card__title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--wd-text-1);
+}
+.ed-card__sub {
+  font-size: 11.5px;
+  color: var(--wd-text-2);
+  font-variant-numeric: tabular-nums;
+}
+.ed-card__spacer {
+  flex: 1;
+}
+.ed-card__current {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--wd-brand-hover);
+}
+.ed-card__body {
+  padding: 14px 16px;
+}
+.ed-card__hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  color: var(--wd-text-2);
+}
+.ed-node {
+  padding: 10px 12px;
+  border: 1px solid var(--wd-border);
+  border-left: 3px solid var(--wd-border-strong);
+  border-radius: var(--wd-radius-sm);
+  background: var(--wd-surface-2);
+}
+.ed-node.is-success {
+  border-left-color: var(--wd-success);
+}
+.ed-node.is-danger {
+  border-left-color: var(--wd-danger);
+}
+.ed-node.is-warning {
+  border-left-color: var(--wd-warning);
+}
+.ed-node.is-running {
+  border-left-color: var(--wd-brand);
+}
+.ed-node.is-stopped {
+  border-left-color: var(--wd-info);
+}
+.ed-node__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.ed-node__dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--wd-text-3);
+}
+.ed-node.is-success .ed-node__dot {
+  background: var(--wd-success);
+}
+.ed-node.is-danger .ed-node__dot {
+  background: var(--wd-danger);
+}
+.ed-node.is-warning .ed-node__dot {
+  background: var(--wd-warning);
+}
+.ed-node.is-running .ed-node__dot {
+  background: var(--wd-brand);
+  box-shadow: 0 0 0 3px var(--wd-brand-soft);
+  animation: ed-blink 1s infinite;
+}
+.ed-node.is-stopped .ed-node__dot {
+  background: var(--wd-info);
+}
+@keyframes ed-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+.ed-node__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--wd-text-1);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ed-node__stage {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 10px;
+  background: var(--wd-surface);
+  box-shadow: inset 0 0 0 1px var(--wd-border);
+  color: var(--wd-text-2);
+  font-size: 11px;
+  line-height: 1;
+}
+.ed-node__state {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border: 1px solid var(--wd-border);
+  border-radius: 10px;
+  background: var(--wd-surface);
+  color: var(--wd-text-2);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+}
+.ed-node.is-success .ed-node__state {
+  border-color: var(--wd-success-border);
+  background: var(--wd-success-soft);
+  color: var(--wd-success);
+}
+.ed-node.is-danger .ed-node__state {
+  border-color: var(--wd-danger-border);
+  background: var(--wd-danger-soft);
+  color: var(--wd-danger);
+}
+.ed-node.is-warning .ed-node__state {
+  border-color: var(--wd-warning-border);
+  background: var(--wd-warning-soft);
+  color: var(--wd-warning);
+}
+.ed-node.is-running .ed-node__state {
+  border-color: var(--wd-brand-ring);
+  background: var(--wd-brand-soft);
+  color: var(--wd-brand-hover);
+}
+.ed-node.is-stopped .ed-node__state {
+  border-color: var(--wd-info-border);
+  background: var(--wd-info-soft);
+  color: var(--wd-info);
+}
+.ed-node__log.is-detail {
+  max-height: 360px;
+}
+.ed-node__log {
+  margin-top: 10px;
+  padding: 10px 12px;
+  max-height: 200px;
+  overflow: auto;
+  border: 1px solid var(--wd-border);
+  border-radius: var(--wd-radius-xs);
+  background: var(--wd-surface);
+  color: var(--wd-text-1);
+  font-family: var(--wd-font-mono);
+  font-size: 11.5px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.ed-node__hint {
+  margin-top: 8px;
+  font-size: 11.5px;
+  color: var(--wd-text-2);
+}
+.ed-empty-line {
+  font-size: 12px;
+  color: var(--wd-text-2);
+}
+.ed-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 64px 0 40px;
+}
+.ed-empty i {
+  font-size: 30px;
+  color: var(--wd-text-3);
+  opacity: 0.7;
+}
+.ed-empty__title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--wd-text-1);
+}
+.ed-empty__sub {
+  margin: 0;
+  font-size: 12px;
+  color: var(--wd-text-2);
 }
 </style>
 <style>
@@ -2786,5 +4632,63 @@ export default {
 }
 .relation-picker-popper .relation-picker__state i {
   font-size: 14px;
+}
+/* 自定义分支联想下拉挂在 body 下，scoped 样式作用不到，单独放全局块 */
+.branch-suggest-popper {
+  min-width: 280px;
+}
+.branch-suggest-popper.el-autocomplete-suggestion {
+  border-color: var(--wd-border);
+  border-radius: 8px;
+  background: var(--wd-surface);
+  box-shadow: var(--wd-shadow-pop);
+}
+.branch-suggest-popper.el-autocomplete-suggestion li {
+  padding: 0 12px;
+  line-height: 34px;
+  color: var(--wd-text-1);
+}
+.branch-suggest-popper.el-autocomplete-suggestion li.highlighted {
+  background: var(--wd-overlay-hover);
+}
+.branch-suggest {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.branch-suggest__icon {
+  flex: none;
+  font-size: 13px;
+  color: var(--wd-text-3);
+}
+.branch-suggest__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--wd-font-mono);
+  font-size: 12.5px;
+  color: var(--wd-text-1);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.branch-suggest__tag {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 9px;
+  background: var(--wd-surface-2);
+  color: var(--wd-text-3);
+  font-size: 11px;
+  line-height: 1;
+}
+.branch-suggest.is-create .branch-suggest__icon,
+.branch-suggest.is-create .branch-suggest__name {
+  color: var(--wd-success);
+}
+.branch-suggest.is-create .branch-suggest__tag {
+  background: var(--wd-success-soft);
+  color: var(--wd-success);
 }
 </style>

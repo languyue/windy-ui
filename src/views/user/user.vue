@@ -87,6 +87,30 @@
             <em>管理接口访问令牌</em>
           </span>
         </button>
+        <button
+          type="button"
+          class="user-nav__item"
+          :class="{ 'is-active': activeTab === 'sessions' }"
+          @click="switchTab('sessions')"
+        >
+          <span class="user-nav__icon"><i class="el-icon-monitor"></i></span>
+          <span class="user-nav__text">
+            <b>登录会话</b>
+            <em>设备与登录地点管理</em>
+          </span>
+        </button>
+        <button
+          type="button"
+          class="user-nav__item"
+          :class="{ 'is-active': activeTab === 'mfa' }"
+          @click="switchTab('mfa')"
+        >
+          <span class="user-nav__icon"><i class="el-icon-lock"></i></span>
+          <span class="user-nav__text">
+            <b>两步验证</b>
+            <em>登录二次校验保护</em>
+          </span>
+        </button>
       </aside>
 
       <div class="user-content">
@@ -127,6 +151,280 @@
                   {{ userForm.groupName || '暂无' }}
                 </span>
               </div>
+              <div class="info-item">
+                <span class="info-item__label">
+                  <i class="el-icon-time"></i>
+                  最后登录时间
+                </span>
+                <span
+                  class="info-item__value"
+                  :class="{ 'is-empty': !userForm.lastLoginTime }"
+                >
+                  {{
+                    userForm.lastLoginTime
+                      ? formatTime(userForm.lastLoginTime)
+                      : '暂无'
+                  }}
+                </span>
+              </div>
+              <div class="info-item">
+                <span class="info-item__label">
+                  <i class="el-icon-location-outline"></i>
+                  最后登录 IP
+                </span>
+                <span
+                  class="info-item__value"
+                  :class="{ 'is-empty': !userForm.lastLoginIp }"
+                >
+                  {{ userForm.lastLoginIp || '暂无' }}
+                </span>
+              </div>
+              <div class="info-item">
+                <span class="info-item__label">
+                  <i class="el-icon-lock"></i>
+                  两步验证
+                </span>
+                <span
+                  class="info-item__value"
+                  :class="{ 'is-empty': !userForm.mfaEnabled }"
+                >
+                  {{ userForm.mfaEnabled ? '已启用' : '未启用' }}
+                </span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section v-if="activeTab === 'sessions'" class="content-card">
+          <div class="content-card__head">
+            <div>
+              <h3 class="content-card__title">登录会话</h3>
+              <p class="content-card__desc">
+                查看当前账号在哪些设备与 IP 登录，发现异常可立即下线；全端下线后需重新登录
+              </p>
+            </div>
+            <div class="session-head-actions">
+              <el-button size="small" icon="el-icon-refresh" @click="loadSessions"
+                >刷新</el-button
+              >
+              <el-button
+                size="small"
+                type="danger"
+                plain
+                icon="el-icon-switch-button"
+                :disabled="!sessions.length"
+                @click="revokeAllSessions"
+                >全端下线</el-button
+              >
+            </div>
+          </div>
+          <div class="content-card__body">
+            <div class="token-table-wrap">
+              <el-table
+                class="token-table"
+                :data="sessions"
+                size="mini"
+                style="width: 100%"
+                v-loading="sessionLoading"
+              >
+                <el-table-column label="设备" min-width="190">
+                  <template slot-scope="scope">
+                    <div
+                      class="session-device"
+                      :title="scope.row.userAgent || ''"
+                    >
+                      <span class="session-device__icon"
+                        ><i class="el-icon-monitor"></i>
+                      </span>
+                      <div class="session-device__main">
+                        <span class="session-device__name">
+                          {{ deviceLabel(scope.row.userAgent) }}
+                        </span>
+                        <span
+                          v-if="scope.row.current"
+                          class="session-current"
+                          >当前会话</span
+                        >
+                      </div>
+                    </div>
+                  </template>
+                </el-table-column>
+                <el-table-column label="登录 IP" min-width="120">
+                  <template slot-scope="scope">
+                    <span class="session-mono">{{
+                      scope.row.loginIp || '-'
+                    }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column label="登录方式" min-width="90">
+                  <template slot-scope="scope">
+                    {{ loginTypeLabel(scope.row.loginType) }}
+                  </template>
+                </el-table-column>
+                <el-table-column label="登录时间" min-width="145">
+                  <template slot-scope="scope">
+                    {{ scope.row.createTime | dateFormat }}
+                  </template>
+                </el-table-column>
+                <el-table-column label="最近活跃" min-width="145">
+                  <template slot-scope="scope">
+                    {{ scope.row.lastAccessTime | dateFormat }}
+                  </template>
+                </el-table-column>
+                <el-table-column label="失效时间" min-width="150">
+                  <template slot-scope="scope">
+                    <span
+                      :title="
+                        '空闲超时：' +
+                        (scope.row.idleExpireTime
+                          ? formatTime(scope.row.idleExpireTime)
+                          : '-')
+                      "
+                    >
+                      {{ formatTime(scope.row.expireTime) }}
+                    </span>
+                  </template>
+                </el-table-column>
+                <el-table-column label="操作" width="76">
+                  <template slot-scope="scope">
+                    <el-button
+                      type="text"
+                      size="mini"
+                      class="token-revoke"
+                      @click="revokeSession(scope.row)"
+                      >下线</el-button
+                    >
+                  </template>
+                </el-table-column>
+                <template slot="empty">
+                  <div class="token-empty">
+                    <span class="token-empty__icon"
+                      ><i class="el-icon-monitor"></i
+                    ></span>
+                    <p class="token-empty__title">暂无有效会话</p>
+                    <p class="token-empty__desc">
+                      当前账号的登录会话会展示在这里
+                    </p>
+                  </div>
+                </template>
+              </el-table>
+            </div>
+          </div>
+        </section>
+
+        <section v-if="activeTab === 'mfa'" class="content-card">
+          <div class="content-card__head">
+            <div>
+              <h3 class="content-card__title">两步验证</h3>
+              <p class="content-card__desc">
+                启用后登录时除账号密码外还需输入认证器生成的 6 位动态验证码
+              </p>
+            </div>
+            <span
+              class="token-status"
+              :class="mfaEnabled ? 'is-active' : ''"
+            >
+              <i class="token-status__dot"></i>
+              {{ mfaEnabled ? '已启用' : '未启用' }}
+            </span>
+          </div>
+          <div class="content-card__body" v-loading="mfaStatusLoading">
+            <div v-if="!mfaEnabled && !mfaSetupData" class="mfa-intro">
+              <div class="mfa-intro__text">
+                <p>
+                  推荐使用 Google Authenticator、Microsoft Authenticator、1Password 等支持 TOTP 的认证器 App。
+                </p>
+                <p>
+                  点击右侧按钮生成密钥后，在认证器中添加账号并输入验证码完成绑定。
+                </p>
+              </div>
+              <el-button
+                type="primary"
+                size="small"
+                icon="el-icon-plus"
+                :loading="mfaSetupLoading"
+                @click="startMfaSetup"
+                >绑定两步验证</el-button
+              >
+            </div>
+
+            <div v-if="!mfaEnabled && mfaSetupData" class="mfa-setup">
+              <div class="mfa-setup__step">
+                <span class="mfa-setup__index">1</span>
+                <div class="mfa-setup__content">
+                  <p class="mfa-setup__title">在认证器 App 中添加账号</p>
+                  <p class="mfa-setup__desc">
+                    导入下方 otpauth 链接，或手动输入密钥（密钥仅展示一次，绑定后立即失效）
+                  </p>
+                  <div class="mfa-secret">
+                    <span class="mfa-secret__label">密钥</span>
+                    <code class="mfa-secret__value">{{
+                      mfaSetupData.secret
+                    }}</code>
+                    <el-button
+                      type="text"
+                      size="mini"
+                      @click="copyText(mfaSetupData.secret, '密钥')"
+                      >复制</el-button
+                    >
+                  </div>
+                  <div class="mfa-uri">
+                    <span class="mfa-uri__label">otpauth URI</span>
+                    <span
+                      class="mfa-uri__value"
+                      :title="mfaSetupData.otpauthUri"
+                      >{{ mfaSetupData.otpauthUri }}</span
+                    >
+                    <el-button
+                      type="text"
+                      size="mini"
+                      @click="copyText(mfaSetupData.otpauthUri, 'otpauth URI')"
+                      >复制</el-button
+                    >
+                  </div>
+                  <p v-if="mfaSetupData.expireTime" class="mfa-setup__expire">
+                    绑定有效期至 {{ formatTime(mfaSetupData.expireTime) }}
+                  </p>
+                </div>
+              </div>
+              <div class="mfa-setup__step">
+                <span class="mfa-setup__index">2</span>
+                <div class="mfa-setup__content">
+                  <p class="mfa-setup__title">输入认证器中的 6 位验证码</p>
+                  <div class="mfa-setup__form">
+                    <el-input
+                      v-model="mfaEnableCode"
+                      size="small"
+                      maxlength="6"
+                      class="mfa-code-input"
+                      placeholder="6 位验证码"
+                    ></el-input>
+                    <el-button
+                      type="primary"
+                      size="small"
+                      :loading="mfaEnabling"
+                      @click="enableMfa"
+                      >验证并启用</el-button
+                    >
+                    <el-button size="small" @click="cancelMfaSetup">取消</el-button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div v-if="mfaEnabled" class="mfa-intro">
+              <div class="mfa-intro__text">
+                <p>两步验证已启用，登录时需要输入认证器中的动态验证码。</p>
+                <p>停用属于敏感操作，需要校验当前登录密码与验证码。</p>
+              </div>
+              <el-button
+                type="danger"
+                plain
+                size="small"
+                icon="el-icon-unlock"
+                @click="openMfaDisable"
+                >停用两步验证</el-button
+              >
             </div>
           </div>
         </section>
@@ -566,14 +864,76 @@
         >
       </div>
     </el-dialog>
+    <el-dialog
+      title="停用两步验证"
+      width="420px"
+      :visible.sync="showMfaDisableDialog"
+      :close-on-click-modal="false"
+      @close="closeMfaDisable"
+    >
+      <p class="mfa-disable-tip">
+        停用后登录将不再校验动态验证码，请确认当前操作由本人执行。
+      </p>
+      <el-form :model="mfaDisableForm" size="mini" label-width="80px">
+        <el-form-item label="登录密码">
+          <el-input
+            v-model="mfaDisableForm.password"
+            show-password
+            autocomplete="off"
+            placeholder="请输入当前登录密码"
+          ></el-input>
+        </el-form-item>
+        <el-form-item label="验证码">
+          <el-input
+            v-model="mfaDisableForm.code"
+            maxlength="6"
+            autocomplete="off"
+            placeholder="请输入认证器中的 6 位验证码"
+          ></el-input>
+        </el-form-item>
+      </el-form>
+      <div slot="footer" class="dialog-footer">
+        <el-button size="mini" @click="closeMfaDisable">取 消</el-button>
+        <el-button
+          size="mini"
+          type="danger"
+          :loading="mfaDisabling"
+          @click="disableMfa"
+          >确认停用</el-button
+        >
+      </div>
+    </el-dialog>
   </div>
 </template>
 <script>
 import userApi from '../../http/User'
 import tokenApi from '../../http/ApiToken'
 import resourceApi from '../../http/Resource'
+import { clearSession } from '../../lib/http'
 export default {
   data() {
+    const validateNewPassword = (rule, value, callback) => {
+      if (!value) {
+        callback(new Error('请输入新密码'))
+        return
+      }
+      if (value.length < 8 || value.length > 64) {
+        callback(new Error('密码长度需为 8~64 位'))
+        return
+      }
+      let classes = 0
+      if (/[A-Z]/.test(value)) classes++
+      if (/[a-z]/.test(value)) classes++
+      if (/[0-9]/.test(value)) classes++
+      if (/[^A-Za-z0-9]/.test(value)) classes++
+      if (classes < 3) {
+        callback(
+          new Error('密码需包含大写字母、小写字母、数字、特殊字符中的至少 3 类')
+        )
+        return
+      }
+      callback()
+    }
     return {
       userForm: {},
       activeTab: 'profile',
@@ -585,9 +945,21 @@ export default {
         oldPassword: [{ required: true, message: '请输入旧密码', trigger: 'blur' }],
         newPassword: [
           { required: true, message: '请输入新密码', trigger: 'blur' },
-          { min: 6, message: '密码最少6位', trigger: 'blur' },
+          { validator: validateNewPassword, trigger: 'blur' },
         ],
       },
+      sessions: [],
+      sessionLoading: false,
+      sessionsLoaded: false,
+      mfaEnabled: false,
+      mfaStatusLoading: false,
+      mfaSetupData: null,
+      mfaSetupLoading: false,
+      mfaEnableCode: '',
+      mfaEnabling: false,
+      showMfaDisableDialog: false,
+      mfaDisableForm: {},
+      mfaDisabling: false,
       tokens: [],
       tokenLoading: false,
       tokensLoaded: false,
@@ -657,6 +1029,12 @@ export default {
         return
       }
       this.activeTab = tab
+      if (tab === 'sessions') {
+        this.loadSessions()
+      }
+      if (tab === 'mfa') {
+        this.loadMfaStatus()
+      }
       if (tab === 'token') {
         this.loadUserResources()
         if (!this.tokensLoaded) {
@@ -875,6 +1253,198 @@ export default {
         Math.max(1, this.diffDays(timestamp))
       )
     },
+    formatTime(timestamp) {
+      if (!timestamp) {
+        return '-'
+      }
+      const date = new Date(timestamp)
+      const pad = (n) => String(n).padStart(2, '0')
+      return (
+        date.getFullYear() +
+        '-' +
+        pad(date.getMonth() + 1) +
+        '-' +
+        pad(date.getDate()) +
+        ' ' +
+        pad(date.getHours()) +
+        ':' +
+        pad(date.getMinutes()) +
+        ':' +
+        pad(date.getSeconds())
+      )
+    },
+    deviceLabel(userAgent) {
+      if (!userAgent) {
+        return '未知设备'
+      }
+      const text = String(userAgent)
+      let os = ''
+      if (/Windows/i.test(text)) os = 'Windows'
+      else if (/iPhone|iPad|iPod/i.test(text)) os = 'iOS'
+      else if (/Android/i.test(text)) os = 'Android'
+      else if (/Mac OS X|Macintosh/i.test(text)) os = 'macOS'
+      else if (/Linux/i.test(text)) os = 'Linux'
+      let browser = ''
+      if (/Edg\//i.test(text)) browser = 'Edge'
+      else if (/Chrome\//i.test(text)) browser = 'Chrome'
+      else if (/Firefox\//i.test(text)) browser = 'Firefox'
+      else if (/Safari\//i.test(text)) browser = 'Safari'
+      else if (/curl/i.test(text)) browser = 'curl'
+      if (os && browser) return browser + ' · ' + os
+      if (os) return os
+      if (browser) return browser
+      return text.length > 32 ? text.slice(0, 32) + '…' : text
+    },
+    loginTypeLabel(type) {
+      const labels = {
+        LOCAL: '账号密码',
+        OIDC: 'OIDC 单点',
+        CAS: 'CAS 单点',
+        LDAP: 'LDAP',
+      }
+      return labels[type] || type || '账号密码'
+    },
+    loadSessions() {
+      this.sessionLoading = true
+      userApi
+        .listSessions()
+        .then((res) => {
+          this.sessions = res.data || []
+          this.sessionsLoaded = true
+          this.sessionLoading = false
+        })
+        .catch(() => {
+          this.sessionLoading = false
+        })
+    },
+    revokeSession(row) {
+      const isCurrent = !!row.current
+      const message = isCurrent
+        ? '下线当前会话后需要重新登录，是否继续？'
+        : `确定下线该设备（${this.deviceLabel(row.userAgent)} · ${row.loginIp || '未知 IP'}）的登录会话吗？`
+      this.$confirm(message, '下线会话', { type: 'warning' })
+        .then(() => {
+          userApi.revokeSession(row.sessionId).then(() => {
+            if (isCurrent) {
+              clearSession()
+              this.$notify.success('当前会话已下线，请重新登录')
+              this.$router.replace('/login')
+              return
+            }
+            this.$notify.success('会话已下线')
+            this.loadSessions()
+          })
+        })
+        .catch(() => {})
+    },
+    revokeAllSessions() {
+      this.$confirm(
+        '全端下线将吊销当前账号在所有设备上的登录会话（含当前会话），是否继续？',
+        '全端下线',
+        { type: 'warning' }
+      )
+        .then(() => {
+          userApi.revokeAllSessions().then(() => {
+            clearSession()
+            this.$notify.success('已全端下线，请重新登录')
+            this.$router.replace('/login')
+          })
+        })
+        .catch(() => {})
+    },
+    loadMfaStatus() {
+      this.mfaStatusLoading = true
+      userApi
+        .getMfaStatus()
+        .then((res) => {
+          this.mfaEnabled = !!(res.data && res.data.enabled)
+          this.mfaStatusLoading = false
+        })
+        .catch(() => {
+          this.mfaStatusLoading = false
+        })
+    },
+    startMfaSetup() {
+      this.mfaSetupLoading = true
+      userApi
+        .setupMfa()
+        .then((res) => {
+          this.mfaSetupLoading = false
+          this.mfaSetupData = res.data || null
+          this.mfaEnableCode = ''
+        })
+        .catch(() => {
+          this.mfaSetupLoading = false
+        })
+    },
+    cancelMfaSetup() {
+      this.mfaSetupData = null
+      this.mfaEnableCode = ''
+    },
+    enableMfa() {
+      const code = (this.mfaEnableCode || '').trim()
+      if (!/^\d{6}$/.test(code)) {
+        this.$notify.warning('请输入 6 位数字验证码')
+        return
+      }
+      this.mfaEnabling = true
+      userApi
+        .enableMfa({ code: code })
+        .then(() => {
+          this.mfaEnabling = false
+          this.mfaEnabled = true
+          this.mfaSetupData = null
+          this.mfaEnableCode = ''
+          this.$set(this.userForm, 'mfaEnabled', true)
+          this.$notify.success('两步验证已启用')
+        })
+        .catch(() => {
+          this.mfaEnabling = false
+        })
+    },
+    openMfaDisable() {
+      this.mfaDisableForm = {}
+      this.showMfaDisableDialog = true
+    },
+    closeMfaDisable() {
+      this.mfaDisableForm = {}
+      this.mfaDisabling = false
+      this.showMfaDisableDialog = false
+    },
+    disableMfa() {
+      const password = this.mfaDisableForm.password || ''
+      const code = (this.mfaDisableForm.code || '').trim()
+      if (!password) {
+        this.$notify.warning('请输入当前登录密码')
+        return
+      }
+      if (!/^\d{6}$/.test(code)) {
+        this.$notify.warning('请输入 6 位数字验证码')
+        return
+      }
+      this.mfaDisabling = true
+      userApi
+        .disableMfa({ password: password, code: code })
+        .then(() => {
+          this.mfaDisabling = false
+          this.mfaEnabled = false
+          this.closeMfaDisable()
+          this.$set(this.userForm, 'mfaEnabled', false)
+          this.$notify.success('两步验证已停用')
+        })
+        .catch(() => {
+          this.mfaDisabling = false
+        })
+    },
+    copyText(text, label) {
+      const input = document.createElement('textarea')
+      input.value = text || ''
+      document.body.appendChild(input)
+      input.select()
+      document.execCommand('copy')
+      document.body.removeChild(input)
+      this.$notify.success(`已复制${label || '内容'}到剪贴板`)
+    },
     startUpdate() {
       this.updateForm = {}
       this.showUpdateDialog = true
@@ -887,8 +1457,11 @@ export default {
         this.updateForm.userId = this.userForm.userId
         userApi.updatePassword(this.updateForm).then((res) => {
           if (res.data) {
-            this.$notify.success('修改密码成功')
+            // 后端已吊销全部会话，改完密码必须重新登录
+            clearSession()
             this.closeUpdte()
+            this.$notify.success('修改密码成功，请使用新密码重新登录')
+            this.$router.replace('/login')
           } else {
             this.$notify.error('修改密码失败')
           }
@@ -912,12 +1485,28 @@ export default {
         this.isEdit = false
         return
       }
-      userApi.updateUser(this.userForm).then((res) => {
-        if (res.data) {
-          this.$notify.success('修改成功')
-          this.isEdit = false
-        }
+      // 修改用户资料属于敏感操作，需要二次确认登录密码
+      this.$prompt('修改用户资料属于敏感操作，请输入当前登录密码确认', '二次确认', {
+        inputType: 'password',
+        inputPlaceholder: '当前登录密码',
+        confirmButtonText: '确认修改',
+        cancelButtonText: '取消',
+        closeOnClickModal: false,
       })
+        .then(({ value }) => {
+          return userApi.updateUser(this.userForm, value).then((res) => {
+            if (res.data) {
+              this.$notify.success('修改成功')
+              this.isEdit = false
+            } else {
+              this.userForm.nickName = this.oldName
+            }
+          })
+        })
+        .catch(() => {
+          this.userForm.nickName = this.oldName
+          this.isEdit = false
+        })
     },
     goBack() {
       this.$router.go(-1)
@@ -1820,6 +2409,202 @@ export default {
   ::v-deep .el-button + .el-button {
     margin-left: 0;
   }
+}
+
+/* ------------------------------------------------------------ 登录会话 */
+.session-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+
+  .el-button + .el-button {
+    margin-left: 0;
+  }
+}
+
+.session-device {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.session-device__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--wd-radius-sm);
+  background: var(--wd-surface-2);
+  color: var(--wd-text-3);
+  font-size: 14px;
+}
+
+.session-device__main {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.session-device__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  color: var(--wd-text-1);
+}
+
+.session-current {
+  flex-shrink: 0;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 9px;
+  background: var(--wd-success-soft);
+  color: var(--wd-success);
+  font-size: 10.5px;
+  line-height: 18px;
+}
+
+.session-mono {
+  font-family: var(--wd-font-mono);
+  font-size: 12px;
+  color: var(--wd-text-2);
+}
+
+/* ------------------------------------------------------------ 两步验证 */
+.mfa-intro {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.mfa-intro__text p {
+  margin: 0 0 6px;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--wd-text-2);
+
+  &:last-child {
+    margin-bottom: 0;
+  }
+}
+
+.mfa-setup {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.mfa-setup__step {
+  display: flex;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--wd-border);
+  border-radius: 10px;
+  background: var(--wd-surface-2);
+}
+
+.mfa-setup__index {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--wd-brand-soft);
+  color: var(--wd-brand-hover);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.mfa-setup__content {
+  flex: 1;
+  min-width: 0;
+}
+
+.mfa-setup__title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--wd-text-1);
+}
+
+.mfa-setup__desc {
+  margin: 4px 0 10px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--wd-text-3);
+}
+
+.mfa-secret,
+.mfa-uri {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--wd-border);
+  border-radius: var(--wd-radius-sm);
+  background: var(--wd-overlay);
+}
+
+.mfa-secret__label,
+.mfa-uri__label {
+  flex-shrink: 0;
+  font-size: 11.5px;
+  color: var(--wd-text-3);
+}
+
+.mfa-secret__value {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--wd-font-mono);
+  font-size: 12.5px;
+  letter-spacing: 0.06em;
+  color: var(--wd-text-1);
+}
+
+.mfa-uri__value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--wd-font-mono);
+  font-size: 11.5px;
+  color: var(--wd-text-2);
+}
+
+.mfa-setup__expire {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--wd-text-3);
+}
+
+.mfa-setup__form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.mfa-code-input {
+  width: 160px;
+}
+
+.mfa-disable-tip {
+  margin: 0 0 14px;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--wd-text-3);
 }
 
 /* ------------------------------------------------------------ 响应式 */

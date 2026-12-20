@@ -39,6 +39,21 @@ export function artifactStatusMeta(status) {
   return item || { label: '-', tagType: 'info' }
 }
 
+// 制品变更快照的关联对象类型：与 code_change.relation_type 一致
+export const RELATION_TYPE_OPTIONS = [
+  { value: 1, label: '需求' },
+  { value: 2, label: '缺陷' },
+  { value: 3, label: '工作项' },
+]
+
+export function relationTypeLabel(type) {
+  if (type === undefined || type === null || type === '') {
+    return '关联'
+  }
+  let item = RELATION_TYPE_OPTIONS.find((e) => e.value == type)
+  return item ? item.label : String(type)
+}
+
 export function deployStatusMeta(status) {
   if (status === undefined || status === null || status === '') {
     return { label: '-', tagType: 'info' }

@@ -3,7 +3,16 @@
     <page-header
       title="用户角色管理"
       description="管理组织架构、成员账号与角色资源权限，控制平台菜单和接口的访问范围"
-    />
+    >
+      <template slot="actions">
+        <el-button
+          size="small"
+          icon="el-icon-key"
+          @click="openResetRequests"
+          >忘记密码申请</el-button
+        >
+      </template>
+    </page-header>
 
     <nav class="access-switch">
       <button
@@ -25,6 +34,128 @@
       <role v-else-if="activeTab === 'role'" />
       <resource v-else />
     </div>
+
+    <!-- 忘记密码找回申请 -->
+    <el-dialog
+      title="忘记密码申请"
+      :visible.sync="showResetRequestDialog"
+      width="880px"
+      custom-class="access-dialog"
+      :close-on-click-modal="false"
+      @close="closeResetRequests"
+    >
+      <div class="session-bar">
+        <el-radio-group
+          v-model="resetRequestStatus"
+          size="mini"
+          @change="loadResetRequests"
+        >
+          <el-radio-button :label="0">待处理</el-radio-button>
+          <el-radio-button :label="1">已完成</el-radio-button>
+          <el-radio-button :label="2">已取消</el-radio-button>
+          <el-radio-button label="">全部</el-radio-button>
+        </el-radio-group>
+        <el-button size="mini" icon="el-icon-refresh" @click="loadResetRequests"
+          >刷新</el-button
+        >
+      </div>
+      <el-table
+        class="access-table"
+        :data="resetRequests"
+        size="mini"
+        style="width: 100%"
+        v-loading="resetRequestLoading"
+      >
+        <el-table-column prop="userName" label="用户名" min-width="120" />
+        <el-table-column label="申请 IP" min-width="120">
+          <template slot-scope="scope">{{ scope.row.requestIp || '-' }}</template>
+        </el-table-column>
+        <el-table-column label="申请时间" min-width="150">
+          <template slot-scope="scope">{{ formatTime(scope.row.createTime) }}</template>
+        </el-table-column>
+        <el-table-column label="状态" min-width="86">
+          <template slot-scope="scope">
+            <span class="user-badge" :class="resetStatusClass(scope.row.status)">
+              {{ resetStatusLabel(scope.row.status) }}
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column label="处理人" min-width="100">
+          <template slot-scope="scope">{{ scope.row.handleByName || '-' }}</template>
+        </el-table-column>
+        <el-table-column label="备注" min-width="130">
+          <template slot-scope="scope">{{ scope.row.remark || '-' }}</template>
+        </el-table-column>
+        <el-table-column label="操作" width="140">
+          <template slot-scope="scope">
+            <template v-if="scope.row.status == 0">
+              <el-button
+                type="text"
+                size="mini"
+                @click="completeResetRequest(scope.row)"
+                >重置密码</el-button
+              >
+              <el-button
+                type="text"
+                size="mini"
+                class="access-danger-btn"
+                @click="cancelResetRequest(scope.row)"
+                >取消</el-button
+              >
+            </template>
+            <span v-else class="text-muted">已处理</span>
+          </template>
+        </el-table-column>
+        <template slot="empty">
+          <div class="access-empty">
+            <span class="access-empty__icon"><i class="el-icon-key"></i></span>
+            <p class="access-empty__title">暂无找回申请</p>
+            <p class="access-empty__desc">
+              用户在登录页提交「忘记密码」申请后会展示在这里
+            </p>
+          </div>
+        </template>
+      </el-table>
+    </el-dialog>
+
+    <!-- 临时密码一次性展示 -->
+    <el-dialog
+      title="临时密码"
+      :visible.sync="showTempPasswordDialog"
+      width="500px"
+      custom-class="access-dialog"
+      :close-on-click-modal="false"
+      @close="closeTempPassword"
+    >
+      <div class="temp-pwd-tip">
+        <i class="el-icon-warning-outline"></i>
+        <span
+          >临时密码只在本次展示一次，关闭后无法再次查看，请立即复制并线下告知用户
+          {{ tempPasswordInfo.userName || '' }}。用户首次登录后需立即修改密码。</span
+        >
+      </div>
+      <div class="temp-pwd-box">
+        <code class="temp-pwd-value">{{
+          tempPasswordInfo.temporaryPassword
+        }}</code>
+        <el-button
+          size="mini"
+          type="primary"
+          plain
+          icon="el-icon-document-copy"
+          @click="copyTempPassword"
+          >复制</el-button
+        >
+      </div>
+      <p v-if="tempPasswordInfo.expireTime" class="temp-pwd-expire">
+        临时密码有效期至 {{ formatTime(tempPasswordInfo.expireTime) }}，过期后需重新发起找回或联系管理员重置。
+      </p>
+      <div slot="footer" class="access-dialog-footer">
+        <el-button size="mini" type="primary" @click="showTempPasswordDialog = false"
+          >我已记录</el-button
+        >
+      </div>
+    </el-dialog>
   </div>
 </template>
 <script>
@@ -32,6 +163,7 @@ import pageHeader from '../../components/page-header.vue'
 import group from './group.vue'
 import role from './role.vue'
 import resource from './resource.vue'
+import userApi from '../../http/User'
 export default {
   components: {
     pageHeader,
@@ -42,6 +174,12 @@ export default {
   data() {
     return {
       activeTab: 'group',
+      showResetRequestDialog: false,
+      resetRequestStatus: 0,
+      resetRequests: [],
+      resetRequestLoading: false,
+      showTempPasswordDialog: false,
+      tempPasswordInfo: {},
       tabs: [
         {
           name: 'group',
@@ -63,6 +201,140 @@ export default {
         },
       ],
     }
+  },
+  methods: {
+    askReauthPassword(title, message) {
+      return this.$prompt(message, title || '二次确认', {
+        inputType: 'password',
+        inputPlaceholder: '当前登录密码',
+        confirmButtonText: '确认',
+        cancelButtonText: '取消',
+        closeOnClickModal: false,
+      })
+        .then(({ value }) => value)
+        .catch(() => null)
+    },
+    formatTime(timestamp) {
+      if (!timestamp) {
+        return '-'
+      }
+      const date = new Date(timestamp)
+      const pad = (n) => String(n).padStart(2, '0')
+      return (
+        date.getFullYear() +
+        '-' +
+        pad(date.getMonth() + 1) +
+        '-' +
+        pad(date.getDate()) +
+        ' ' +
+        pad(date.getHours()) +
+        ':' +
+        pad(date.getMinutes()) +
+        ':' +
+        pad(date.getSeconds())
+      )
+    },
+    openResetRequests() {
+      this.resetRequestStatus = 0
+      this.resetRequests = []
+      this.showResetRequestDialog = true
+      this.loadResetRequests()
+    },
+    closeResetRequests() {
+      this.showResetRequestDialog = false
+      this.resetRequests = []
+      this.resetRequestLoading = false
+    },
+    loadResetRequests() {
+      this.resetRequestLoading = true
+      userApi
+        .listPasswordResetRequests(this.resetRequestStatus)
+        .then((res) => {
+          this.resetRequests = res.data || []
+          this.resetRequestLoading = false
+        })
+        .catch(() => {
+          this.resetRequestLoading = false
+        })
+    },
+    resetStatusLabel(status) {
+      if (status == 1) return '已完成'
+      if (status == 2) return '已取消'
+      return '待处理'
+    },
+    resetStatusClass(status) {
+      if (status == 1) return 'is-active'
+      if (status == 2) return 'is-disabled'
+      return 'is-pending'
+    },
+    completeResetRequest(row) {
+      this.askReauthPassword(
+        '重置密码',
+        `将为用户「${row.userName}」重置密码并生成临时密码，请输入当前管理员登录密码确认`
+      ).then((password) => {
+        if (!password) {
+          return
+        }
+        userApi
+          .completePasswordResetRequest(row.requestId, {}, password)
+          .then((res) => {
+            const payload = (res.data && res.data.data) || res.data || {}
+            if (!payload.temporaryPassword) {
+              this.$notify.error('处理找回申请失败')
+              return
+            }
+            this.showTempPasswordInfo({
+              userName: row.userName,
+              temporaryPassword: payload.temporaryPassword,
+              expireTime: payload.expireTime,
+            })
+            this.loadResetRequests()
+          })
+      })
+    },
+    cancelResetRequest(row) {
+      this.$confirm(
+        `确定取消用户「${row.userName}」的找回密码申请吗？`,
+        '取消申请',
+        { type: 'warning' }
+      )
+        .then(() => {
+          return this.askReauthPassword(
+            '取消申请',
+            '取消忘记密码申请属于敏感操作，请输入当前管理员登录密码确认'
+          )
+        })
+        .then((password) => {
+          if (!password) {
+            return
+          }
+          userApi
+            .cancelPasswordResetRequest(row.requestId, {}, password)
+            .then(() => {
+              this.$notify.success('已取消申请')
+              this.loadResetRequests()
+            })
+        })
+        .catch(() => {})
+    },
+    showTempPasswordInfo(info) {
+      this.tempPasswordInfo = info || {}
+      this.showTempPasswordDialog = true
+    },
+    closeTempPassword() {
+      this.tempPasswordInfo = {}
+    },
+    copyTempPassword() {
+      const text =
+        (this.tempPasswordInfo && this.tempPasswordInfo.temporaryPassword) || ''
+      const input = document.createElement('textarea')
+      input.value = text
+      document.body.appendChild(input)
+      input.select()
+      document.execCommand('copy')
+      document.body.removeChild(input)
+      this.$notify.success('已复制临时密码')
+    },
   },
 }
 </script>
@@ -535,6 +807,90 @@ export default {
   border-radius: var(--wd-radius-sm);
   text-align: center;
   font-size: 12.5px;
+  color: var(--wd-text-3);
+}
+
+/* 忘记密码申请弹窗：筛选栏、状态标签与临时密码展示 */
+.session-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.user-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 10px;
+  background: var(--wd-surface-3);
+  color: var(--wd-text-2);
+  font-size: 11px;
+  line-height: 20px;
+  white-space: nowrap;
+
+  &.is-active {
+    background: var(--wd-success-soft);
+    color: var(--wd-success);
+  }
+
+  &.is-disabled {
+    background: var(--wd-surface-3);
+    color: var(--wd-text-3);
+  }
+
+  &.is-pending {
+    background: var(--wd-warning-soft);
+    color: var(--wd-warning);
+  }
+}
+
+.temp-pwd-tip {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--wd-warning-border);
+  border-radius: var(--wd-radius-sm);
+  background: var(--wd-warning-soft);
+  color: var(--wd-warning);
+  font-size: 12.5px;
+  line-height: 1.6;
+
+  i {
+    flex-shrink: 0;
+    margin-top: 2px;
+    font-size: 14px;
+  }
+}
+
+.temp-pwd-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--wd-border);
+  border-radius: var(--wd-radius-sm);
+  background: var(--wd-surface-2);
+}
+
+.temp-pwd-value {
+  flex: 1;
+  min-width: 0;
+  word-break: break-all;
+  font-family: var(--wd-font-mono);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--wd-text-1);
+}
+
+.temp-pwd-expire {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
   color: var(--wd-text-3);
 }
 </style>

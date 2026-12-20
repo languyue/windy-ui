@@ -953,6 +953,11 @@ export default {
   border-radius: var(--wd-radius);
   background: var(--wd-surface);
 }
+/* 卡片底色是 surface，内部表格固定列（操作列）同步用 surface，否则会露出页面底色 */
+.dedicated-card ::v-deep .el-table__fixed-body-wrapper .el-table__body td.el-table__cell,
+.dedicated-card ::v-deep .el-table__fixed-right .el-table__fixed-body-wrapper .el-table__body td.el-table__cell {
+  background-color: var(--wd-surface);
+}
 .dedicated-head {
   display: flex;
   align-items: center;

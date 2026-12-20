@@ -160,6 +160,7 @@ import { mergeValues, operatorLabel } from '../../../lib/pipeline-schema'
 
 const STEP_STYLE = {
   BUILD: { icon: 'el-icon-s-operation', tone: 'brand' },
+  ARTIFACT: { icon: 'el-icon-upload', tone: 'cyan' },
   DEPLOY: { icon: 'el-icon-upload2', tone: 'success' },
   TEST: { icon: 'el-icon-s-claim', tone: 'cyan' },
   HTTP: { icon: 'el-icon-connection', tone: 'purple' },

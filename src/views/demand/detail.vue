@@ -1199,13 +1199,19 @@ export default {
   border-radius: 999px;
   background: var(--wd-surface-2);
 
+  ::v-deep .el-select {
+    display: inline-flex;
+    align-items: center;
+  }
+
   ::v-deep .el-input {
     width: 96px;
+    margin: 0;
   }
 
   ::v-deep .el-input__inner {
     height: 20px;
-    padding: 0 22px 0 8px;
+    padding: 0 24px 0 10px;
     border: none;
     background: transparent;
     color: inherit;
@@ -1213,10 +1219,32 @@ export default {
     line-height: 20px;
   }
 
-  ::v-deep .el-input__suffix,
-  ::v-deep .el-select__caret {
+  /* 箭头垂直居中：Element 默认图标 line-height 为 mini 输入框的 28px，
+     在 20px 胶囊里会向下偏移并被 overflow 裁切 */
+  ::v-deep .el-input__suffix {
+    right: 7px;
+    display: flex;
+    align-items: center;
+    height: 100%;
     color: inherit;
+  }
+
+  ::v-deep .el-input__suffix-inner {
+    display: inline-flex;
+    align-items: center;
+    height: 100%;
+  }
+
+  ::v-deep .el-input__icon,
+  ::v-deep .el-select__caret {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 14px;
+    height: 100%;
+    line-height: 1;
     font-size: 11px;
+    color: inherit;
   }
 
   &:hover {

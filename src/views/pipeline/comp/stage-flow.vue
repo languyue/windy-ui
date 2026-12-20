@@ -14,7 +14,11 @@
             v-for="(node, nodeIndex) in stage.nodes"
             :key="node.nodeId || nodeIndex"
             class="node-chip"
-            :class="statusClass(node.status)"
+            :class="[
+              statusClass(node.status),
+              { 'is-selectable': selectable, 'is-selected': isSelected(node) },
+            ]"
+            @click="handleNodeClick(node, stage)"
           >
             <i class="dot"></i>
             <span class="node-name">{{ node.nodeName }}</span>
@@ -44,7 +48,7 @@ const STATUS_TEXT = {
   3: '超时',
   4: '运行中',
   5: '不稳定',
-  6: '已暂停',
+  6: '已停止',
 }
 
 export default {
@@ -59,6 +63,16 @@ export default {
     hideStatus: {
       type: Boolean,
       default: false,
+    },
+    // 节点是否可点击选中（执行详情中用于切换查看节点日志）
+    selectable: {
+      type: Boolean,
+      default: false,
+    },
+    // 当前选中的节点 ID，仅 selectable 为 true 时生效
+    selectedNodeId: {
+      type: String,
+      default: '',
     },
   },
   methods: {
@@ -100,6 +114,20 @@ export default {
       }
       return ''
     },
+    isSelected(node) {
+      return (
+        this.selectable &&
+        !!this.selectedNodeId &&
+        !!node &&
+        node.nodeId === this.selectedNodeId
+      )
+    },
+    handleNodeClick(node, stage) {
+      if (!this.selectable) {
+        return
+      }
+      this.$emit('node-click', { node, stage })
+    },
   },
 }
 </script>
@@ -108,21 +136,21 @@ export default {
   display: flex;
   align-items: stretch;
   overflow-x: auto;
-  padding: 4px 0;
+  padding: 2px 0;
 }
 .stage-arrow {
   display: flex;
   align-items: center;
-  padding: 0 6px;
-  color: var(--wd-text-3);
-  font-size: 18px;
+  padding: 0 8px;
+  color: var(--wd-text-2);
+  font-size: 16px;
 }
 .stage-card {
-  min-width: 180px;
-  max-width: 240px;
+  min-width: 190px;
+  max-width: 260px;
   border: 1px solid var(--wd-border);
-  border-radius: 6px;
-  padding: 8px;
+  border-radius: var(--wd-radius-sm);
+  padding: 10px;
   background: var(--wd-surface-2);
   flex-shrink: 0;
 }
@@ -130,12 +158,17 @@ export default {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   margin-bottom: 8px;
 }
 .stage-name {
+  min-width: 0;
+  overflow: hidden;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--wd-text-1);
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .node-list {
   display: flex;
@@ -144,20 +177,32 @@ export default {
 .node-chip {
   display: flex;
   align-items: center;
-  padding: 4px 6px;
-  margin-bottom: 4px;
+  padding: 6px 8px;
+  margin-bottom: 6px;
   background: var(--wd-surface);
   border: 1px solid var(--wd-border);
-  border-radius: 4px;
+  border-radius: var(--wd-radius-xs);
   font-size: 12px;
-  color: var(--wd-text-2);
+  color: var(--wd-text-1);
 }
 .node-chip:last-child {
   margin-bottom: 0;
 }
+.node-chip.is-selectable {
+  cursor: pointer;
+  transition: box-shadow 0.16s ease, border-color 0.16s ease;
+}
+.node-chip.is-selectable:hover {
+  border-color: var(--wd-brand-ring);
+  box-shadow: 0 0 0 2px var(--wd-brand-soft);
+}
+.node-chip.is-selectable.is-selected {
+  border-color: var(--wd-brand);
+  box-shadow: 0 0 0 2px var(--wd-brand-ring);
+}
 .dot {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: var(--wd-text-3);
   margin-right: 6px;
@@ -165,6 +210,7 @@ export default {
 }
 .node-name {
   flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -172,7 +218,7 @@ export default {
 .node-type {
   margin-left: 6px;
   font-size: 11px;
-  color: var(--wd-text-3);
+  color: var(--wd-text-2);
 }
 .is-success .dot {
   background: var(--wd-success);
@@ -193,22 +239,27 @@ export default {
 }
 .is-success {
   border-color: var(--wd-success-border);
+  background: var(--wd-success-soft);
 }
 .is-failure {
   border-color: var(--wd-danger-border);
+  background: var(--wd-danger-soft);
 }
 .is-timeout,
 .is-unstable {
   border-color: var(--wd-warning-border);
+  background: var(--wd-warning-soft);
 }
 .is-paused {
   border-color: var(--wd-info-border);
+  background: var(--wd-info-soft);
 }
 .is-running {
   border-color: var(--wd-brand-ring);
+  background: var(--wd-brand-soft);
 }
 .empty-node {
-  color: var(--wd-text-3);
+  color: var(--wd-text-2);
   font-size: 12px;
 }
 .empty-tip {

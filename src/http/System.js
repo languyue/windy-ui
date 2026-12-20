@@ -39,6 +39,19 @@ export default {
         })
     })
   },
+  probeMavenConfig(data) {
+    return new Promise((resolve, reject) => {
+      let url = `/v1/devops/pipeline/system/config/maven/probe`
+      http
+        .post(url, data)
+        .then((res) => {
+          resolve(res)
+        })
+        .catch((e) => {
+          reject(e)
+        })
+    })
+  },
   updateRepository(data) {
     return new Promise((resolve, reject) => {
       let url = `/v1/devops/pipeline/system/config/repository`

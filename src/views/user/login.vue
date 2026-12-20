@@ -84,6 +84,7 @@
           </p>
 
           <el-form
+            v-if="!mfaRequired && localLoginEnabled"
             size="large"
             label-position="top"
             class="login-form"
@@ -108,9 +109,54 @@
                 @keyup.enter.native="login"
               ></el-input>
             </el-form-item>
+            <div class="login-options">
+              <el-checkbox v-model="rememberMe"
+                >记住我（30 天免登录）</el-checkbox
+              >
+              <button type="button" class="login-forgot" @click="openForgot">
+                忘记密码？
+              </button>
+            </div>
           </el-form>
 
+          <!-- 两步验证：账号密码校验通过后输入 TOTP 验证码 -->
+          <div v-if="mfaRequired" class="login-mfa">
+            <el-form
+              size="large"
+              label-position="top"
+              class="login-form"
+              @submit.native.prevent
+            >
+              <el-form-item label="两步验证码">
+                <el-input
+                  v-model="mfaCode"
+                  maxlength="6"
+                  placeholder="请输入认证器中的 6 位验证码"
+                  prefix-icon="el-icon-mobile-phone"
+                  autocomplete="one-time-code"
+                  @keyup.enter.native="submitMfa"
+                ></el-input>
+              </el-form-item>
+            </el-form>
+            <p class="login-mfa__tip">
+              账号密码校验已通过，请打开两步验证认证器输入当前 6 位动态验证码完成登录
+            </p>
+            <el-button
+              class="login-btn"
+              @click="submitMfa"
+              :loading="isLoading"
+              type="primary"
+              >验证并登录</el-button
+            >
+            <div class="login-mfa__back">
+              <button type="button" class="login-forgot" @click="cancelMfa">
+                返回重新登录
+              </button>
+            </div>
+          </div>
+
           <el-button
+            v-if="!mfaRequired && localLoginEnabled"
             class="login-btn"
             @click="login"
             :loading="isLoading"
@@ -118,8 +164,17 @@
             >登录</el-button
           >
 
-          <div class="login-sso" v-if="ssoProviders.length > 0">
-            <div class="login-divider"><span>其他登录方式</span></div>
+          <div
+            v-if="!mfaRequired && !localLoginEnabled && ssoProviders.length === 0"
+            class="login-disabled-tip"
+          >
+            当前已启用仅 SSO 登录，请联系管理员配置单点登录或关闭该开关
+          </div>
+
+          <div class="login-sso" v-if="!mfaRequired && ssoProviders.length > 0">
+            <div class="login-divider">
+              <span>{{ localLoginEnabled ? '其他登录方式' : 'SSO 登录' }}</span>
+            </div>
             <div class="login-sso__list">
               <el-button
                 v-for="provider in ssoProviders"
@@ -142,6 +197,46 @@
         </div>
       </section>
     </main>
+
+    <!-- 忘记密码：提交自助找回申请，由管理员核实并重置 -->
+    <el-dialog
+      title="忘记密码"
+      width="420px"
+      custom-class="forgot-dialog"
+      :visible.sync="forgotVisible"
+      :close-on-click-modal="false"
+      @close="closeForgot"
+    >
+      <p class="forgot-tip">
+        提交后由管理员核实并为你重置密码，管理员将线下告知临时密码；临时密码仅能使用一次，首次登录后需立即修改密码。
+      </p>
+      <el-form
+        :model="forgotForm"
+        size="medium"
+        label-position="top"
+        @submit.native.prevent
+      >
+        <el-form-item label="用户名">
+          <el-input
+            v-model="forgotForm.userName"
+            placeholder="请输入需要找回密码的用户名"
+            prefix-icon="el-icon-user"
+            autocomplete="username"
+            @keyup.enter.native="submitForgot"
+          ></el-input>
+        </el-form-item>
+      </el-form>
+      <div slot="footer" class="forgot-footer">
+        <el-button size="small" @click="forgotVisible = false">取消</el-button>
+        <el-button
+          size="small"
+          type="primary"
+          :loading="forgotSubmitting"
+          @click="submitForgot"
+          >提交申请</el-button
+        >
+      </div>
+    </el-dialog>
   </div>
 </template>
 <script>
@@ -149,7 +244,7 @@ import userApi from '../../http/User'
 import systemApi from '../../http/System'
 import resourceApi from '../../http/Resource'
 import ssoApi from '../../http/Sso'
-import { resetAuthRedirect, apiBase } from '../../lib/http'
+import { resetAuthRedirect, apiBase, saveSession } from '../../lib/http'
 import cookies from 'js-cookie'
 export default {
   data() {
@@ -157,7 +252,15 @@ export default {
       loginForm: {},
       consoleVersion: '',
       isLoading: false,
-      ssoProviders: []
+      ssoProviders: [],
+      localLoginEnabled: true,
+      rememberMe: false,
+      mfaRequired: false,
+      mfaToken: '',
+      mfaCode: '',
+      forgotVisible: false,
+      forgotSubmitting: false,
+      forgotForm: { userName: '' },
     }
   },
   mounted() {
@@ -200,6 +303,17 @@ export default {
           this.ssoProviders = []
         })
     },
+    getLoginOptions() {
+      ssoApi
+        .getLoginOptions()
+        .then((res) => {
+          const data = res.data || {}
+          this.localLoginEnabled = data.localLoginEnabled !== false
+        })
+        .catch(() => {
+          this.localLoginEnabled = true
+        })
+    },
     ssoLogin(provider) {
       // 直接跳后端授权接口，由后端生成 state 并 302 到认证中心
       window.location.href =
@@ -221,26 +335,99 @@ export default {
           callback()
         })
     },
-    login() {
-      this.isLoading = true
-      userApi.login(this.loginForm).then((res) => {
-        if (res.data.token) {
-          cookies.set('token', res.data.token, {
-            path: '/',
-            expires: 1 / 24,
-          })
-          if (res.data.passwordResetRequired) {
-            // 密码由管理员重置或从明文升级，必须先改密
-            this.isLoading = false
-            this.$router.replace('/password-reset')
-            return
-          }
-          this.redirectPage()
+    handleLoginResult(data) {
+      if (!data) {
+        this.isLoading = false
+        return
+      }
+      if (data.mfaRequired) {
+        this.mfaRequired = true
+        this.mfaToken = data.mfaToken || ''
+        this.mfaCode = ''
+        this.isLoading = false
+        return
+      }
+      if (data.token) {
+        saveSession(data)
+        if (data.passwordResetRequired) {
+          // 密码由管理员重置或已过期，必须先改密
+          this.isLoading = false
+          this.$router.replace('/password-reset')
+          return
         }
-        this.isLoading = false
-      }).catch(()=>{
-        this.isLoading = false
+        this.redirectPage()
+      }
+      this.isLoading = false
+    },
+    login() {
+      if (!this.localLoginEnabled) {
+        return
+      }
+      this.isLoading = true
+      const payload = Object.assign({}, this.loginForm, {
+        rememberMe: this.rememberMe,
       })
+      userApi
+        .login(payload)
+        .then((res) => {
+          this.handleLoginResult(res.data)
+        })
+        .catch(() => {
+          this.isLoading = false
+        })
+    },
+    submitMfa() {
+      const code = (this.mfaCode || '').trim()
+      if (!/^\d{6}$/.test(code)) {
+        this.$notify.warning('请输入 6 位数字验证码')
+        return
+      }
+      this.isLoading = true
+      userApi
+        .loginWithMfa({ mfaToken: this.mfaToken, code: code })
+        .then((res) => {
+          this.handleLoginResult(res.data)
+        })
+        .catch(() => {
+          this.isLoading = false
+        })
+    },
+    cancelMfa() {
+      this.mfaRequired = false
+      this.mfaToken = ''
+      this.mfaCode = ''
+      this.isLoading = false
+    },
+    openForgot() {
+      this.forgotForm = { userName: (this.loginForm.userName || '').trim() }
+      this.forgotVisible = true
+    },
+    closeForgot() {
+      this.forgotSubmitting = false
+      this.forgotForm = { userName: '' }
+    },
+    submitForgot() {
+      const userName = (this.forgotForm.userName || '').trim()
+      if (!userName) {
+        this.$notify.warning('请输入用户名')
+        return
+      }
+      this.forgotSubmitting = true
+      userApi
+        .forgotPassword({ userName: userName })
+        .then((res) => {
+          this.forgotSubmitting = false
+          const data = res.data || {}
+          this.forgotVisible = false
+          this.$notify.success({
+            title: '已提交',
+            message:
+              data.message || '如账号存在，已提交管理员处理，请等待管理员联系或重置密码',
+          })
+        })
+        .catch(() => {
+          this.forgotSubmitting = false
+        })
     },
     redirectPage() {
       let redirect = this.$route.query.redirect
@@ -265,6 +452,7 @@ export default {
       this.redirectPage()
     }
     this.getSystemVersion()
+    this.getLoginOptions()
     this.getSsoProviders()
   },
 }
@@ -881,6 +1069,121 @@ export default {
 .login-form ::v-deep .el-form-item .el-input__icon {
   line-height: 46px;
   color: #5f7aa3;
+}
+
+.login-options {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: -4px 0 4px;
+
+  ::v-deep .el-checkbox__label {
+    font-size: 12.5px;
+    color: #8aa2c8;
+  }
+
+  ::v-deep .el-checkbox__inner {
+    background: rgba(8, 17, 34, 0.72);
+    border-color: rgba(96, 165, 250, 0.3);
+  }
+
+  ::v-deep .el-checkbox__input.is-checked .el-checkbox__inner {
+    background: #3b82f6;
+    border-color: #3b82f6;
+  }
+
+  ::v-deep .el-checkbox__input.is-checked + .el-checkbox__label {
+    color: #b7c8e4;
+  }
+}
+
+.login-forgot {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #7dd3fc;
+  font-family: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: color 0.16s ease;
+
+  &:hover {
+    color: #a5f3fc;
+  }
+}
+
+.login-mfa {
+  margin-top: 22px;
+}
+
+.login-mfa__tip {
+  margin: -4px 0 14px;
+  font-size: 12px;
+  line-height: 1.7;
+  color: #8aa2c8;
+}
+
+.login-mfa__back {
+  margin-top: 14px;
+  text-align: center;
+}
+
+.login-disabled-tip {
+  margin-top: 22px;
+  padding: 12px 14px;
+  border: 1px dashed rgba(96, 165, 250, 0.28);
+  border-radius: 12px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: #8aa2c8;
+  text-align: center;
+}
+
+::v-deep .forgot-dialog {
+  border: 1px solid rgba(110, 165, 255, 0.16);
+  border-radius: 14px;
+  background: #0b1528;
+
+  .el-dialog__title {
+    color: #eef4ff;
+  }
+
+  .el-dialog__headerbtn .el-dialog__close {
+    color: #8aa2c8;
+  }
+
+  .forgot-tip {
+    margin: 0 0 14px;
+    font-size: 12.5px;
+    line-height: 1.7;
+    color: #8aa2c8;
+  }
+
+  .el-form-item__label {
+    padding: 0 0 6px;
+    font-size: 12px;
+    color: #93a9cc;
+  }
+
+  .el-input__inner {
+    border-color: rgba(96, 165, 250, 0.22);
+    background: rgba(8, 17, 34, 0.72);
+    color: #eef4ff;
+  }
+
+  .el-input__icon {
+    color: #5f7aa3;
+  }
+
+  .forgot-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+
+    .el-button + .el-button {
+      margin-left: 0;
+    }
+  }
 }
 
 .login-card .login-btn {

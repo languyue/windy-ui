@@ -69,6 +69,7 @@ export default [
       { key: 'rbac', label: '用户角色管理', icon: 'el-icon-user', path: '/rbac', auth: 'm10012' },
       { key: 'env', label: '环境管理', icon: 'el-icon-place', path: '/env', auth: 'm10013' },
       { key: 'monitor', label: '监控', icon: 'el-icon-monitor', path: '/monitor', auth: 'm10014' },
+      { key: 'audit', label: '系统审计', icon: 'el-icon-notebook-2', path: '/audit', auth: 'm10021' },
     ],
   },
   {
