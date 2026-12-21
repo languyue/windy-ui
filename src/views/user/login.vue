@@ -110,9 +110,6 @@
               ></el-input>
             </el-form-item>
             <div class="login-options">
-              <el-checkbox v-model="rememberMe"
-                >记住我（30 天免登录）</el-checkbox
-              >
               <button type="button" class="login-forgot" @click="openForgot">
                 忘记密码？
               </button>
@@ -254,7 +251,6 @@ export default {
       isLoading: false,
       ssoProviders: [],
       localLoginEnabled: true,
-      rememberMe: false,
       mfaRequired: false,
       mfaToken: '',
       mfaCode: '',
@@ -364,11 +360,8 @@ export default {
         return
       }
       this.isLoading = true
-      const payload = Object.assign({}, this.loginForm, {
-        rememberMe: this.rememberMe,
-      })
       userApi
-        .login(payload)
+        .login(this.loginForm)
         .then((res) => {
           this.handleLoginResult(res.data)
         })
@@ -1074,27 +1067,8 @@ export default {
 .login-options {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   margin: -4px 0 4px;
-
-  ::v-deep .el-checkbox__label {
-    font-size: 12.5px;
-    color: #8aa2c8;
-  }
-
-  ::v-deep .el-checkbox__inner {
-    background: rgba(8, 17, 34, 0.72);
-    border-color: rgba(96, 165, 250, 0.3);
-  }
-
-  ::v-deep .el-checkbox__input.is-checked .el-checkbox__inner {
-    background: #3b82f6;
-    border-color: #3b82f6;
-  }
-
-  ::v-deep .el-checkbox__input.is-checked + .el-checkbox__label {
-    color: #b7c8e4;
-  }
 }
 
 .login-forgot {

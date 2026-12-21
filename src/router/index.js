@@ -3,6 +3,10 @@ import cookies from 'js-cookie'
 import store from '../store/index'
 import VueRouter from 'vue-router'
 import resourceApi from '../http/Resource'
+import {
+  shouldPreserveCurrentPage,
+  promptLoginInNewTab,
+} from '../lib/http'
 import Layout from '../views/layout.vue'
 import TestCase from '../views/feature/test-case.vue'
 import TestE2E from '../views/feature/test-e2e.vue'
@@ -297,6 +301,25 @@ function ensureRbacList() {
   return rbacLoading
 }
 
+// 当前所在页面是否属于需保留的编辑页（用例详情 / API 管理 / 流水线编排），
+// 与响应拦截器共用同一套判定：命中时不离开当前页，弹窗确认后新标签页登录
+function shouldKeepCurrentPage() {
+  const path = window.location.hash.replace(/^#/, '') || '/'
+  return shouldPreserveCurrentPage(path)
+}
+
+// 保留页登录失效时的导航处理：弹窗确认后在新标签页登录，当前页不动。
+// 刷新/首次进入时当前页尚未渲染（from 为空），需放行导航；站内跳转则留在原页。
+// 401 时响应拦截器可能已弹出确认框，promptLoginInNewTab 内部有并发锁不会重复弹。
+function stayOnPreservedPage(from, next) {
+  promptLoginInNewTab()
+  if (from && from.matched && from.matched.length > 0) {
+    next(false)
+    return
+  }
+  next()
+}
+
 // 全局导航守卫
 router.beforeEach((to, from, next) => {
   const matched = subRoutes.find((e) => '/' + e.path == to.path)
@@ -305,14 +328,22 @@ router.beforeEach((to, from, next) => {
     return
   }
   if (!cookies.get('token')) {
+    if (shouldKeepCurrentPage()) {
+      stayOnPreservedPage(from, next)
+      return
+    }
     // 未登录时去登录页，不能误判为「没有权限」
     next({ path: '/login', query: { redirect: to.fullPath } })
     return
   }
   ensureRbacList().then((result) => {
     if (result.status === 'unauthorized') {
-      // token 过期/异常或权限接口异常：清掉可能残留的 token，回登录页
+      // token 过期/异常或权限接口异常：清掉可能残留的 token
       cookies.remove('token')
+      if (shouldKeepCurrentPage()) {
+        stayOnPreservedPage(from, next)
+        return
+      }
       next({ path: '/login', query: { redirect: to.fullPath } })
       return
     }

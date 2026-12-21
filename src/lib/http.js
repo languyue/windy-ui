@@ -42,10 +42,11 @@ export function saveSession(result) {
   }
   cookies.set('token', result.token, {
     path: '/',
-    expires: Math.max(1, Math.ceil((result.expireTime || 86400) / 86400)),
+    // 会话统一 7 天绝对有效期，expireTime 为后端返回的剩余秒数
+    expires: Math.max(1, Math.ceil((result.expireTime || 604800) / 86400)),
   })
   if (result.refreshToken) {
-    let expires = 30
+    let expires = 7
     if (result.refreshExpireTime) {
       const remainMs = Number(result.refreshExpireTime) - Date.now()
       if (remainMs > 0) {
@@ -171,32 +172,36 @@ function buildLoginUrl() {
   )
 }
 
-function openLoginInNewTab() {
-  const loginUrl = buildLoginUrl()
-  let loginWindow = null
-  try {
-    loginWindow = window.open(loginUrl, 'windy-login-tab')
-  } catch (e) {
-    loginWindow = null
+// API 管理页、用例详情页、流水线编排页存在大量未保存的编辑内容，
+// 登录失效时保留当前页：先弹框确认，确认后在新标签页登录；
+// 其余页面直接重定向到登录页，登录成功后回跳当前地址
+const PRESERVE_PAGE_PATHS = [
+  '/feature',
+  '/service/resource',
+  '/pipeline/template',
+]
+const PRESERVE_PAGE_PREFIXES = ['/pipeline/workbench']
+
+export function shouldPreserveCurrentPage(path) {
+  const routePath = (path.split('?')[0] || '').replace(/\/+$/, '') || '/'
+  if (PRESERVE_PAGE_PATHS.indexOf(routePath) !== -1) {
+    return true
   }
-  if (loginWindow) {
-    try {
-      loginWindow.opener = null
-    } catch (e) {
-      // 忽略跨窗口引用限制
-    }
-    Notification.warning({
-      title: '登录已失效',
-      message:
-        '已在新标签页打开登录页，登录后返回当前页重试即可，未保存内容不会丢失。',
-      duration: 6000,
-    })
-    setTimeout(() => {
-      isRedirecting = false
-    }, 1500)
+  return PRESERVE_PAGE_PREFIXES.some(
+    (prefix) =>
+      routePath == prefix || routePath.indexOf(prefix + '/') === 0
+  )
+}
+
+// 保留页登录失效：先弹窗确认，确认后在新标签页打开登录页，当前页保持不动。
+// isRedirecting 兼作并发锁：同一时刻只允许一个弹窗/跳转
+// （路由守卫与响应拦截器共用，避免重复弹窗）
+export function promptLoginInNewTab() {
+  if (isRedirecting) {
     return
   }
-  // 浏览器拦截异步 popup 时，改为用户点击后手动打开新标签页
+  isRedirecting = true
+  const loginUrl = buildLoginUrl()
   MessageBox.confirm(
     '当前登录状态已失效。为避免丢失当前页面未保存的内容，请在新标签页登录，登录完成后返回当前页重试即可。',
     '登录已失效',
@@ -208,7 +213,25 @@ function openLoginInNewTab() {
     }
   )
     .then(() => {
-      window.open(buildLoginUrl(), 'windy-login-tab')
+      let loginWindow = null
+      try {
+        loginWindow = window.open(loginUrl, 'windy-login-tab')
+      } catch (e) {
+        loginWindow = null
+      }
+      if (loginWindow) {
+        try {
+          loginWindow.opener = null
+        } catch (e) {
+          // 忽略跨窗口引用限制
+        }
+        return
+      }
+      Notification.warning({
+        title: '登录已失效',
+        message: '新标签页被浏览器拦截，请允许本站弹出窗口后重试。',
+        duration: 6000,
+      })
     })
     .catch(() => {})
     .then(() => {
@@ -225,9 +248,13 @@ function handleAuthInvalid(error) {
   if (path.split('?')[0] == '/login') {
     return Promise.reject(error)
   }
-  // 登录失效后只允许当前页触发一次，避免并发请求重复弹窗/打开多个标签页。
-  isRedirecting = true
-  openLoginInNewTab()
+  if (shouldPreserveCurrentPage(path)) {
+    // 保留页：弹窗确认后新标签页登录，当前页不跳转
+    promptLoginInNewTab()
+  } else {
+    isRedirecting = true
+    window.location.replace(buildLoginUrl())
+  }
   return Promise.reject(error)
 }
 
