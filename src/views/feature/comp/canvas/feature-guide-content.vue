@@ -3,86 +3,88 @@
     <div class="fgc__intro">
       <i class="el-icon-info"></i>
       <span>
-        本说明介绍断言与「条件」组件共用的比较运算符、IF、FOR、等待执行、异步线程四类流程控制组件的执行逻辑，以及 JS 脚本读取与输出环境变量的写法。
+        本说明按「参数、断言与变量」「流程控制组件」「比较运算符」三个目录介绍用例节点的配置方式与执行逻辑，点击目录标题可折叠或展开。
       </span>
     </div>
 
-    <section class="fgc__section">
-      <div class="fgc__sec-head">
+    <!-- 目录一：参数、断言与变量 -->
+    <section class="fgc__dir">
+      <button
+        type="button"
+        class="fgc__dir-head"
+        :aria-expanded="openDirs.usage ? 'true' : 'false'"
+        @click="toggleDir('usage')"
+      >
         <span class="fgc__sec-icon is-brand">
-          <i class="el-icon-s-operation"></i>
+          <i class="el-icon-edit-outline"></i>
         </span>
-        <div class="fgc__sec-text">
-          <div class="fgc__sec-title">比较运算符</div>
-          <div class="fgc__sec-sub">
-            断言与「条件」组件的运算符下拉框与下表一一对应
-          </div>
-        </div>
-      </div>
+        <span class="fgc__dir-text">
+          <span class="fgc__sec-title">参数、断言与变量</span>
+          <span class="fgc__sec-sub">
+            节点「参数」「断言」「变量」三个配置页签的填写规则
+          </span>
+        </span>
+        <i
+          class="fgc__dir-arrow el-icon-caret-right"
+          :class="{ 'is-open': openDirs.usage }"
+        ></i>
+      </button>
 
-      <div class="fgc__rules">
-        <div class="fgc__rule">
-          <span class="fgc__rule-k">比较参数</span>
-          <span class="fgc__rule-v">
-            断言中填写响应字段路径，如 <code>data.code</code>、<code>list[0].id</code>；<code>$code</code>
-            表示 HTTP 状态码，<code>$body.data.id</code> 取响应体字段。IF 条件中填写上下文变量，如
-            <code>${status}</code>。
-          </span>
-        </div>
-        <div class="fgc__rule">
-          <span class="fgc__rule-k">期望值</span>
-          <span class="fgc__rule-v">
-            支持 <code>${变量名}</code>，执行时替换为上下文变量的实际值。
-          </span>
-        </div>
-        <div class="fgc__rule">
-          <span class="fgc__rule-k">数值比较</span>
-          <span class="fgc__rule-v">
-            等于、大于、大于等于、小于、小于等于先按整数比较，整数解析失败时按小数比较；期望值请填写纯数字。
-          </span>
-        </div>
-        <div class="fgc__rule">
-          <span class="fgc__rule-k">数组匹配</span>
-          <span class="fgc__rule-v">
-            「数组内容匹配」与「数组内容不存在」可在属性 Key 中指定数组项字段（如
-            <code>id</code>、<code>user.name</code>），不填则直接比较数组项本身，对象数组建议填写。
-          </span>
-        </div>
-      </div>
-
-      <div class="fgc__ops">
-        <div class="fgc__ops-head">
-          <span class="fgc__ops-name">运算符</span>
-          <span class="fgc__ops-desc">说明</span>
-        </div>
-        <div
-          v-for="op in operators"
-          :key="op.value"
-          class="fgc__ops-row"
-        >
-          <div class="fgc__ops-name">
-            <span class="fgc__op-label">{{ op.label }}</span>
-            <code class="fgc__op-code">{{ op.value }}</code>
-          </div>
-          <div class="fgc__ops-desc">{{ op.desc }}</div>
+      <div v-show="openDirs.usage" class="fgc__dir-body">
+        <div class="fgc__cards">
+          <article
+            v-for="item in usages"
+            :key="item.badge"
+            class="fgc__card"
+            :class="'is-' + item.tone"
+          >
+            <div class="fgc__card-head">
+              <span class="fgc__card-badge">{{ item.badge }}</span>
+              <span class="fgc__card-name">{{ item.name }}</span>
+              <span class="fgc__card-summary">{{ item.summary }}</span>
+            </div>
+            <ul class="fgc__card-list">
+              <li v-for="(line, i) in item.lines" :key="i">
+                <span class="fgc__dot"></span>
+                <span class="fgc__line">
+                  <span
+                    v-for="(seg, j) in line"
+                    :key="j"
+                    :class="{ 'fgc__inline-code': seg.c }"
+                  >{{ seg.c || seg.t }}</span>
+                </span>
+              </li>
+            </ul>
+          </article>
         </div>
       </div>
     </section>
 
-    <section class="fgc__section">
-      <div class="fgc__sec-head">
-        <span class="fgc__sec-icon is-info">
+    <!-- 目录二：流程控制组件 -->
+    <section class="fgc__dir">
+      <button
+        type="button"
+        class="fgc__dir-head"
+        :aria-expanded="openDirs.flow ? 'true' : 'false'"
+        @click="toggleDir('flow')"
+      >
+        <span class="fgc__sec-icon is-cyan">
           <i class="el-icon-set-up"></i>
         </span>
-        <div class="fgc__sec-text">
-          <div class="fgc__sec-title">流程控制组件</div>
-          <div class="fgc__sec-sub">
+        <span class="fgc__dir-text">
+          <span class="fgc__sec-title">流程控制组件</span>
+          <span class="fgc__sec-sub">
             IF、FOR、异步线程的分支内不支持再嵌套 IF、FOR、异步线程
-          </div>
-        </div>
-      </div>
+          </span>
+        </span>
+        <i
+          class="fgc__dir-arrow el-icon-caret-right"
+          :class="{ 'is-open': openDirs.flow }"
+        ></i>
+      </button>
 
-      <div class="fgc__cards">
+      <div v-show="openDirs.flow" class="fgc__dir-body">
+        <div class="fgc__cards">
         <article
           v-for="item in controls"
           :key="item.badge"
@@ -108,10 +110,8 @@
           </ul>
         </article>
       </div>
-    </section>
 
-    <section class="fgc__section">
-      <div class="fgc__sec-head">
+      <div class="fgc__part-head">
         <span class="fgc__sec-icon is-cyan">
           <i class="el-icon-tickets"></i>
         </span>
@@ -182,6 +182,81 @@ return {
           值时，该步骤会判定失败；返回值同时会作为该步骤的响应体展示在执行记录中。
         </span>
       </div>
+      </div>
+    </section>
+
+    <!-- 目录三：比较运算符 -->
+    <section class="fgc__dir">
+      <button
+        type="button"
+        class="fgc__dir-head"
+        :aria-expanded="openDirs.operator ? 'true' : 'false'"
+        @click="toggleDir('operator')"
+      >
+        <span class="fgc__sec-icon is-info">
+          <i class="el-icon-s-operation"></i>
+        </span>
+        <span class="fgc__dir-text">
+          <span class="fgc__sec-title">比较运算符</span>
+          <span class="fgc__sec-sub">
+            断言与「条件」组件的运算符下拉框与下表一一对应
+          </span>
+        </span>
+        <i
+          class="fgc__dir-arrow el-icon-caret-right"
+          :class="{ 'is-open': openDirs.operator }"
+        ></i>
+      </button>
+
+      <div v-show="openDirs.operator" class="fgc__dir-body">
+        <div class="fgc__rules">
+          <div class="fgc__rule">
+            <span class="fgc__rule-k">比较参数</span>
+            <span class="fgc__rule-v">
+              断言中填写响应字段路径，如 <code>data.code</code>、<code>list[0].id</code>；<code>$code</code>
+              表示 HTTP 状态码，<code>$body.data.id</code> 取响应体字段。IF 条件中填写上下文变量，如
+              <code>${status}</code>。
+            </span>
+          </div>
+          <div class="fgc__rule">
+            <span class="fgc__rule-k">期望值</span>
+            <span class="fgc__rule-v">
+              支持 <code>${变量名}</code>，执行时替换为上下文变量的实际值。
+            </span>
+          </div>
+          <div class="fgc__rule">
+            <span class="fgc__rule-k">数值比较</span>
+            <span class="fgc__rule-v">
+              等于、大于、大于等于、小于、小于等于先按整数比较，整数解析失败时按小数比较；期望值请填写纯数字。
+            </span>
+          </div>
+          <div class="fgc__rule">
+            <span class="fgc__rule-k">数组匹配</span>
+            <span class="fgc__rule-v">
+              「数组内容匹配」与「数组内容不存在」可在属性 Key 中指定数组项字段（如
+              <code>id</code>、<code>user.name</code>），不填则直接比较数组项本身，对象数组建议填写。
+            </span>
+          </div>
+        </div>
+
+        <div class="fgc__ops">
+          <div class="fgc__ops-head">
+            <span class="fgc__ops-name">运算符</span>
+            <span class="fgc__ops-desc">说明</span>
+          </div>
+          <div
+            v-for="op in operators"
+            :key="op.value"
+            class="fgc__ops-row"
+          >
+            <div class="fgc__ops-name">
+              <span class="fgc__op-label">{{ op.label }}</span>
+              <code class="fgc__op-code">{{ op.value }}</code>
+            </div>
+            <div class="fgc__ops-desc">{{ op.desc }}</div>
+          </div>
+        </div>
+      </div>
     </section>
   </div>
 </template>
@@ -191,6 +266,135 @@ export default {
   name: 'FeatureGuideContent',
   data() {
     return {
+      openDirs: {
+        usage: true,
+        flow: true,
+        operator: true,
+      },
+      usages: [
+        {
+          badge: '参数',
+          name: '节点参数',
+          tone: 'brand',
+          summary: '执行节点前按模版定义填写入参',
+          lines: [
+            [
+              {
+                t: '在节点的「参数」页签中按模版预定义参数逐项填写；执行该节点前先把参数值中的变量占位替换为实际值，再调用服务，HTTP 请求的地址与请求头同样支持变量替换。',
+              },
+            ],
+            [
+              { t: '参数值支持 ' },
+              { c: '${变量名}' },
+              { t: ' 引用当前用例上下文（测试集全局变量或前序步骤写入的变量）；输入 ' },
+              { c: '$' },
+              { t: ' 开头的值可联想当前测试集的全局变量，选中候选项自动填入 ' },
+              { c: '${变量名}' },
+              { t: '。' },
+            ],
+            [
+              { t: '随机占位符 ' },
+              { c: '$RandomString(6)' },
+              { t: '、' },
+              { c: '$RandomInteger(1,10)' },
+              { t: ' 每次执行时重新生成随机字符串或随机整数，可在输入 ' },
+              { c: '$' },
+              { t: ' 的联想候选中选择。' },
+            ],
+            [
+              {
+                t: 'Integer / Float / Double / Boolean 类型使用数值或开关控件，勾选「使用变量」可切换为文本表达式输入，值中包含 ',
+              },
+              { c: '$' },
+              { t: ' 时会自动切换。' },
+            ],
+            [
+              {
+                t: '数组（Array）按元素逐项添加，对象数组按字段编辑；对象（Object）按预定义字段填写，未预定义字段时直接填写 JSON；键值对（Map）逐行填写键、值与值类型。',
+              },
+            ],
+          ],
+        },
+        {
+          badge: '断言',
+          name: '响应断言',
+          tone: 'info',
+          summary: '校验节点响应，不成立则步骤失败',
+          lines: [
+            [
+              {
+                t: '在节点的「断言」页签中添加断言，校验该步骤执行后的响应结果。',
+              },
+            ],
+            [
+              { t: '响应参数填写从响应结果取值的 OGNL 路径，如 ' },
+              { c: 'data.code' },
+              { t: '、' },
+              { c: 'list[0].id' },
+              { t: '；' },
+              { c: '$code' },
+              { t: ' 表示 HTTP 状态码，' },
+              { c: '$body' },
+              { t: ' 表示整个响应体，' },
+              { c: '$body.data.id' },
+              { t: ' 与 ' },
+              { c: 'data.id' },
+              { t: ' 等价。' },
+            ],
+            [
+              { t: '运算符与期望值规则见「比较运算符」目录；期望值支持 ' },
+              { c: '${变量名}' },
+              { t: '，执行时替换为实际值；「值不为空」无需填写期望值。' },
+            ],
+            [
+              {
+                t: '可添加多条断言，执行时逐条校验，全部成立才判定该步骤成功，任一断言不成立时该步骤判定失败。',
+              },
+            ],
+            [
+              {
+                t: '期望值较长或为 JSON 时，可点击输入框右侧的放大镜图标全屏编辑。',
+              },
+            ],
+          ],
+        },
+        {
+          badge: '变量',
+          name: '上下文变量',
+          tone: 'purple',
+          summary: '执行后从响应提取值写入上下文',
+          lines: [
+            [
+              { t: '变量用于从节点响应中提取值并写入上下文：变量名填自定义名称（如 ' },
+              { c: 'token' },
+              { t: '），变量值填 OGNL 表达式，从该节点的响应结果中取值，如 ' },
+              { c: 'data.token' },
+              { t: '、' },
+              { c: '$body.data.token' },
+              { t: '；节点执行完成后写入当前用例上下文，后续步骤可通过 ' },
+              { c: '${token}' },
+              { t: ' 引用。' },
+            ],
+            [
+              {
+                t: '不勾选「全局变量」只在当前用例内生效；勾选「全局变量」后，执行结束时会写回测试集全局上下文（仅回收在顶部「全局变量」中声明过的同名参数），同测试集后续用例及下一轮执行使用最新值。',
+              },
+            ],
+            [
+              {
+                t: '全局变量在编排页顶部「全局变量」中配置（参数名、参数类型、参数值、描述），供整个测试集共用，执行前自动注入每个用例上下文；输入 ',
+              },
+              { c: '$' },
+              { t: ' 联想的候选项即来自这里。' },
+            ],
+            [
+              {
+                t: '节点卡片上的变量徽标显示该节点定义的变量数量，悬浮可查看变量列表。',
+              },
+            ],
+          ],
+        },
+      ],
       operators: [
         {
           label: '等值比对',
@@ -276,7 +480,7 @@ export default {
                 t: '结构化条件：填写比较参数、运算符与期望值。比较参数写上下文变量，如 ',
               },
               { c: '${status}' },
-              { t: '；期望值写法一致，执行时替换为实际值；运算符规则与上方「比较运算符」一致。' },
+              { t: '；期望值写法一致，执行时替换为实际值；运算符规则与下方「比较运算符」一致。' },
             ],
             [
               { t: '输入框中输入 ' },
@@ -366,6 +570,11 @@ export default {
       ],
     }
   },
+  methods: {
+    toggleDir(key) {
+      this.$set(this.openDirs, key, !this.openDirs[key])
+    },
+  },
 }
 </script>
 
@@ -416,16 +625,74 @@ code.fgc__op-code {
   }
 }
 
-.fgc__section {
+.fgc__dir {
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
 
-.fgc__sec-head {
+.fgc__dir-head {
   display: flex;
   align-items: center;
   gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--wd-border);
+  border-radius: var(--wd-radius-sm);
+  background: var(--wd-surface-2);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+
+  &:hover {
+    border-color: var(--wd-border-strong);
+    background: var(--wd-surface);
+
+    .fgc__dir-arrow {
+      color: var(--wd-text-2);
+    }
+  }
+
+  &:focus {
+    outline: none;
+    border-color: var(--wd-brand-ring);
+  }
+}
+
+.fgc__dir-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.fgc__dir-arrow {
+  flex: none;
+  color: var(--wd-text-3);
+  font-size: 12px;
+  transition: transform 0.16s ease, color 0.16s ease;
+
+  &.is-open {
+    color: var(--wd-brand-hover);
+    transform: rotate(90deg);
+  }
+}
+
+.fgc__dir-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.fgc__part-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 2px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--wd-border);
 }
 
 .fgc__sec-icon {

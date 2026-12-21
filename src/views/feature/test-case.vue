@@ -1,7 +1,7 @@
 <template>
   <div class="page case-page">
     <page-header
-      title="功能用例"
+      title="功能测试集"
       description="按服务管理测试集，跟踪接口覆盖率与用例沉淀情况"
     >
       <template #actions>
@@ -53,7 +53,15 @@
           <span class="kpi-label">用例覆盖率</span>
           <el-tooltip placement="top" effect="dark">
             <div slot="content" class="coverage-tip">
-              覆盖率 = 模版中使用 API 个数 / 服务 API 总数 × 100
+              <div class="coverage-tip__line">
+                覆盖率 = 测试集用例模版中使用的 API 数 / 服务 API 总数 × 100
+              </div>
+              <div class="coverage-tip__line">
+                统计范围：本服务全部测试集的用例节点（含 IF、FOR 分支内的模版）；接口按「请求方法 + 路径」匹配，路径变量统一按通配处理
+              </div>
+              <div class="coverage-tip__line is-warn">
+                覆盖率由后台定时任务每日 00:00 统计并保存，当天新增或调整测试集后不会立即变化，次日自动更新
+              </div>
             </div>
             <i class="el-icon-info kpi-info"></i>
           </el-tooltip>
@@ -61,6 +69,9 @@
         <div class="kpi-value" :class="coverageTone">{{ coverageText }}</div>
         <div class="kpi-progress">
           <span :class="coverageTone" :style="{ width: coverageWidth }"></span>
+        </div>
+        <div class="kpi-hint kpi-hint--tight">
+          每日 00:00 定时统计，非实时
         </div>
       </div>
 
@@ -84,7 +95,7 @@
                 }}</span>
               </div>
               <p class="uncover-panel__tip">
-                覆盖率 = 模版中使用 API 个数 / 服务 API 总数 × 100，点击接口可跳转查看
+                实时统计：服务 API 中尚未被本服务任何测试集模版引用（按请求方法 + 路径匹配）的接口，点击可跳转查看；覆盖率百分比由后台任务每日 00:00 刷新，可能与列表短暂不一致。
               </p>
               <div v-if="uncoveredList.length" class="uncover-list">
                 <div
@@ -122,7 +133,7 @@
         <div class="kpi-value is-warning">
           {{ formatNumber(statics.uncoverSize) }}
         </div>
-        <div class="kpi-hint">定位尚未被模版引用的接口</div>
+        <div class="kpi-hint">实时统计，定位尚未被模版引用的接口</div>
       </div>
 
       <div class="kpi-card">
@@ -133,7 +144,7 @@
           <span class="kpi-label">用例总数</span>
         </div>
         <div class="kpi-value">{{ formatNumber(statics.featureCount) }}</div>
-        <div class="kpi-hint">当前服务下已沉淀的用例条数</div>
+        <div class="kpi-hint">实时统计，当前服务下已沉淀的用例条数（不含目录）</div>
       </div>
     </div>
 
@@ -939,6 +950,20 @@ export default {
   cursor: help;
 }
 
+.coverage-tip {
+  max-width: 320px;
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.coverage-tip__line + .coverage-tip__line {
+  margin-top: 4px;
+}
+
+.coverage-tip__line.is-warn {
+  color: var(--wd-warning);
+}
+
 .kpi-value {
   font-size: 28px;
   line-height: 1.1;
@@ -963,6 +988,11 @@ export default {
   margin-top: auto;
   font-size: 11.5px;
   color: var(--wd-text-3);
+}
+
+.kpi-hint--tight {
+  margin-top: 0;
+  line-height: 1.4;
 }
 
 .kpi-progress {

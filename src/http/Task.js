@@ -2,7 +2,7 @@ import http from '../lib/http'
 export default {
   getTaskList(page, size, name, serviceId) {
     return new Promise((resolve, reject) => {
-      let url = `/v1/devops/feature/tasks?page=${page}&pageSize=${size}&name=${name}&serviceId=${serviceId}`
+      let url = `/v1/devops/feature/tasks?page=${page}&size=${size}&name=${name}&serviceId=${serviceId}`
       http
         .get(url)
         .then((res) => {

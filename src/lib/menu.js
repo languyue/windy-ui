@@ -54,7 +54,7 @@ export default [
     title: '用例管理',
     auth: 'm10018',
     items: [
-      { key: 'case', label: '功能用例', icon: 'el-icon-document-checked', path: '/case', auth: 'm10007' },
+      { key: 'case', label: '功能测试集', icon: 'el-icon-document-checked', path: '/case', auth: 'm10007' },
       { key: 'e2e', label: 'E2E 测试', icon: 'el-icon-guide', path: '/e2e', auth: 'm10008' },
       { key: 'template', label: '模版管理', icon: 'el-icon-tickets', path: '/template', auth: 'm10009' },
       { key: 'task', label: '任务管理', icon: 'el-icon-s-order', path: '/task', auth: 'm10010' },

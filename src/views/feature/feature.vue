@@ -1454,11 +1454,14 @@ export default {
       return event.returnValue
     },
     findFeatureById(list, featureId) {
+      if (!Array.isArray(list)) {
+        return null
+      }
       for (let item of list) {
         if (item.featureId == featureId) {
           return item
         }
-        if (item.children && item.children.length > 0) {
+        if (Array.isArray(item.children) && item.children.length > 0) {
           let result = this.findFeatureById(item.children, featureId)
           if (result) {
             return result
@@ -1564,9 +1567,12 @@ export default {
       })
     },
     loadItemFromTree(list, array) {
+      if (!Array.isArray(list)) {
+        return
+      }
       list.forEach((e) => {
         array.push(e)
-        if (e.children) {
+        if (Array.isArray(e.children)) {
           this.loadItemFromTree(e.children, array)
         }
       })
@@ -2303,7 +2309,7 @@ export default {
       this.updateFeatureFormSnapshot()
     },
     deleteFeature() {
-      this.$confirm('用例删除后所有执行点数据都会删除, 是否继续?', '提示', {
+      this.$confirm('用例删除后执行点、标签及执行历史记录都会删除, 是否继续?', '提示', {
         confirmButtonText: '确定',
         cancelButtonText: '取消',
         type: 'warning',
@@ -2454,10 +2460,14 @@ export default {
           },
         })
       }
-      featureApi.getFeatureDetail(data.featureId).then((res) => {
-        this.dynamicTags = res.data.tags
-        this.uuid = this.$utils.randomString(20)
-      })
+      featureApi
+        .getFeatureDetail(data.featureId)
+        .then((res) => {
+          const detail = (res && res.data) || {}
+          this.dynamicTags = Array.isArray(detail.tags) ? detail.tags : []
+          this.uuid = this.$utils.randomString(20)
+        })
+        .catch(() => {})
     },
     filterNode(value, data) {
       if (!value) return true
@@ -2540,7 +2550,7 @@ export default {
     },
     requestCaseFeatures(caseId) {
       return featureApi.getFeatureTree(caseId).then((res) => {
-        this.caseFeatures = res.data
+        this.caseFeatures = Array.isArray(res && res.data) ? res.data : []
         let featureId = this.$route.query.featureId
         if (featureId) {
           let feature = this.findFeatureById(this.caseFeatures, featureId)
