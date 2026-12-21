@@ -108,4 +108,18 @@ export default {
         })
     })
   },
+  // 审批节点操作：type 取 ProcessStatus（1 通过 / 2 驳回），message 为审批意见
+  approveNode(data) {
+    return new Promise((resolve, reject) => {
+      let url = `/v1/devops/pipeline/node/approval`
+      http
+        .put(url, data || {})
+        .then((res) => {
+          resolve(res)
+        })
+        .catch((e) => {
+          reject(e)
+        })
+    })
+  },
 }

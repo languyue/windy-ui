@@ -12,8 +12,8 @@
       :closable="false"
       show-icon
       class="picker-tip"
-      title="选择一条开发流水线模版，基于模版创建新的开发流水线"
-      description="关联后会基于所选模版为服务复制创建一条新的开发流水线；已关联的流水线及执行历史会保留。"
+      :title="alertTitle"
+      :description="alertDesc"
     ></el-alert>
 
     <!-- 目标服务 -->
@@ -51,9 +51,9 @@
         <el-tag size="mini" type="primary">{{
           stageLabel(presetTemplate.stage)
         }}</el-tag>
-        <el-tag v-if="isLinked(presetTemplate)" size="mini" type="success"
-          >已关联</el-tag
-        >
+        <el-tag v-if="isLinked(presetTemplate)" size="mini" type="success">{{
+          linkedTagText
+        }}</el-tag>
       </div>
       <div class="preset-card__meta">
         阶段数：{{ presetTemplate.stageCount || 0 }} · 说明：{{
@@ -61,7 +61,7 @@
         }}
       </div>
       <div v-if="isLinked(presetTemplate)" class="preset-card__warn">
-        当前服务已关联该模版，不能重复关联，请切换其他服务
+        {{ presetWarnText }}
       </div>
     </div>
 
@@ -69,7 +69,7 @@
     <template v-else>
       <div class="picker-sub">
         <span class="picker-sub__title">选择模版</span>
-        <span class="picker-sub__hint">已关联过的模版不可重复选择</span>
+        <span class="picker-sub__hint">{{ subHint }}</span>
       </div>
       <el-form
         :inline="true"
@@ -101,7 +101,7 @@
         @row-click="selectTemplate"
       >
         <template slot="empty">
-          <span class="muted">暂无适用于开发阶段的流水线模版</span>
+          <span class="muted">{{ emptyText }}</span>
         </template>
         <el-table-column width="46" align="center">
           <template slot-scope="scope">
@@ -128,7 +128,7 @@
               size="mini"
               type="success"
               style="margin-left: 6px"
-              >已关联</el-tag
+              >{{ linkedTagText }}</el-tag
             >
           </template>
         </el-table-column>
@@ -151,9 +151,7 @@
 
     <!-- 选中后的创建摘要 -->
     <div v-if="pickedTemplate && !isLinked(pickedTemplate)" class="pick-summary">
-      将基于模版「{{ pickedTemplate.templateName }}」为服务「{{
-        targetServiceText
-      }}」创建一条新的开发流水线
+      {{ pickSummaryText }}
     </div>
 
     <span slot="footer">
@@ -164,7 +162,7 @@
         :loading="creating"
         :disabled="!canSubmit"
         @click="submitPick"
-        >基于模版创建流水线</el-button
+        >{{ submitText }}</el-button
       >
     </span>
   </el-dialog>
@@ -193,6 +191,11 @@ export default {
       type: String,
       default: '',
     },
+    // 目标阶段：dev 可关联多条；staging / prod 每服务每阶段仅能初始化一次
+    stage: {
+      type: String,
+      default: 'dev',
+    },
     // 传入服务列表时可选择目标服务（模版管理页使用）；不传则固定关联到 serviceId
     services: {
       type: Array,
@@ -210,8 +213,10 @@ export default {
       linkedLoading: false,
       query: '',
       templates: [],
-      // 当前目标服务已关联的开发模版ID（已关联的模版不可重复选择）
+      // 当前目标服务已关联的阶段模版ID（dev：已关联的模版不可重复选择）
       linkedTemplateIds: [],
+      // 预发 / 生产：当前目标服务该阶段是否已有流水线（有则不可重复初始化）
+      stagePipelineExists: false,
       pickedTemplate: null,
       pickedTemplateId: '',
       creating: false,
@@ -221,6 +226,12 @@ export default {
     }
   },
   computed: {
+    isDevStage() {
+      return !this.stage || this.stage == 'dev'
+    },
+    stageText() {
+      return stageLabel(this.stage || 'dev')
+    },
     showServiceSelect() {
       return Array.isArray(this.services) && this.services.length > 0
     },
@@ -236,9 +247,57 @@ export default {
       }
       return this.readonlyServiceText
     },
-    // 开发阶段只能关联 dev 模版
+    alertTitle() {
+      if (this.isDevStage) {
+        return '选择一条开发流水线模版，基于模版创建新的开发流水线'
+      }
+      return `选择一条${this.stageText}流水线模版，为本服务初始化${this.stageText}流水线`
+    },
+    alertDesc() {
+      if (this.isDevStage) {
+        return '关联后会基于所选模版为服务复制创建一条新的开发流水线；已关联的流水线及执行历史会保留。'
+      }
+      return `每个服务在${this.stageText}阶段只能有一条流水线，初始化后可在工作台继续编排节点，但流水线不可删除；平台模版仅作为初始化来源，后续修改模版不影响已初始化流水线。`
+    },
+    subHint() {
+      if (this.isDevStage) {
+        return '已关联过的模版不可重复选择'
+      }
+      if (this.stagePipelineExists) {
+        return `当前服务已有${this.stageText}流水线，不可重复初始化`
+      }
+      return '请选择一条模版进行初始化'
+    },
+    emptyText() {
+      return `暂无适用于${this.isDevStage ? '开发' : this.stageText}阶段的流水线模版`
+    },
+    linkedTagText() {
+      return this.isDevStage ? '已关联' : '已初始化'
+    },
+    presetWarnText() {
+      if (this.isDevStage) {
+        return '当前服务已关联该模版，不能重复关联，请切换其他服务'
+      }
+      return `当前服务已存在${this.stageText}流水线，不能重复初始化，请切换其他服务`
+    },
+    pickSummaryText() {
+      if (this.isDevStage) {
+        return `将基于模版「${this.pickedTemplate.templateName}」为服务「${this.targetServiceText}」创建一条新的开发流水线`
+      }
+      return `将基于模版「${this.pickedTemplate.templateName}」为服务「${this.targetServiceText}」初始化${this.stageText}流水线`
+    },
+    submitText() {
+      if (this.isDevStage) {
+        return '基于模版创建流水线'
+      }
+      return `初始化${this.stageText}流水线`
+    },
+    // 只允许选择目标阶段的模版
     filteredTemplates() {
-      return this.templates.filter((e) => !e.stage || e.stage == 'dev')
+      if (this.isDevStage) {
+        return this.templates.filter((e) => !e.stage || e.stage == 'dev')
+      }
+      return this.templates.filter((e) => e.stage == this.stage)
     },
     canSubmit() {
       return (
@@ -268,6 +327,7 @@ export default {
       this.query = ''
       this.templates = []
       this.linkedTemplateIds = []
+      this.stagePipelineExists = false
       this.creating = false
       this.pickedTemplate = this.presetTemplate || null
       this.pickedTemplateId = this.presetTemplate
@@ -288,7 +348,7 @@ export default {
     loadTemplates() {
       this.loading = true
       templateApi
-        .getTemplatePage(1, 100, this.query, 'dev')
+        .getTemplatePage(1, 100, this.query, this.isDevStage ? 'dev' : this.stage)
         .then((res) => {
           let page = res.data || {}
           this.templates = page.data || []
@@ -300,11 +360,12 @@ export default {
           this.loading = false
         })
     },
-    // 已基于某模版创建过开发流水线的模版不可再选
+    // dev：已基于某模版创建过开发流水线的模版不可再选；staging / prod：该阶段已有流水线则不可再初始化
     loadLinkedTemplates() {
       let serviceId = this.form.serviceId
       if (!serviceId) {
         this.linkedTemplateIds = []
+        this.stagePipelineExists = false
         return
       }
       this.linkedLoading = true
@@ -315,17 +376,21 @@ export default {
             return
           }
           let list = res.data || []
-          this.linkedTemplateIds = list
-            .filter(
-              (e) =>
-                (!e.stage || e.stage == 'dev') &&
-                e.scope != 'system' &&
-                e.templateId
+          if (this.isDevStage) {
+            this.linkedTemplateIds = list
+              .filter((e) => (!e.stage || e.stage == 'dev') && e.templateId)
+              .map((e) => e.templateId)
+            this.stagePipelineExists = false
+          } else {
+            this.linkedTemplateIds = []
+            this.stagePipelineExists = list.some(
+              (e) => e && e.stage == this.stage
             )
-            .map((e) => e.templateId)
+          }
         })
         .catch(() => {
           this.linkedTemplateIds = []
+          this.stagePipelineExists = false
         })
         .finally(() => {
           if (serviceId == this.form.serviceId) {
@@ -345,6 +410,9 @@ export default {
       if (!template || !template.templateId) {
         return false
       }
+      if (!this.isDevStage) {
+        return this.stagePipelineExists
+      }
       return this.linkedTemplateIds.indexOf(template.templateId) >= 0
     },
     rowClassName({ row }) {
@@ -361,13 +429,17 @@ export default {
         return
       }
       if (this.isLinked(row)) {
-        this.$message.warning('该模版已关联当前服务的开发流水线，不可重复选择')
+        this.$message.warning(
+          this.isDevStage
+            ? '该模版已关联当前服务的开发流水线，不可重复选择'
+            : `当前服务已有${this.stageText}流水线，不可重复初始化`
+        )
         return
       }
       this.pickedTemplate = row
       this.pickedTemplateId = row.templateId
     },
-    // 关联：基于模版新建一条开发流水线（名称由后端按模版自动生成）
+    // 关联 / 初始化：基于模版创建服务流水线（名称由后端按规则自动生成）
     submitPick() {
       if (!this.canSubmit) {
         return
@@ -376,10 +448,14 @@ export default {
       templateApi
         .copyTemplate(this.pickedTemplate.templateId, {
           serviceId: this.form.serviceId,
-          stage: 'dev',
+          stage: this.isDevStage ? 'dev' : this.stage,
         })
         .then((res) => {
-          this.$notify.success('已基于模版创建开发流水线')
+          this.$notify.success(
+            this.isDevStage
+              ? '已基于模版创建开发流水线'
+              : `已初始化${this.stageText}流水线`
+          )
           this.$emit('created', res.data || '', this.form.serviceId)
           this.close()
         })

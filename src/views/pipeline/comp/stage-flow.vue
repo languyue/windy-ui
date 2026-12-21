@@ -22,9 +22,12 @@
           >
             <i class="dot"></i>
             <span class="node-name">{{ node.nodeName }}</span>
-            <span v-if="node.executeType" class="node-type">{{
-              node.executeType
-            }}</span>
+            <span
+              v-if="node.executeType"
+              class="node-type"
+              :class="{ 'is-approval': isApproval(node) }"
+              >{{ nodeTypeText(node) }}</span
+            >
           </div>
           <div v-if="!stage.nodes || !stage.nodes.length" class="empty-node">
             无执行器
@@ -113,6 +116,17 @@ export default {
           return 'is-paused'
       }
       return ''
+    },
+    isApproval(node) {
+      return (
+        !!node && String(node.executeType || '').toUpperCase() === 'APPROVAL'
+      )
+    },
+    nodeTypeText(node) {
+      if (this.isApproval(node)) {
+        return node.status === 4 ? '待审批' : '审批'
+      }
+      return node.executeType
     },
     isSelected(node) {
       return (
@@ -219,6 +233,10 @@ export default {
   margin-left: 6px;
   font-size: 11px;
   color: var(--wd-text-2);
+}
+.node-type.is-approval {
+  color: var(--wd-warning);
+  font-weight: 600;
 }
 .is-success .dot {
   background: var(--wd-success);

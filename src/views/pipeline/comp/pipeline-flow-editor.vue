@@ -122,7 +122,7 @@
       :visible.sync="nodeDrawerVisible"
       :node="editingNode"
       :service-id="serviceId"
-      editable-at="stage"
+      editable-at="all"
       @save="onNodeSave"
     />
   </el-drawer>

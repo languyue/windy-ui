@@ -38,7 +38,6 @@
         >变更记录</el-button
       >
       <el-button
-        v-if="activeStage == 'dev'"
         type="primary"
         plain
         size="mini"
@@ -68,18 +67,18 @@
             <div class="stage-hero__text">
               <div class="stage-hero__title">
                 <span class="stage-hero__name">{{ activeMeta.env }}</span>
-                <template v-if="isProdStage">
+                <template v-if="activeStage != 'dev'">
                   <span class="stage-hero__level">{{ activeMeta.level }}</span>
                   <span class="stage-hero__owner">{{ activeMeta.owner }}</span>
                 </template>
               </div>
-              <div v-if="isProdStage" class="stage-hero__desc">
+              <div v-if="activeStage != 'dev'" class="stage-hero__desc">
                 {{ activeMeta.desc }}
               </div>
             </div>
-            <span v-if="isProdStage" class="stage-hero__policy">
-              <i class="el-icon-lock"></i>
-              编排由平台锁定
+            <span v-if="activeStage != 'dev'" class="stage-hero__policy">
+              <i class="el-icon-s-operation"></i>
+              可编排节点 · 不可删除
             </span>
           </div>
 
@@ -96,18 +95,11 @@
             <template v-else>
               <span class="stage-hero__label">当前流水线</span>
               <span class="stage-hero__pipeline">{{
-                currentBinding.pipelineName || currentBinding.pipelineId
+                currentStagePipeline &&
+                  (currentStagePipeline.pipelineName ||
+                    currentStagePipeline.pipelineId)
               }}</span>
-              <el-tag v-if="isSystemStage" size="mini" :type="activeMeta.tagType"
-                >全公司共用</el-tag
-              >
-              <el-tag
-                v-else-if="isDedicatedStage"
-                size="mini"
-                :type="activeMeta.tagType"
-                >应用专用</el-tag
-              >
-              <el-tag v-else-if="currentPipelineType" size="mini" type="info">{{
+              <el-tag v-if="currentPipelineType" size="mini" type="info">{{
                 currentPipelineType
               }}</el-tag>
             </template>
@@ -139,8 +131,17 @@
               v-if="activeStage != 'dev'"
               plain
               size="mini"
+              icon="el-icon-s-operation"
+              :disabled="!currentStagePipeline"
+              @click="openPipelineEditor"
+              >编排</el-button
+            >
+            <el-button
+              v-if="activeStage != 'dev'"
+              plain
+              size="mini"
               icon="el-icon-s-tools"
-              @click="openBinding"
+              @click="openPublishConfig"
               >发布配置</el-button
             >
             <el-button
@@ -164,7 +165,7 @@
                 开发阶段还没有关联流水线
               </template>
               <template v-else>
-                {{ activeMeta.env }}阶段由平台统一配置，当前还未就绪
+                {{ activeMeta.env }}阶段还没有初始化流水线
               </template>
             </p>
             <p class="stage-empty__sub">
@@ -172,7 +173,7 @@
                 在「发布配置」中可以关联多个流水线模版，并管理已关联的流水线
               </template>
               <template v-else>
-                请联系平台管理员在「流水线模版 - 预发 / 生产流水线」中应用模版
+                从平台{{ activeMeta.env }}模版初始化本服务专属流水线，初始化后可增删改查节点（流水线不可删除）
               </template>
             </p>
             <el-button
@@ -181,7 +182,11 @@
               plain
               @click="openEmptyAction"
             >
-              {{ activeStage == 'dev' ? '打开发布配置' : '查看说明' }}
+              {{
+                activeStage == 'dev'
+                  ? '打开发布配置'
+                  : '从平台模版初始化流水线'
+              }}
             </el-button>
           </div>
         </div>
@@ -315,7 +320,7 @@
               </template>
             </el-table-column>
             <el-table-column
-              v-if="activeStage != 'dev'"
+              v-if="activeStage == 'prod'"
               label="创建时间"
               width="160"
             >
@@ -325,31 +330,33 @@
                 </span>
               </template>
             </el-table-column>
-            <el-table-column label="操作" width="120" fixed="right">
+            <el-table-column label="操作" width="150" fixed="right">
               <template slot-scope="scope">
-                <el-button
-                  type="text"
-                  size="mini"
-                  @click.stop="showDetail(scope.row)"
-                  >详情</el-button
-                >
-                <el-button
-                  v-if="canRetryHistory(scope.row)"
-                  type="text"
-                  size="mini"
-                  :loading="retryingId === scope.row.historyId"
-                  @click.stop="retryHistory(scope.row)"
-                  >重试</el-button
-                >
-                <el-button
-                  v-if="scope.row.pipelineStatus == 4"
-                  type="text"
-                  size="mini"
-                  class="danger-text"
-                  :loading="cancelingId === scope.row.historyId"
-                  @click.stop="cancelHistory(scope.row)"
-                  >取消</el-button
-                >
+                <div class="row-actions">
+                  <el-button
+                    type="text"
+                    size="mini"
+                    @click.stop="showDetail(scope.row)"
+                    >详情</el-button
+                  >
+                  <el-button
+                    v-if="canRetryHistory(scope.row)"
+                    type="text"
+                    size="mini"
+                    :loading="retryingId === scope.row.historyId"
+                    @click.stop="retryHistory(scope.row)"
+                    >重试</el-button
+                  >
+                  <el-button
+                    v-if="scope.row.pipelineStatus == 4"
+                    type="text"
+                    size="mini"
+                    class="danger-text"
+                    :loading="cancelingId === scope.row.historyId"
+                    @click.stop="cancelHistory(scope.row)"
+                    >取消</el-button
+                  >
+                </div>
               </template>
             </el-table-column>
           </el-table>
@@ -554,20 +561,95 @@
                       detailSelectedEntry.stage.stageName || '未命名阶段'
                     }}</span>
                     <span class="ed-node__state">{{
-                      nodeStatusText(detailSelectedEntry.node.status)
+                      nodeStateText(detailSelectedEntry.node)
                     }}</span>
                   </div>
-                  <div
-                    v-if="nodeLogText(detailSelectedEntry.node)"
-                    class="ed-node__log is-detail"
-                    >{{ nodeLogText(detailSelectedEntry.node) }}</div
-                  >
-                  <div v-else class="ed-node__hint">
-                    {{ nodeHintText(detailSelectedEntry.node) }}
-                  </div>
+                  <template v-if="isApprovalNode(detailSelectedEntry.node)">
+                    <!-- 等待审批：提供通过 / 驳回操作 -->
+                    <div v-if="detailApprovalPending" class="ed-approval">
+                      <div class="ed-approval__tip">
+                        <i class="el-icon-user"></i>
+                        该节点等待人工审批：通过后流水线继续执行后续节点，驳回后节点将标记为失败。
+                      </div>
+                      <el-input
+                        v-model="detailApprovalComment"
+                        type="textarea"
+                        :rows="3"
+                        maxlength="500"
+                        show-word-limit
+                        resize="none"
+                        placeholder="填写审批意见（驳回时必填）"
+                      ></el-input>
+                      <div class="ed-approval__actions">
+                        <el-button
+                          size="mini"
+                          type="danger"
+                          plain
+                          :loading="detailApprovalSubmitting === 'reject'"
+                          :disabled="!!detailApprovalSubmitting"
+                          @click="submitApproval(2)"
+                          >驳回</el-button
+                        >
+                        <el-button
+                          size="mini"
+                          type="primary"
+                          :loading="detailApprovalSubmitting === 'pass'"
+                          :disabled="!!detailApprovalSubmitting"
+                          @click="submitApproval(1)"
+                          >通过</el-button
+                        >
+                      </div>
+                    </div>
+                    <!-- 审批完成：展示审批结论与意见 -->
+                    <div
+                      v-else-if="
+                        approvalOutcomeLabel(detailSelectedEntry.node.status)
+                      "
+                      class="ed-approval-result"
+                      :class="
+                        'is-' +
+                        approvalOutcomeTone(detailSelectedEntry.node.status)
+                      "
+                    >
+                      <div class="ed-approval-result__head">
+                        <i
+                          :class="
+                            approvalOutcomeIcon(detailSelectedEntry.node.status)
+                          "
+                        ></i>
+                        <span class="ed-approval-result__label">{{
+                          approvalOutcomeLabel(detailSelectedEntry.node.status)
+                        }}</span>
+                      </div>
+                      <div
+                        v-if="approvalCommentText(detailSelectedEntry.node)"
+                        class="ed-approval-result__comment"
+                      >
+                        <span class="ed-approval-result__comment-label"
+                          >审批意见</span
+                        >
+                        <span>{{
+                          approvalCommentText(detailSelectedEntry.node)
+                        }}</span>
+                      </div>
+                    </div>
+                    <div v-else class="ed-node__hint">
+                      {{ nodeHintText(detailSelectedEntry.node) }}
+                    </div>
+                  </template>
+                  <template v-else>
+                    <div
+                      v-if="nodeLogText(detailSelectedEntry.node)"
+                      class="ed-node__log is-detail"
+                      >{{ nodeLogText(detailSelectedEntry.node) }}</div
+                    >
+                    <div v-else class="ed-node__hint">
+                      {{ nodeHintText(detailSelectedEntry.node) }}
+                    </div>
+                  </template>
                 </div>
                 <div v-else class="ed-empty-line">
-                  点击上方阶段流程中的任意节点，查看对应节点的执行日志
+                  点击上方阶段流程中的任意节点，查看节点执行详情与日志
                 </div>
               </div>
             </section>
@@ -620,6 +702,7 @@
             filterable
             placeholder="选择要执行的开发流水线"
             style="width: 100%"
+            @change="onRunPipelineChange"
           >
             <el-option
               v-for="pipeline in devPipelines"
@@ -634,21 +717,13 @@
         <el-form-item v-else label="执行流水线">
           <div class="run-pipeline">
             <span class="run-pipeline__name">{{
-              currentBinding &&
-                (currentBinding.pipelineName || currentBinding.pipelineId)
+              currentStagePipeline &&
+                (currentStagePipeline.pipelineName ||
+                  currentStagePipeline.pipelineId)
             }}</span>
-            <el-tag
-              v-if="isSystemStage"
-              size="mini"
-              :type="activeMeta.tagType"
-              >全公司共用</el-tag
-            >
-            <el-tag
-              v-else-if="isDedicatedStage"
-              size="mini"
-              :type="activeMeta.tagType"
-              >应用专用</el-tag
-            >
+            <el-tag size="mini" :type="activeMeta.tagType">{{
+              activeMeta.env
+            }}</el-tag>
           </div>
         </el-form-item>
         <template v-if="activeStage == 'dev'">
@@ -786,6 +861,54 @@
           </div>
         </el-form-item>
       </el-form>
+      <div
+        v-if="activeStage == 'dev' ? runForm.pipelineId : currentPipelineId"
+        class="run-param"
+      >
+        <div class="run-param__head">
+          <span class="run-param__title">节点参数预检</span>
+          <el-tag v-if="runParamCheckLoading" size="mini" type="info"
+            >检查中</el-tag
+          >
+          <el-tag
+            v-else-if="runParamMissing.length"
+            size="mini"
+            type="danger"
+            >缺少 {{ runParamMissing.length }} 项必填</el-tag
+          >
+          <el-tag
+            v-else-if="runParamNodes.length"
+            size="mini"
+            type="success"
+            >必填参数已齐备</el-tag
+          >
+          <div class="spacer"></div>
+          <el-button
+            v-if="runParamNodes.length && !runParamCheckLoading"
+            type="text"
+            size="mini"
+            @click="runParamExpanded = !runParamExpanded"
+            >{{ runParamExpanded ? '收起参数配置' : '查看 / 修改节点参数' }}</el-button
+          >
+        </div>
+        <el-alert
+          v-if="runParamMissing.length"
+          class="run-param__alert"
+          type="warning"
+          :closable="false"
+          show-icon
+          :title="`有 ${runParamMissing.length} 处必填参数未配置，请补齐后再运行`"
+          :description="runParamMissingText"
+        ></el-alert>
+        <node-param-panel
+          v-if="runParamExpanded"
+          :nodes="runParamNodes"
+          editable-at="all"
+          :service-id="serviceId"
+          @inputs-change="onRunNodeInputsChange"
+          @assertions-change="onRunNodeAssertionsChange"
+        />
+      </div>
       <el-alert
         v-if="isProdStage"
         :type="runAlertType"
@@ -808,7 +931,7 @@
           :loading="running"
           :disabled="runSubmitDisabled"
           @click="submitRun"
-          >{{ activeStage == 'prod' ? '确认执行' : '运 行' }}</el-button
+          >{{ runSubmitText }}</el-button
         >
       </span>
     </el-dialog>
@@ -1144,20 +1267,30 @@
       </template>
     </el-dialog>
 
-    <binding-drawer
-      :visible.sync="bindingVisible"
-      :service-id="serviceId"
-      :stage="activeStage"
-      @saved="loadBindings"
-    />
-
-    <!-- 发布配置：管理关联流水线、参数配置，后续扩展更多发布配置 -->
+    <!-- 发布配置：管理关联流水线、编排，后续扩展更多发布配置 -->
     <publish-config-drawer
       :visible.sync="publishConfigVisible"
       :service-id="serviceId"
       :service-name="currentServiceName"
-      stage="dev"
+      :stage="activeStage"
       @changed="refreshAll"
+    />
+
+    <!-- 预发 / 生产：从平台阶段模版初始化本服务专属流水线 -->
+    <template-picker
+      :visible.sync="templatePickerVisible"
+      :service-id="serviceId"
+      :service-name="currentServiceName"
+      :stage="activeStage"
+      @created="onPipelineInitialized"
+    />
+
+    <!-- 预发 / 生产流水线编排（节点增删改查与参数绑定） -->
+    <pipeline-flow-editor
+      :visible.sync="pipelineEditorVisible"
+      :service-id="serviceId"
+      :pipeline-id="pipelineEditorId"
+      @saved="refreshAll"
     />
 
     <!-- 变更记录：承接原「变更列表」菜单的查看 / 编辑 / 删除能力 -->
@@ -1188,16 +1321,18 @@
 </template>
 <script>
 import serviceApi from '../../http/Service'
-import bindingApi from '../../http/PipelineBinding'
 import executionApi from '../../http/PipelineExecution'
 import pipelineApi from '../../http/Pipeline'
+import actionApi from '../../http/PipelineAction'
 import changeApi from '../../http/CodeChange'
 import DemandApi from '../../http/DemandApi'
 import BugApi from '../../http/BugApi'
 import WorkTask from '../../http/WorkTask'
 import StageFlow from './comp/stage-flow.vue'
-import BindingDrawer from './comp/binding-drawer.vue'
 import PublishConfigDrawer from './comp/publish-config-drawer.vue'
+import TemplatePicker from './comp/template-picker.vue'
+import PipelineFlowEditor from './comp/pipeline-flow-editor.vue'
+import NodeParamPanel from './comp/node-param-panel.vue'
 import ChangeDrawer from './comp/change-drawer.vue'
 import DeploymentHistoryDrawer from './comp/deployment-history-drawer.vue'
 import artifactApi from '../../http/PipelineArtifact'
@@ -1205,6 +1340,11 @@ import {
   artifactTypeLabel as getArtifactTypeLabel,
   shortDigest,
 } from '../../lib/artifact'
+import { missingFields } from '../../lib/pipeline-schema'
+import {
+  loadPipelineDetailNodes,
+  savePipelineNodeBindings,
+} from '../../lib/pipeline-nodes'
 
 const STATUS_TEXT = {
   1: '成功',
@@ -1304,8 +1444,8 @@ const STAGE_META = {
   staging: {
     env: '预发环境',
     level: '准生产',
-    owner: '平台统一维护',
-    desc: '上线前验证，流水线编排由平台锁定，服务只能覆盖节点参数',
+    owner: '服务自主维护',
+    desc: '上线前验证，每个服务独立维护一条预发流水线，可增删改查节点，流水线不可删除',
     icon: 'el-icon-s-claim',
     color: 'var(--wd-stage-staging)',
     soft: 'var(--wd-stage-staging-soft)',
@@ -1315,8 +1455,8 @@ const STAGE_META = {
   prod: {
     env: '生产环境',
     level: '高危',
-    owner: '平台统一维护',
-    desc: '线上发布，执行会直接影响真实用户，请先确认分支与版本',
+    owner: '服务自主维护',
+    desc: '线上发布，每个服务独立维护一条生产流水线，可增删改查节点，流水线不可删除，执行会直接影响真实用户',
     icon: 'el-icon-warning-outline',
     color: 'var(--wd-stage-prod)',
     soft: 'var(--wd-stage-prod-soft)',
@@ -1329,8 +1469,10 @@ export default {
   name: 'PipelineWorkbench',
   components: {
     StageFlow,
-    BindingDrawer,
     PublishConfigDrawer,
+    TemplatePicker,
+    PipelineFlowEditor,
+    NodeParamPanel,
     ChangeDrawer,
     DeploymentHistoryDrawer,
   },
@@ -1338,7 +1480,6 @@ export default {
     return {
       services: [],
       serviceId: '',
-      bindings: {},
       pipelines: [],
       filter: { branch: '', status: '', artifactVersion: '' },
       statusOptions: [
@@ -1405,6 +1546,11 @@ export default {
       detailStages: [],
       detailCurrentStageId: '',
       detailSelectedNodeId: '',
+      // 节点 actionId -> executeType 缓存：识别执行明细里的审批节点
+      detailActionTypes: {},
+      detailActionTypePending: {},
+      detailApprovalComment: '',
+      detailApprovalSubmitting: '',
       detailNow: 0,
       detailSeq: 0,
       detailPollTimer: null,
@@ -1412,10 +1558,19 @@ export default {
       detailResizing: false,
       detailResizeStartX: 0,
       detailResizeStartWidth: 0,
-      bindingVisible: false,
       publishConfigVisible: false,
+      templatePickerVisible: false,
+      pipelineEditorVisible: false,
+      pipelineEditorId: '',
       changeDrawerVisible: false,
       deploymentHistoryVisible: false,
+      // 运行前节点参数预检：当前流水线详情、节点 bindings 与缺失项
+      runPipelineDetail: null,
+      runParamNodes: [],
+      runParamCheckLoading: false,
+      runParamDirty: false,
+      runParamExpanded: false,
+      runParamSeq: 0,
       pollTimer: null,
       pollCount: 0,
     }
@@ -1439,13 +1594,13 @@ export default {
       return list.indexOf('m10005') > -1
     },
     currentPipelineId() {
-      return (this.currentBinding && this.currentBinding.pipelineId) || ''
+      let pipeline = this.currentStagePipeline
+      return (pipeline && pipeline.pipelineId) || ''
     },
     currentPipelineName() {
+      let pipeline = this.currentStagePipeline
       return (
-        (this.currentBinding &&
-          (this.currentBinding.pipelineName || this.currentBinding.pipelineId)) ||
-        ''
+        (pipeline && (pipeline.pipelineName || pipeline.pipelineId)) || ''
       )
     },
     panelStyle() {
@@ -1481,6 +1636,9 @@ export default {
       return this.activeStage == 'dev' ? '560px' : '680px'
     },
     runSubmitDisabled() {
+      if (this.runParamCheckLoading || this.runParamMissing.length) {
+        return true
+      }
       if (this.activeStage == 'dev') {
         if (!this.runForm.pipelineId || !this.runForm.branch) {
           return true
@@ -1489,6 +1647,29 @@ export default {
         return true
       }
       return this.isProdStage && !this.runConfirmChecked
+    },
+    // 运行前必填参数缺失项（按节点自身 bindings + definition 计算）
+    runParamMissing() {
+      let list = []
+      ;(this.runParamNodes || []).forEach((node) => {
+        if (!node || !node.definition) {
+          return
+        }
+        list = list.concat(missingFields(node))
+      })
+      return list
+    },
+    runParamMissingText() {
+      return this.runParamMissing
+        .slice(0, 5)
+        .map((item) => item.message)
+        .join('；')
+    },
+    runSubmitText() {
+      if (this.runParamDirty) {
+        return this.isProdStage ? '保存参数并执行' : '保存参数并运行'
+      }
+      return this.isProdStage ? '确认执行' : '运 行'
     },
     selectedRunArtifactVersion() {
       let selected = this.runArtifacts.find(
@@ -1517,9 +1698,6 @@ export default {
       }
       return '开发环境执行，仅影响开发流水线'
     },
-    currentBinding() {
-      return this.bindings[this.activeStage] || null
-    },
     currentService() {
       return (
         this.services.find((e) => e.serviceId == this.serviceId) || null
@@ -1533,33 +1711,35 @@ export default {
     },
     // 开发阶段：本服务已关联的开发流水线（可来自多个模版）
     devPipelines() {
+      return this.pipelines.filter((e) => !e.stage || e.stage == 'dev')
+    },
+    // 预发 / 生产阶段：每个服务每个阶段只有一条专属流水线
+    stagePipelines() {
+      if (this.activeStage == 'dev') {
+        return this.devPipelines
+      }
       return this.pipelines.filter(
-        (e) => (!e.stage || e.stage == 'dev') && e.scope != 'system'
+        (e) => e && String(e.stage) == this.activeStage
       )
+    },
+    currentStagePipeline() {
+      if (this.activeStage == 'dev') {
+        return null
+      }
+      return this.stagePipelines[0] || null
     },
     // 开发阶段不设默认流水线，运行弹窗中选择要执行的那一条
     hasPipeline() {
       if (this.activeStage == 'dev') {
         return this.devPipelines.length > 0
       }
-      return !!(this.currentBinding && this.currentBinding.pipelineId)
-    },
-    isSystemStage() {
-      return !!this.currentBinding && this.currentBinding.mode === 'system'
-    },
-    // 预发/生产阶段被系统管理员指定了应用专用流水线
-    isDedicatedStage() {
-      return !!this.currentBinding && this.currentBinding.mode === 'dedicated'
+      return !!this.currentStagePipeline
     },
     currentPipeline() {
-      if (!this.currentBinding) {
-        return null
+      if (this.activeStage == 'dev') {
+        return this.runSelectedPipeline
       }
-      return (
-        this.pipelines.find(
-          (e) => e.pipelineId == this.currentBinding.pipelineId
-        ) || null
-      )
+      return this.currentStagePipeline
     },
     currentPipelineType() {
       if (!this.currentPipeline) {
@@ -1570,6 +1750,8 @@ export default {
           return '发布流水线'
         case 2:
           return '定时流水线'
+        case 4:
+          return '阶段流水线'
       }
       return '自定义流水线'
     },
@@ -1647,10 +1829,14 @@ export default {
         this.detailHistory.pipelineStatus !== null
       )
     },
-    // 仅开发环境的失败流水线记录可在执行详情内重试
+    // 开发 / 预发阶段支持重试，生产阶段不提供重试
+    canRetryStage() {
+      return this.activeStage == 'dev' || this.activeStage == 'staging'
+    },
+    // 开发 / 预发环境的失败流水线记录可在执行详情内重试
     detailCanRetry() {
       return (
-        this.activeStage == 'dev' &&
+        this.canRetryStage &&
         this.detailHasStatus &&
         this.isRetryableStatus(this.detailHistory.pipelineStatus)
       )
@@ -1716,6 +1902,14 @@ export default {
     detailSelectedEntry() {
       return this.findDetailNode(this.detailSelectedNodeId)
     },
+    // 当前选中的审批节点是否处于等待审批状态
+    detailApprovalPending() {
+      const entry = this.detailSelectedEntry
+      if (!entry || !entry.node) {
+        return false
+      }
+      return this.isApprovalNode(entry.node) && entry.node.status === 4
+    },
     detailDrawerSize() {
       return `${this.detailWidth}px`
     },
@@ -1734,6 +1928,11 @@ export default {
     // 路由切到另一个阶段页面时，重置筛选与分页并只加载该阶段自己的历史
     activeStage() {
       this.onStageChange()
+    },
+    // 切换选中节点时清空审批意见输入
+    detailSelectedNodeId() {
+      this.detailApprovalComment = ''
+      this.detailApprovalSubmitting = ''
     },
     '$route.query.artifactId'(value) {
       if (value) {
@@ -1763,8 +1962,8 @@ export default {
     refreshAll() {
       this.loadBranches()
       this.loadDeployments()
-      // 历史列表按 serviceId + stage 查询，需等流水线与绑定加载完再刷新
-      Promise.all([this.loadPipelines(), this.loadBindings()]).then(() => {
+      // 历史列表按 serviceId + stage 查询，需等当前服务流水线加载完再刷新
+      this.loadPipelines().then(() => {
         this.loadHistories()
         this.openPresetArtifactIfNeeded()
       })
@@ -1781,24 +1980,6 @@ export default {
         })
         .catch(() => {
           this.pipelines = []
-        })
-    },
-    loadBindings() {
-      if (!this.serviceId) {
-        return Promise.resolve()
-      }
-      return bindingApi
-        .getBindings(this.serviceId)
-        .then((res) => {
-          let map = {}
-          let list = res.data || []
-          list.forEach((item) => {
-            map[item.stage] = item
-          })
-          this.bindings = map
-        })
-        .catch(() => {
-          this.bindings = {}
         })
     },
     loadBranches() {
@@ -2062,12 +2243,199 @@ export default {
         this.detailSelectedNodeId = entry.node.nodeId
       }
     },
+    isApprovalNode(node) {
+      return (
+        !!node && String(node.executeType || '').toUpperCase() === 'APPROVAL'
+      )
+    },
+    nodeStateText(node) {
+      if (this.isApprovalNode(node)) {
+        return this.approvalStatusText(node && node.status)
+      }
+      return this.nodeStatusText(node && node.status)
+    },
+    approvalStatusText(status) {
+      switch (status) {
+        case 1:
+          return '已通过'
+        case 2:
+          return '已驳回'
+        case 3:
+          return '已超时'
+        case 4:
+          return '待审批'
+        case 6:
+          return '已停止'
+      }
+      return '未执行'
+    },
+    approvalOutcomeLabel(status) {
+      switch (status) {
+        case 1:
+          return '审批通过'
+        case 2:
+          return '审批驳回'
+        case 3:
+          return '审批超时'
+        case 5:
+          return '审批忽略失败'
+        case 6:
+          return '审批已停止'
+      }
+      return ''
+    },
+    approvalOutcomeTone(status) {
+      switch (status) {
+        case 1:
+          return 'success'
+        case 2:
+          return 'danger'
+        case 3:
+        case 5:
+          return 'warning'
+      }
+      return 'info'
+    },
+    approvalOutcomeIcon(status) {
+      switch (status) {
+        case 1:
+          return 'el-icon-circle-check'
+        case 2:
+          return 'el-icon-circle-close'
+        case 3:
+        case 5:
+          return 'el-icon-warning-outline'
+      }
+      return 'el-icon-remove-outline'
+    },
+    // 审批意见沿用节点 message 的格式化逻辑
+    approvalCommentText(node) {
+      return this.nodeLogText(node)
+    },
+    // 拉取节点 action 定义中的 executeType，识别执行明细里的审批节点
+    resolveDetailNodeTypes() {
+      const stages = this.detailStages || []
+      const missing = {}
+      stages.forEach((stage) => {
+        const nodes = (stage && stage.nodes) || []
+        nodes.forEach((node) => {
+          if (!node || node.executeType || !node.actionId) {
+            return
+          }
+          if (
+            Object.prototype.hasOwnProperty.call(
+              this.detailActionTypes,
+              node.actionId
+            )
+          ) {
+            this.$set(
+              node,
+              'executeType',
+              this.detailActionTypes[node.actionId] || ''
+            )
+            return
+          }
+          missing[node.actionId] = true
+        })
+      })
+      Object.keys(missing).forEach((actionId) => {
+        if (this.detailActionTypePending[actionId]) {
+          return
+        }
+        this.detailActionTypePending[actionId] = true
+        actionApi
+          .getAction(actionId)
+          .then((res) => {
+            const action = (res && res.data) || {}
+            this.detailActionTypes[actionId] = action.executeType || ''
+          })
+          .catch(() => {
+            this.detailActionTypes[actionId] = ''
+          })
+          .finally(() => {
+            this.detailActionTypePending[actionId] = false
+            this.applyDetailNodeType(actionId)
+          })
+      })
+    },
+    applyDetailNodeType(actionId) {
+      const type = this.detailActionTypes[actionId] || ''
+      if (!type) {
+        return
+      }
+      const stages = this.detailStages || []
+      stages.forEach((stage) => {
+        const nodes = (stage && stage.nodes) || []
+        nodes.forEach((node) => {
+          if (node && !node.executeType && node.actionId === actionId) {
+            this.$set(node, 'executeType', type)
+          }
+        })
+      })
+    },
+    // 提交审批结论：status 1 通过 / 2 驳回
+    submitApproval(status) {
+      const entry = this.detailSelectedEntry
+      const historyId = this.detailHistory && this.detailHistory.historyId
+      if (!entry || !entry.node || !historyId || !this.detailApprovalPending) {
+        return
+      }
+      const pass = status === 1
+      const comment = (this.detailApprovalComment || '').trim()
+      if (!pass && !comment) {
+        this.$message.warning('驳回时请填写审批意见')
+        return
+      }
+      const nodeName = entry.node.nodeName || '审批节点'
+      const actionText = pass ? '通过' : '驳回'
+      this.$confirm(`确认${actionText}节点【${nodeName}】的审批？`, '审批确认', {
+        type: 'warning',
+        confirmButtonText: `确认${actionText}`,
+        cancelButtonText: '取消',
+      })
+        .then(() => {
+          this.detailApprovalSubmitting = pass ? 'pass' : 'reject'
+          return executionApi
+            .approveNode({
+              historyId: historyId,
+              nodeId: entry.node.nodeId,
+              type: status,
+              message: comment,
+            })
+            .then((res) => {
+              if (res && res.data === false) {
+                this.$message.warning('审批未生效，节点可能已不在待审批状态')
+                return
+              }
+              this.$message.success(`已${actionText}审批`)
+              this.detailApprovalComment = ''
+              // 立即刷新节点状态；若流水线仍在运行则继续轮询
+              this.detailFetching = false
+              return this.fetchDetailStatus(false).then((running) => {
+                if (running && this.detailVisible) {
+                  this.startDetailPoll()
+                }
+              })
+            })
+        })
+        .catch((e) => {
+          if (e === 'cancel' || e === 'close') {
+            return
+          }
+        })
+        .finally(() => {
+          this.detailApprovalSubmitting = ''
+        })
+    },
     nodeHintText(node) {
       const status = node && node.status
       if (status === undefined || status === null) {
         return '节点尚未执行，等待上游阶段完成'
       }
       if (status === 4) {
+        if (this.isApprovalNode(node)) {
+          return '审批节点等待审批操作'
+        }
         return '节点执行中，等待日志输出'
       }
       return '暂无执行日志'
@@ -2147,9 +2515,6 @@ export default {
         (seconds % 3600) / 60
       )}m`
     },
-    openBinding() {
-      this.bindingVisible = true
-    },
     openDeploymentHistory() {
       if (!this.serviceId) {
         this.$message.warning('请先选择服务')
@@ -2186,7 +2551,7 @@ export default {
         artifactDigest: row.artifactDigest || '',
       })
     },
-    // 开发阶段：打开发布配置抽屉（管理关联流水线，后续扩展更多发布配置）
+    // 打开发布配置抽屉：管理当前阶段流水线（dev 关联模版；预发/生产查看平台生成的流水线）
     openPublishConfig() {
       if (!this.serviceId) {
         this.$message.warning('请先选择服务')
@@ -2198,8 +2563,27 @@ export default {
       if (this.activeStage == 'dev') {
         this.openPublishConfig()
       } else {
-        this.openBinding()
+        // 预发 / 生产：首次从平台阶段模版初始化本服务专属流水线
+        if (!this.serviceId) {
+          this.$message.warning('请先选择服务')
+          return
+        }
+        this.templatePickerVisible = true
       }
+    },
+    // 预发 / 生产：从平台模版初始化流水线后刷新当前阶段数据
+    onPipelineInitialized() {
+      this.refreshAll()
+    },
+    // 预发 / 生产：打开编排抽屉增删改查节点（流水线本身不可删除）
+    openPipelineEditor() {
+      let pipeline = this.currentStagePipeline
+      if (!pipeline || !pipeline.pipelineId) {
+        this.$message.warning('当前阶段还没有流水线')
+        return
+      }
+      this.pipelineEditorId = String(pipeline.pipelineId)
+      this.pipelineEditorVisible = true
     },
     openRun() {
       this.resetRun()
@@ -2216,6 +2600,71 @@ export default {
         this.loadRunArtifacts(false)
       }
       this.runVisible = true
+      if (this.currentPipelineId) {
+        this.loadRunParams(this.currentPipelineId)
+      }
+    },
+    // 开发阶段运行弹窗切换流水线后重新做节点参数预检
+    onRunPipelineChange() {
+      this.loadRunParams(this.runForm.pipelineId)
+    },
+    // 读取流水线节点参数做运行前预检；缺失必填项时自动展开参数面板
+    loadRunParams(pipelineId) {
+      this.runPipelineDetail = null
+      this.runParamNodes = []
+      this.runParamDirty = false
+      this.runParamExpanded = false
+      this.runParamCheckLoading = false
+      let seq = ++this.runParamSeq
+      if (!pipelineId) {
+        return
+      }
+      this.runParamCheckLoading = true
+      loadPipelineDetailNodes(pipelineId)
+        .then((res) => {
+          if (seq !== this.runParamSeq) {
+            return
+          }
+          this.runPipelineDetail = res.detail
+          this.runParamNodes = res.nodes
+          if (this.runParamMissing.length) {
+            this.runParamExpanded = true
+          }
+        })
+        .catch(() => {
+          if (seq !== this.runParamSeq) {
+            return
+          }
+          this.runPipelineDetail = null
+          this.runParamNodes = []
+        })
+        .finally(() => {
+          if (seq === this.runParamSeq) {
+            this.runParamCheckLoading = false
+          }
+        })
+    },
+    onRunNodeInputsChange(node, value) {
+      if (!node) {
+        return
+      }
+      let bindings = node.bindings || {}
+      this.$set(node, 'bindings', {
+        inputs: Object.assign({}, value),
+        assertions: Object.assign({}, bindings.assertions || {}),
+      })
+      this.runParamDirty = true
+    },
+    onRunNodeAssertionsChange(node, value) {
+      if (!node) {
+        return
+      }
+      let bindings = node.bindings || {}
+      this.$set(node, 'bindings', {
+        inputs: Object.assign({}, bindings.inputs || {}),
+        assertions: Object.assign({}, value),
+      })
+      this.runParamDirty = true
     },
     // 从制品库「用于发布」跳转时自动打开运行弹窗并预选制品
     openPresetArtifactIfNeeded() {
@@ -2378,12 +2827,23 @@ export default {
       let pipelineId =
         this.activeStage == 'dev'
           ? this.runForm.pipelineId
-          : this.currentBinding && this.currentBinding.pipelineId
+          : this.currentPipelineId
       if (!pipelineId) {
         this.$message.warning(
           this.activeStage == 'dev'
             ? '请选择要执行的开发流水线'
-            : '当前阶段还未配置流水线'
+            : '当前阶段还没有流水线'
+        )
+        return
+      }
+      if (this.runParamCheckLoading) {
+        this.$message.warning('节点参数预检中，请稍候')
+        return
+      }
+      if (this.runParamMissing.length) {
+        this.runParamExpanded = true
+        this.$message.warning(
+          `有 ${this.runParamMissing.length} 处必填参数未配置，请补齐后再运行`
         )
         return
       }
@@ -2407,8 +2867,19 @@ export default {
         }
       }
       this.running = true
-      executionApi
-        .runPipeline(pipelineId, payload)
+      // 运行弹窗内就地补齐的参数：先保存节点 bindings，再触发运行
+      let saveTask =
+        this.runParamDirty && this.runPipelineDetail
+          ? savePipelineNodeBindings(
+              this.serviceId,
+              this.runPipelineDetail,
+              this.runParamNodes
+            )
+          : Promise.resolve()
+      saveTask
+        .then(() => {
+          return executionApi.runPipeline(pipelineId, payload)
+        })
         .then(() => {
           this.$notify.success('已触发运行')
           this.runVisible = false
@@ -2416,7 +2887,14 @@ export default {
           this.loadHistories()
           this.startPoll()
         })
-        .catch(() => {})
+        .catch((err) => {
+          // 后端兜底校验：节点必填参数缺失时刷新预检结果，引导就地补齐
+          let body = (err && err.response && err.response.data) || err || {}
+          if (body.code == 'PIPELINE.PARAM.REQUIRED_MISSING') {
+            this.runParamExpanded = true
+            this.loadRunParams(pipelineId)
+          }
+        })
         .finally(() => {
           this.running = false
         })
@@ -2436,6 +2914,12 @@ export default {
       this.runArtifactKeyword = ''
       this.runArtifactLoading = false
       this.runArtifactSeq++
+      this.runPipelineDetail = null
+      this.runParamNodes = []
+      this.runParamCheckLoading = false
+      this.runParamDirty = false
+      this.runParamExpanded = false
+      this.runParamSeq++
     },
     // 运行后短轮询，直到状态不再是「运行中」
     startPoll() {
@@ -2509,6 +2993,7 @@ export default {
           this.detailNow = Date.now()
           this.detailStages = data.stageList || []
           this.detailCurrentStageId = data.currentStageId || ''
+          this.resolveDetailNodeTypes()
           if (!this.findDetailNode(this.detailSelectedNodeId)) {
             this.pickDefaultDetailNode()
           }
@@ -2651,7 +3136,7 @@ export default {
     },
     canRetryHistory(row) {
       return (
-        this.activeStage == 'dev' &&
+        this.canRetryStage &&
         !!row &&
         this.isRetryableStatus(row.pipelineStatus)
       )
@@ -3419,6 +3904,16 @@ export default {
 .history-card ::v-deep .el-table__fixed-right .el-table__fixed-body-wrapper .el-table__body td.el-table__cell {
   background-color: var(--wd-surface);
 }
+.row-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+}
+.row-actions ::v-deep .el-button {
+  margin-left: 0;
+  padding: 0;
+}
 .danger-text {
   color: var(--wd-danger);
 }
@@ -3539,6 +4034,23 @@ export default {
   font-size: 13px;
   font-weight: 500;
   color: var(--wd-text-1);
+}
+.run-param {
+  margin-bottom: 12px;
+}
+.run-param__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.run-param__title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--wd-text-1);
+}
+.run-param__alert {
+  margin-bottom: 10px;
 }
 .artifact-picker {
   width: 100%;
@@ -4451,6 +4963,74 @@ export default {
   border-color: var(--wd-info-border);
   background: var(--wd-info-soft);
   color: var(--wd-info);
+}
+.ed-approval {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--wd-warning-border);
+  border-radius: var(--wd-radius-xs);
+  background: var(--wd-warning-soft);
+}
+.ed-approval__tip {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-bottom: 10px;
+  color: var(--wd-text-1);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.ed-approval__tip i {
+  margin-top: 2px;
+  color: var(--wd-warning);
+}
+.ed-approval__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 10px;
+}
+.ed-approval-result {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--wd-border);
+  border-radius: var(--wd-radius-xs);
+  background: var(--wd-surface);
+}
+.ed-approval-result__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--wd-text-1);
+}
+.ed-approval-result.is-success .ed-approval-result__head {
+  color: var(--wd-success);
+}
+.ed-approval-result.is-danger .ed-approval-result__head {
+  color: var(--wd-danger);
+}
+.ed-approval-result.is-warning .ed-approval-result__head {
+  color: var(--wd-warning);
+}
+.ed-approval-result.is-info .ed-approval-result__head {
+  color: var(--wd-info);
+}
+.ed-approval-result__comment {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 8px;
+  color: var(--wd-text-1);
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.ed-approval-result__comment-label {
+  flex: none;
+  color: var(--wd-text-2);
 }
 .ed-node__log.is-detail {
   max-height: 360px;

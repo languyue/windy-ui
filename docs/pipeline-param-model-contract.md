@@ -1,7 +1,7 @@
 # 流水线参数 / 断言模型重构 需求文档
 
 > 前端对接方：`windy-ui`
-> 关联文档：`docs/pipeline-template-contract.md`（模版与三阶段发布）。本文档细化其中 §5.5 的 `nodeParams` 元素结构与运行时合并规则。
+> 关联文档：`docs/pipeline-template-contract.md`（模版与三阶段发布）。本文档定义节点 `bindings` 的结构、运行时合并规则与运行前必填校验。
 >
 > 背景：前端要重写流水线编排 UI（不复用现有 `comp/*-action.vue` 七个组件），借这个机会把「参数 / 断言」的模型一次性理顺。本文档描述目标模型，不迁就现有代码实现。
 >
@@ -24,7 +24,7 @@
 
 - 前端只能为每种 Action 写一个专用组件（现有 7 个 `comp/*-action.vue`），无法用一套 schema 驱动渲染
 - 值用 `""` / `0` / `false` 无法与「未设置」区分，出现 §二 的 P1/P5
-- 服务级、运行级覆盖没有承载位置，只能靠复制时改值
+- 节点级、运行级覆盖没有承载位置，只能靠复制时改值
 
 ---
 
@@ -59,15 +59,12 @@
 │ bindings.assertions  { key: value }  只存覆盖值    │
 └──────────────────┬───────────────────────────────┘
                    │ 运行时再合并
-┌ 服务级覆盖 ──────┴───────────────────────────────┐
-│ pipeline_service_binding.node_params[]（按 stageId │
-│ + nodeId + scope + key 定位）                      │
-└──────────────────┬───────────────────────────────┘
-                   │
               运行级参数（发布 tagName/version 等）
 ```
 
-**合并顺序（低 → 高）**：`Action 默认值 → Stage bindings → 服务级覆盖 → 运行级参数`。
+**合并顺序（低 → 高）**：`Action 默认值 → Stage 节点 bindings → 运行级参数`。
+
+> 服务级覆盖层已取消：每个服务在预发 / 生产阶段各有一条自己的流水线，应用维度参数（`taskId` / `envId` 等）直接保存在该流水线节点的 `bindings` 中。
 
 **显式空值规则**：`bindings` 中 **key 不存在 = 未设置，走下层默认值**；`key 存在且值为 `null` = 用户显式清空，最终值为 `null`**，不再回退到默认值。前端用 `null` 而不是 `""` 表达「清空」，从而彻底解决 P1。
 
@@ -78,9 +75,9 @@
 | `key` | string | 是 | 唯一键（替代原 `name`），同一 Action 内唯一，建议 `^[a-zA-Z][a-zA-Z0-9_]{0,31}$` |
 | `label` | string | 是 | 界面显示名（原 `description`） |
 | `valueType` | string | 是 | `string` / `integer` / `boolean` / `enum` / `task` / `env` |
-| `required` | bool | 是 | 是否必填。必填且四层都无值时，运行前校验失败并给出明确错误 |
+| `required` | bool | 是 | 是否必填。必填且三层都无值时，运行前校验失败并给出明确错误 |
 | `defaultValue` | any | 否 | 显式默认值，可为 `0` / `false` / `""` / `null` |
-| `editableAt` | string[] | 是 | 允许在哪些层覆盖：`stage` / `service` / `runtime`。空数组表示只读常量 |
+| `editableAt` | string[] | 是 | 允许在哪些层覆盖：`stage` / `runtime`（服务级层已取消，读到旧值 `service` 时按 `stage` 处理）。空数组表示只读常量 |
 | `optionsSource` | string | 否 | `valueType=enum/task/env` 时必填：`task`（服务下用例任务）、`env`（环境列表）、`custom`（用 `options`） |
 | `options` | object[] | 否 | `optionsSource=custom` 时的静态选项 `[{label, value}]` |
 | `validation` | object | 否 | `{min, max, pattern, maxLength}`，`integer` 时生效 |
@@ -98,7 +95,7 @@
 | `defaultValue` | any | 是 | 期望值，允许 `0` |
 | `required` | bool | 是 | 该断言是否必须校验 |
 | `showCompare` | bool | 是 | 是否允许用户修改期望值（原字段语义保留：`false` 表示固定校验，UI 灰显） |
-| `editableAt` | string[] | 是 | `stage` / `service` |
+| `editableAt` | string[] | 是 | `stage` / `runtime`（服务级层已取消） |
 | `validation` | object | 否 | 如 `{min: 0, max: 100}` |
 | `description` | string | 否 | |
 
@@ -172,22 +169,24 @@ ALTER TABLE `pipeline_stage_node`
 
 `config_detail` 保留用于回滚与旧接口适配。
 
-### 4.3 服务级覆盖
+### 4.3 服务级参数（节点 bindings）
 
-沿用 `pipeline_service_binding.node_params`（见 `pipeline-template-contract.md` §5.5），**元素结构细化为**：
+取消 `pipeline_service_binding.node_params` 服务级覆盖表。预发 / 生产阶段每个服务各有一条自己的流水线（见 `pipeline-template-contract.md` §3.2），应用维度参数（`taskId` / `envId` 等）直接保存在该流水线节点的 `bindings` 中：
 
 ```json
 {
-  "pipelineId": "P-1",
   "stageId": "ST-101",
   "nodeId": "EN-31",
-  "scope": "assertions",
-  "key": "percent",
-  "value": 95
+  "bindings": {
+    "inputs": { "taskId": "T-9" },
+    "assertions": { "percent": 95 }
+  }
 }
 ```
 
-与旧结构的差异：新增 `nodeId`（同一阶段可能有多个 TEST 节点）、`scope`（区分 `inputs` / `assertions`）、去掉冗余的 `actionId/operator/valueType/description`（这些由 `definition` 提供，不在覆盖表里重复存储）。
+- 不同服务的流水线互相独立，节点参数天然按服务隔离，不再需要额外绑定表
+- 保存编排（`PUT /pipeline/{serviceId}/{pipelineId}`）时直接写节点 `bindings`；`stageId` / `nodeId` 由流水线自身结构定位
+- 运行合并时不再叠加任何服务级覆盖层
 
 ### 4.4 迁移
 
@@ -288,7 +287,7 @@ ALTER TABLE `pipeline_stage_node`
 
 用途：工作台点「运行」前做一次参数完整性 + 变量替换预览，把「必填缺失 / 变量未定义 / 枚举值失效」提前暴露，而不是等流水线跑到一半失败。
 
-- `errors[]` 元素：`{ nodeId, nodeName, scope, key, code, message }`
+- `errors[]` 元素：`{ stageId, nodeId, nodeName, scope, key, label, code, message }`（与运行接口 `PIPELINE.PARAM.REQUIRED_MISSING.data.errors[]` 结构一致）
 - 试运行不产生 `history` 记录
 
 ### 5.5 合并逻辑（后端实现要求）
@@ -296,13 +295,13 @@ ALTER TABLE `pipeline_stage_node`
 启动流水线时：
 
 1. 读 Action `definition` 取默认值
-2. 叠加 `bindings`（key 不存在跳过，值为 `null` 则最终为 `null`）
-3. 叠加 `pipeline_service_binding.node_params` 中匹配 `pipelineId + stageId + nodeId + scope + key` 的项
-4. 叠加运行级 `paramList`
-5. 变量替换
+2. 叠加节点 `bindings`（key 不存在跳过，值为 `null` 则最终为 `null`）
+3. 叠加运行级 `paramList`
+4. 变量替换
+5. **必填校验**：对所有 `required=true` 的 inputs / assertions，合并后值为 `undefined / null / ''` 视为缺失，存在缺失时不创建历史、不执行，返回 `PIPELINE.PARAM.REQUIRED_MISSING`，`data.errors[]` 定位到 `{stageId, nodeId, nodeName, scope, key, label, message}`
 6. 结果快照写入本次执行记录，**不回写** `pipeline_stage_node`
 
-第 3 步的匹配优先级：`nodeId` 精确匹配优先于 `stageId` 级匹配（后者表示「该阶段所有同 key 节点」）。
+> 编排保存（`PUT /pipeline/{serviceId}/{pipelineId}`）不校验必填参数是否齐全；运行前由前端预检并在运行弹窗内就地将参数保存回节点 `bindings`，服务端第 5 步作为最终兜底。
 
 ---
 
@@ -310,7 +309,7 @@ ALTER TABLE `pipeline_stage_node`
 
 | code | 场景 | 前端展示 |
 | --- | --- | --- |
-| `PIPELINE.PARAM.REQUIRED_MISSING` | 必填参数四层均无值 | 「节点【X】缺少必填参数【Y】」并定位到节点 |
+| `PIPELINE.PARAM.REQUIRED_MISSING` | 必填参数三层均无值（运行前校验） | 返回 `data.errors[]`，前端展示「节点【X】缺少必填参数【Y】」并定位到节点，支持运行弹窗内就地补齐 |
 | `PIPELINE.PARAM.TYPE_MISMATCH` | 值与 `valueType` 不匹配 | 「参数【Y】应为整数」 |
 | `PIPELINE.PARAM.ENUM_INVALID` | 枚举值不在候选中 | 「参数【Y】的取值已失效，请重新选择」 |
 | `PIPELINE.PARAM.VAR_UNRESOLVED` | 变量未定义或替换失败 | 「参数【Y】中的变量 ${Z} 无法解析」 |
@@ -364,13 +363,13 @@ ALTER TABLE `pipeline_stage_node`
 - [ ] `bindings` 里出现 definition 中不存在的 key，保存返回 `ASSERTION.KEY_UNKNOWN`
 - [ ] 只填参数名不填描述的入参可以正常保存（P4 修复）
 
-### 覆盖与运行
+### 绑定与运行
 
-- [ ] Action 默认 90 → 服务级 95 → 运行实际按 95
-- [ ] 服务级把 95 删掉，运行回退到 Action 默认 90
-- [ ] `bindings.assertions.percent = 0` 时，服务级配置不覆盖，最终为 0
+- [ ] Action 默认 90 → 节点 `bindings` 95 → 运行实际按 95
+- [ ] 节点 `bindings` 把 95 删掉，运行回退到 Action 默认 90
+- [ ] `bindings.assertions.percent = 0` 时最终为 0（不被默认值覆盖）
 - [ ] `${ctx.branch}` 在 url 中正确替换；未知变量 `${foo}` 运行前失败
-- [ ] 运行快照里保存的是替换后的值，改服务配置后重新运行才生效
+- [ ] 运行快照里保存的是替换后的值，修改节点参数后重新运行才生效
 
 ### 迁移
 

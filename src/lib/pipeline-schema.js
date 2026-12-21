@@ -146,12 +146,21 @@ function normalizeDefinition(definition) {
   return def
 }
 
+// 旧数据里环境 / 任务参数统一存成 type=select，没有独立类型标记，按参数名还原语义
+const LEGACY_SELECT_TYPE_BY_KEY = {
+  envId: 'env',
+  taskId: 'task',
+}
+
 // 旧结构 → 目标结构。迁移完成后由后端删除旧字段，这里只做兜底
 function legacyDefinition(action) {
   let def = emptyDefinition()
 
   def.inputs = (action.paramList || []).map((e) => {
     let valueType = normalizeValueType(e.type, e.value)
+    if (valueType == 'enum' && LEGACY_SELECT_TYPE_BY_KEY[e.name]) {
+      valueType = LEGACY_SELECT_TYPE_BY_KEY[e.name]
+    }
     let input = {
       key: e.name,
       label: e.description || e.name,
@@ -184,7 +193,7 @@ function legacyDefinition(action) {
       defaultValue: e.value === undefined ? null : e.value,
       required: true,
       showCompare: e.showCompare === undefined ? true : !!e.showCompare,
-      editableAt: ['stage', 'service'],
+      editableAt: ['stage'],
       validation: {},
     }
   })
@@ -305,22 +314,36 @@ function isEmptyValue(value) {
 }
 
 /**
- * 节点参数校验，返回全部问题由调用方决定是否阻断：
- * 模版保存只提示（复制规则会清空 taskId / envId 这类服务相关参数），
- * 服务绑定与运行前必须阻断
+ * 收集节点必填参数 / 断言缺失项，返回结构化结果供运行前预检定位：
+ * { stageId, nodeId, nodeName, scope, key, label, message }
  */
-export function validateNode(node) {
-  let errors = []
+export function missingFields(node) {
+  if (!node) {
+    return []
+  }
+  let missing = []
   let definition = node.definition || emptyDefinition()
   let values = mergeValues(definition, node.bindings || {})
   let nodeName = node.actionName || node.nodeName || '未命名节点'
+  let base = {
+    stageId: node.stageId || '',
+    nodeId: node.nodeId || '',
+    nodeName: nodeName,
+  }
 
   definition.inputs.forEach((e) => {
     if (!e.required) {
       return
     }
     if (isEmptyValue(values.inputs[e.key])) {
-      errors.push(`节点【${nodeName}】缺少必填参数【${e.label}】`)
+      missing.push(
+        Object.assign({}, base, {
+          scope: 'inputs',
+          key: e.key,
+          label: e.label || e.key,
+          message: `节点【${nodeName}】缺少必填参数【${e.label}】`,
+        })
+      )
     }
   })
 
@@ -329,11 +352,26 @@ export function validateNode(node) {
       return
     }
     if (isEmptyValue(values.assertions[e.key])) {
-      errors.push(`节点【${nodeName}】缺少断言【${e.label}】的期望值`)
+      missing.push(
+        Object.assign({}, base, {
+          scope: 'assertions',
+          key: e.key,
+          label: e.label || e.key,
+          message: `节点【${nodeName}】缺少断言【${e.label}】的期望值`,
+        })
+      )
     }
   })
 
-  return errors
+  return missing
+}
+
+/**
+ * 节点参数校验，返回全部问题由调用方决定是否阻断：
+ * 编排保存只提示（允许带缺失保存），运行前必须阻断
+ */
+export function validateNode(node) {
+  return missingFields(node).map((item) => item.message)
 }
 
 let idSeed = 0
@@ -409,7 +447,7 @@ export function stageListToEditor(stageList) {
 }
 
 // 旧数据没有 bindings，用 configDetail.paramList / compareInfo 还原覆盖值
-function bindingsFromLegacy(detail) {
+export function bindingsFromLegacy(detail) {
   let bindings = emptyBindings()
   let paramList = detail.paramList || {}
   if (paramList && !Array.isArray(paramList)) {
@@ -489,7 +527,10 @@ export function collectParamWarnings(stages) {
     let nodes = (stage && stage.nodes) || []
     nodes.forEach((node) => {
       if (node.definition) {
-        warnings = warnings.concat(validateNode(node))
+        let target = node.stageId
+          ? node
+          : Object.assign({}, node, { stageId: stage.stageId })
+        warnings = warnings.concat(validateNode(target))
       }
     })
   })

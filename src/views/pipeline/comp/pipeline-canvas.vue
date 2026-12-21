@@ -156,6 +156,7 @@
 </template>
 <script>
 import draggable from 'vuedraggable'
+import envApi from '../../../http/Environment'
 import { mergeValues, operatorLabel } from '../../../lib/pipeline-schema'
 
 const STEP_STYLE = {
@@ -188,9 +189,51 @@ export default {
     return {
       editingStageId: '',
       stageNameDraft: '',
+      // envId → envName，节点摘要里环境参数展示名称而不是 ID
+      envNameMap: {},
+      envLoading: false,
     }
   },
+  watch: {
+    // 打开/切换流水线加载完成后刷新环境名称映射
+    stages: {
+      immediate: true,
+      handler() {
+        this.loadEnvOptions()
+      },
+    },
+  },
   methods: {
+    loadEnvOptions() {
+      if (this.envLoading) {
+        return
+      }
+      this.envLoading = true
+      envApi
+        .getAllEnvs()
+        .then((res) => {
+          let map = {}
+          ;(res.data || []).forEach((e) => {
+            if (e && e.envId) {
+              map[String(e.envId)] = e.envName || e.envId
+            }
+          })
+          this.envNameMap = map
+        })
+        .catch(() => {})
+        .finally(() => {
+          this.envLoading = false
+        })
+    },
+    isEnvInput(item) {
+      return item.valueType == 'env' || item.optionsSource == 'env'
+    },
+    displayInputValue(item, value) {
+      if (this.isEnvInput(item)) {
+        return this.envNameMap[String(value)] || value
+      }
+      return value
+    },
     stepStyle(executeType) {
       return STEP_STYLE[String(executeType || '').toUpperCase()] || null
     },
@@ -211,7 +254,7 @@ export default {
       node.definition.inputs.forEach((item) => {
         let value = values.inputs[item.key]
         if (value !== null && value !== undefined && value !== '') {
-          parts.push(`${item.label}=${value}`)
+          parts.push(`${item.label}=${this.displayInputValue(item, value)}`)
         }
       })
       node.definition.assertions.forEach((item) => {

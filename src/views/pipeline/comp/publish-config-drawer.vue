@@ -17,39 +17,51 @@
             >{{ stageLabel(stage) }}环境</el-tag
           >
         </div>
-        <div class="app-head__sub">
-          服务级发布配置：管理当前环境关联的流水线，后续将扩展更多发布配置
-        </div>
+        <div class="app-head__sub">{{ headerSub }}</div>
       </div>
 
-      <!-- 关联流水线：开发阶段可关联多个模版，每次关联新建一条流水线 -->
+      <!-- 流水线：dev 可关联多个；staging / prod 每服务仅一条，初始化后不可删除 -->
       <div class="config-section">
         <div class="config-section__head">
-          <span class="config-section__title">关联流水线</span>
-          <span class="config-section__count">共 {{ devPipelines.length }} 条</span>
+          <span class="config-section__title">{{ sectionTitle }}</span>
+          <span class="config-section__count">{{ countText }}</span>
           <div class="spacer"></div>
           <el-button
+            size="mini"
+            icon="el-icon-refresh"
+            :loading="pipelinesLoading"
+            :disabled="!serviceId"
+            @click="loadAll"
+            >刷新</el-button
+          >
+          <el-button
+            v-if="isDevStage"
             type="primary"
             size="mini"
             icon="el-icon-circle-plus-outline"
             :disabled="!serviceId"
             @click="openTemplatePicker"
-            >关联流水线模版</el-button
+            >{{ addButtonText }}</el-button
+          >
+          <el-button
+            v-else
+            type="primary"
+            size="mini"
+            icon="el-icon-circle-plus-outline"
+            :disabled="!serviceId || stagePipelines.length > 0"
+            @click="openTemplatePicker"
+            >{{ addButtonText }}</el-button
           >
         </div>
-        <div class="config-section__desc">
-          每个模版关联后会生成本服务独立的开发流水线，可关联多个；触发运行时选择要执行的流水线，「编排」可调整阶段与步骤，「参数配置」可覆盖该流水线的节点参数
-        </div>
+        <div class="config-section__desc">{{ sectionDesc }}</div>
         <el-table
           v-loading="pipelinesLoading"
-          :data="devPipelines"
+          :data="stagePipelines"
           size="mini"
           style="width: 100%"
         >
           <template slot="empty">
-            <span class="cell-sub">
-              还没有关联开发流水线模版，点击右上角「关联流水线模版」即可创建
-            </span>
+            <span class="cell-sub">{{ emptyText }}</span>
           </template>
           <el-table-column label="流水线名称" min-width="190">
             <template slot-scope="scope">
@@ -81,7 +93,11 @@
               }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="140" fixed="right">
+          <el-table-column
+            label="操作"
+            :width="isDevStage ? 140 : 110"
+            fixed="right"
+          >
             <template slot-scope="scope">
               <div class="row-actions">
                 <el-button
@@ -97,6 +113,7 @@
                   >参数配置</el-button
                 >
                 <el-button
+                  v-if="isDevStage"
                   type="text"
                   size="mini"
                   class="danger-text"
@@ -120,10 +137,11 @@
       :visible.sync="templatePickerVisible"
       :service-id="serviceId"
       :service-name="serviceName"
+      :stage="stage"
       @created="onTemplateCreated"
     />
 
-    <!-- 开发流水线编排编辑 -->
+    <!-- 流水线编排编辑（节点增删改查与参数绑定） -->
     <pipeline-flow-editor
       :visible.sync="pipelineConfigVisible"
       :service-id="serviceId"
@@ -131,13 +149,12 @@
       @saved="onPipelineConfigComplete"
     />
 
-    <!-- 开发流水线节点参数配置（在发布配置内直接完成） -->
+    <!-- 流水线节点参数配置（直接维护节点 bindings） -->
     <pipeline-param-dialog
       :visible.sync="paramVisible"
       :service-id="serviceId"
       :pipeline-id="paramPipelineId"
       :pipeline-name="paramPipelineName"
-      stage="dev"
       @saved="onParamSaved"
     />
   </el-drawer>
@@ -183,11 +200,18 @@ export default {
     }
   },
   computed: {
-    // 开发阶段可关联多个开发流水线；预发/生产不走发布配置抽屉
-    devPipelines() {
-      return this.pipelines.filter(
-        (e) => (!e.stage || e.stage == 'dev') && e.scope != 'system'
-      )
+    isDevStage() {
+      return this.stage == 'dev'
+    },
+    stageText() {
+      return stageLabel(this.stage)
+    },
+    // 当前阶段的流水线：dev 可多条；staging / prod 每服务唯一一条
+    stagePipelines() {
+      if (this.isDevStage) {
+        return this.pipelines.filter((e) => !e.stage || e.stage == 'dev')
+      }
+      return this.pipelines.filter((e) => e && e.stage == this.stage)
     },
     stageTagType() {
       switch (this.stage) {
@@ -198,6 +222,38 @@ export default {
       }
       return 'primary'
     },
+    headerSub() {
+      if (this.isDevStage) {
+        return '服务级发布配置：管理当前环境的开发流水线，后续将扩展更多发布配置'
+      }
+      return `服务级发布配置：每个服务在${this.stageText}阶段仅有一条专属流水线，初始化后不可删除，可继续编排节点`
+    },
+    sectionTitle() {
+      return this.isDevStage ? '开发流水线' : `${this.stageText}流水线`
+    },
+    countText() {
+      if (this.isDevStage) {
+        return `共 ${this.stagePipelines.length} 条`
+      }
+      return this.stagePipelines.length ? '已初始化 1 条' : '未初始化'
+    },
+    addButtonText() {
+      return this.isDevStage
+        ? '关联流水线模版'
+        : `初始化${this.stageText}流水线`
+    },
+    sectionDesc() {
+      if (this.isDevStage) {
+        return '每个模版关联后会生成本服务独立的开发流水线，可关联多个；触发运行时选择要执行的流水线，「编排」调整阶段与步骤，「参数配置」维护节点参数'
+      }
+      return `每个服务在${this.stageText}阶段只能初始化一条流水线；初始化后流水线不可删除，点击「编排」可增删改查节点并配置应用维度的节点参数`
+    },
+    emptyText() {
+      if (this.isDevStage) {
+        return '还没有关联开发流水线模版，点击右上角「关联流水线模版」即可创建'
+      }
+      return `当前服务还没有${this.stageText}流水线，点击右上角「初始化${this.stageText}流水线」从平台模版创建`
+    },
   },
   watch: {
     visible(value) {
@@ -206,6 +262,11 @@ export default {
       }
     },
     serviceId() {
+      if (this.visible) {
+        this.loadAll()
+      }
+    },
+    stage() {
       if (this.visible) {
         this.loadAll()
       }
@@ -250,21 +311,8 @@ export default {
       }
       this.templatePickerVisible = true
     },
-    // 关联模版成功：后端已基于模版新建开发流水线
+    // 基于模版创建 / 初始化成功
     onTemplateCreated() {
-      this.loadAll()
-      this.$emit('changed')
-    },
-    openParamDialog(pipelineId, pipelineName) {
-      this.paramPipelineId = pipelineId
-      this.paramPipelineName = pipelineName || ''
-      this.paramVisible = true
-    },
-    // 参数配置：直接打开所选开发流水线的参数配置弹窗
-    openParams(row) {
-      this.openParamDialog(row.pipelineId, row.pipelineName)
-    },
-    onParamSaved() {
       this.loadAll()
       this.$emit('changed')
     },
@@ -273,6 +321,15 @@ export default {
       this.pipelineConfigVisible = true
     },
     onPipelineConfigComplete() {
+      this.loadAll()
+      this.$emit('changed')
+    },
+    openParams(row) {
+      this.paramPipelineId = row.pipelineId ? String(row.pipelineId) : ''
+      this.paramPipelineName = row.pipelineName || ''
+      this.paramVisible = true
+    },
+    onParamSaved() {
       this.loadAll()
       this.$emit('changed')
     },

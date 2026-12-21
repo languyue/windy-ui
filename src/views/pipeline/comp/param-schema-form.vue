@@ -123,6 +123,10 @@ export default {
       tasks: [],
       envs: [],
       taskLoaded: false,
+      taskLoading: false,
+      // 任务列表当前对应的服务上下文，切换服务时需要重新拉取
+      taskKey: null,
+      taskSeq: 0,
       envLoaded: false,
     }
   },
@@ -137,6 +141,9 @@ export default {
   watch: {
     inputs() {
       this.loadOptions()
+    },
+    serviceId() {
+      this.loadTasks()
     },
     needsTask(value) {
       if (value) {
@@ -159,20 +166,60 @@ export default {
       }
     },
     loadTasks() {
-      if (this.taskLoaded || !this.serviceId) {
+      if (!this.needsTask) {
         return
       }
-      this.taskLoaded = true
-      taskApi
-        .getAllTaskList(this.serviceId)
+      let key = this.serviceId || ''
+      if (this.taskKey === key && (this.taskLoaded || this.taskLoading)) {
+        return
+      }
+      this.taskKey = key
+      this.taskLoading = true
+      let seq = ++this.taskSeq
+      // 有服务上下文时取该服务全部任务，无服务上下文（如模版编排）时取当前用户的任务
+      let serviceRequest = this.serviceId
+        ? taskApi
+            .getAllTaskList(this.serviceId)
+            .then((res) => (res && Array.isArray(res.data) ? res.data : []))
+            .catch(() => null)
+        : Promise.resolve([])
+      let userRequest = taskApi
+        .getTaskList(1, 1000, '', '')
         .then((res) => {
-          this.tasks = (res.data || []).map((e) => {
-            return { value: e.taskId, label: e.taskName }
+          let data = (res && res.data) || []
+          return Array.isArray(data) ? data : data.data || []
+        })
+        .catch(() => null)
+      Promise.all([serviceRequest, userRequest]).then(
+        ([serviceTasks, userTasks]) => {
+          if (seq != this.taskSeq) {
+            return
+          }
+          this.taskLoading = false
+          if (serviceTasks === null && userTasks === null) {
+            this.taskKey = null
+            return
+          }
+          let list = []
+          let seen = {}
+          let append = (task) => {
+            if (!task || !task.taskId || seen[task.taskId]) {
+              return
+            }
+            seen[task.taskId] = true
+            list.push({ value: task.taskId, label: task.taskName || task.taskId })
+          }
+          ;(serviceTasks || []).forEach(append)
+          // E2E 任务的 serviceId 为空，按服务查不到，需要用当前用户任务补齐
+          ;(userTasks || []).forEach((task) => {
+            if (!this.serviceId || !task.serviceId) {
+              append(task)
+            }
           })
-        })
-        .catch(() => {
-          this.taskLoaded = false
-        })
+          this.tasks = list
+          this.taskLoaded = true
+        }
+      )
     },
     loadEnvs() {
       if (this.envLoaded) {

@@ -8,7 +8,8 @@
     @close="close"
   >
     <div class="param-tip">
-      仅覆盖当前流水线所选节点的参数与断言，未覆盖的沿用模版默认值；保存后立即生效。
+      节点参数保存在当前流水线的节点 bindings 中，未覆盖的沿用 Action
+      默认值；保存后立即生效。
     </div>
     <div v-if="loading" v-loading="true" class="param-placeholder"></div>
     <div v-else-if="!nodes.length" class="param-placeholder is-empty">
@@ -22,6 +23,10 @@
       @inputs-change="onInputsChange"
       @assertions-change="onAssertionsChange"
     />
+    <div v-if="!loading && missingCount" class="param-warning">
+      <i class="el-icon-warning-outline"></i>
+      有 {{ missingCount }} 处必填参数未配置，仍可保存，运行前会提醒补齐
+    </div>
     <span slot="footer">
       <el-button size="mini" @click="close">取 消</el-button>
       <el-button
@@ -36,12 +41,11 @@
   </el-dialog>
 </template>
 <script>
-import bindingApi from '../../../http/PipelineBinding'
 import NodeParamPanel from './node-param-panel.vue'
+import { missingFields } from '../../../lib/pipeline-schema'
 import {
-  loadPipelineNodes,
-  applyNodeParams,
-  buildNodeParams,
+  loadPipelineDetailNodes,
+  savePipelineNodeBindings,
 } from '../../../lib/pipeline-nodes'
 
 export default {
@@ -64,22 +68,28 @@ export default {
       type: String,
       default: '',
     },
-    stage: {
-      type: String,
-      default: 'dev',
-    },
   },
   data() {
     return {
       loading: false,
       saving: false,
       loadSeq: 0,
+      detail: null,
       nodes: [],
     }
   },
   computed: {
     dialogTitle() {
       return this.pipelineName ? `参数配置 · ${this.pipelineName}` : '参数配置'
+    },
+    missingCount() {
+      let count = 0
+      ;(this.nodes || []).forEach((node) => {
+        if (node && node.definition) {
+          count += missingFields(node).length
+        }
+      })
+      return count
     },
   },
   watch: {
@@ -91,34 +101,28 @@ export default {
   },
   methods: {
     load() {
-      if (!this.serviceId || !this.pipelineId) {
-        this.nodes = []
-        return
-      }
+      this.detail = null
+      this.nodes = []
       this.loadSeq++
       let seq = this.loadSeq
+      if (!this.pipelineId) {
+        return
+      }
       this.loading = true
-      Promise.all([
-        loadPipelineNodes(this.pipelineId),
-        bindingApi.getBindings(this.serviceId).catch(() => ({ data: [] })),
-      ])
-        .then(([nodes, bindingRes]) => {
+      loadPipelineDetailNodes(this.pipelineId)
+        .then((res) => {
           if (seq != this.loadSeq) {
             return
           }
-          let list = (bindingRes && bindingRes.data) || []
-          let binding = list.find((e) => e.stage == this.stage) || null
-          // 开发阶段多条流水线各自保存参数覆盖，只取当前流水线的条目
-          let nodeParams = ((binding && binding.nodeParams) || []).filter(
-            (e) => !e.pipelineId || e.pipelineId == this.pipelineId
-          )
-          applyNodeParams(nodes, nodeParams)
-          this.nodes = nodes
+          this.detail = res.detail
+          this.nodes = res.nodes
         })
         .catch(() => {
-          if (seq == this.loadSeq) {
-            this.nodes = []
+          if (seq != this.loadSeq) {
+            return
           }
+          this.detail = null
+          this.nodes = []
         })
         .finally(() => {
           if (seq == this.loadSeq) {
@@ -127,22 +131,31 @@ export default {
         })
     },
     onInputsChange(node, value) {
-      this.$set(node.bindings, 'inputs', value)
+      if (!node) {
+        return
+      }
+      let bindings = node.bindings || {}
+      this.$set(node, 'bindings', {
+        inputs: Object.assign({}, value),
+        assertions: Object.assign({}, bindings.assertions || {}),
+      })
     },
     onAssertionsChange(node, value) {
-      this.$set(node.bindings, 'assertions', value)
+      if (!node) {
+        return
+      }
+      let bindings = node.bindings || {}
+      this.$set(node, 'bindings', {
+        inputs: Object.assign({}, bindings.inputs || {}),
+        assertions: Object.assign({}, value),
+      })
     },
     save() {
-      if (!this.pipelineId) {
+      if (!this.pipelineId || !this.detail) {
         return
       }
       this.saving = true
-      bindingApi
-        .saveBinding(this.serviceId, {
-          stage: this.stage,
-          pipelineId: this.pipelineId,
-          nodeParams: buildNodeParams(this.pipelineId, this.nodes),
-        })
+      savePipelineNodeBindings(this.serviceId, this.detail, this.nodes)
         .then(() => {
           this.$notify.success('参数保存成功')
           this.$emit('saved')
@@ -165,6 +178,14 @@ export default {
   font-size: 12px;
   line-height: 1.6;
   color: var(--wd-text-3);
+}
+.param-warning {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--wd-warning);
 }
 .param-placeholder {
   min-height: 280px;
