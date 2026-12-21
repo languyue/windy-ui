@@ -2334,6 +2334,7 @@ export default {
             params.label = params.version;
             params.value = record.recordId;
             params.messageList = record.generateResult || [];
+            params.description = record.description || "";
             array.push(params);
           });
           this.logVersions = array;
