@@ -635,7 +635,9 @@
                           <el-option label="Long" value="Long"></el-option>
                           <el-option label="Integer" value="Integer"></el-option>
                           <el-option label="Float" value="Float"></el-option>
+                          <el-option label="Double" value="Double"></el-option>
                           <el-option label="Boolean" value="Boolean"></el-option>
+                          <el-option label="Map" value="Map"></el-option>
                           <el-option
                             label="Array"
                             value="Array"
@@ -745,7 +747,9 @@
                           <el-option label="Long" value="Long"></el-option>
                           <el-option label="Integer" value="Integer"></el-option>
                           <el-option label="Float" value="Float"></el-option>
+                          <el-option label="Double" value="Double"></el-option>
                           <el-option label="Boolean" value="Boolean"></el-option>
+                          <el-option label="Map" value="Map"></el-option>
                           <el-option label="Array" value="Array"></el-option>
                           <el-option label="Object" value="Object"></el-option>
                         </el-select>
@@ -1197,7 +1201,7 @@
           <div class="dlg-head__text">
             <div class="dlg-head__title">导入第三方 API</div>
             <div class="dlg-head__desc">
-              从 YApi 或 Postman 导出的 JSON 文件批量生成接口定义
+              从 YApi、Postman 或 OpenAPI / Swagger 文件批量生成接口定义
             </div>
           </div>
         </div>
@@ -1243,7 +1247,7 @@
           <div class="import-block__head">
             <span class="import-step">2</span>
             <span class="import-block__title">上传导出文件</span>
-            <span class="import-block__hint">仅支持 .json 文件</span>
+            <span class="import-block__hint">{{ currentImportSource.hint }}</span>
           </div>
 
           <el-upload
@@ -1252,7 +1256,7 @@
             class="import-drop"
             drag
             action="#"
-            accept=".json"
+            :accept="currentImportSource.accept"
             :show-file-list="false"
             :auto-upload="false"
             :disabled="importing"
@@ -1264,7 +1268,7 @@
                 将文件拖到此处，或<em>点击选择文件</em>
               </div>
               <div class="import-drop__tip">
-                支持 {{ importForm.type }} 导出的 .json 文件
+                {{ currentImportSource.tip }}
               </div>
             </div>
           </el-upload>
@@ -1286,7 +1290,7 @@
                 ref="importReplace"
                 class="import-file__replace"
                 action="#"
-                accept=".json"
+                :accept="currentImportSource.accept"
                 :show-file-list="false"
                 :auto-upload="false"
                 :disabled="importing"
@@ -1309,17 +1313,15 @@
         <div class="import-guide">
           <div class="import-guide__title">
             <i class="el-icon-info"></i>
-            <span>{{
-              importForm.type === "Yapi" ? "如何从 YApi 导出" : "如何从 Postman 导出"
-            }}</span>
+            <span>{{ currentImportSource.guideTitle }}</span>
           </div>
-          <ul class="import-guide__list" v-if="importForm.type === 'Yapi'">
-            <li>在 YApi 项目内打开「数据管理 → 导出数据」</li>
-            <li>选择 JSON 格式下载，将导出文件拖入上方区域</li>
-          </ul>
-          <ul class="import-guide__list" v-else>
-            <li>在 Postman 中右键目标 Collection，选择「Export」</li>
-            <li>导出格式选择 Collection v2.1，将 .json 文件拖入上方区域</li>
+          <ul class="import-guide__list">
+            <li
+              v-for="(step, index) in currentImportSource.guideSteps"
+              :key="index"
+            >
+              {{ step }}
+            </li>
           </ul>
         </div>
       </div>
@@ -1364,6 +1366,14 @@ const IMPORT_SOURCES = [
     desc: "YApi 项目导出的 JSON 数据",
     icon: "el-icon-collection",
     tone: "blue",
+    accept: ".json",
+    hint: "仅支持 .json 文件",
+    tip: "支持 YApi 导出的 .json 文件",
+    guideTitle: "如何从 YApi 导出",
+    guideSteps: [
+      "在 YApi 项目内打开「数据管理 → 导出数据」",
+      "选择 JSON 格式下载，将导出文件拖入上方区域",
+    ],
   },
   {
     value: "Postman",
@@ -1371,6 +1381,29 @@ const IMPORT_SOURCES = [
     desc: "Postman 导出的 Collection 文件",
     icon: "el-icon-s-promotion",
     tone: "orange",
+    accept: ".json",
+    hint: "仅支持 .json 文件",
+    tip: "支持 Postman 导出的 .json 文件",
+    guideTitle: "如何从 Postman 导出",
+    guideSteps: [
+      "在 Postman 中右键目标 Collection，选择「Export」",
+      "导出格式选择 Collection v2.1，将 .json 文件拖入上方区域",
+    ],
+  },
+  {
+    value: "OpenApi",
+    label: "OpenAPI / Swagger",
+    desc: "OpenAPI 3.x 或 Swagger 2.0 的 JSON / YAML 文件",
+    icon: "el-icon-document",
+    tone: "green",
+    accept: ".json,.yaml,.yml",
+    hint: "支持 .json / .yaml / .yml 文件",
+    tip: "支持 OpenAPI 3.x / Swagger 2.0 的 .json、.yaml、.yml 文件",
+    guideTitle: "如何获取 OpenAPI / Swagger 文件",
+    guideSteps: [
+      "在 Swagger UI、Knife4j、Apifox 等工具中导出 OpenAPI 3.x 或 Swagger 2.0 文档",
+      "支持 JSON 与 YAML 格式，将 .json / .yaml / .yml 文件拖入上方区域",
+    ],
   },
 ];
 
@@ -1467,6 +1500,12 @@ export default {
   computed: {
     isHttpApi() {
       return this.apiForm.type == "http";
+    },
+    currentImportSource() {
+      return (
+        IMPORT_SOURCES.find((item) => item.value === this.importForm.type) ||
+        IMPORT_SOURCES[0]
+      );
     },
     isHaveBody() {
       return (this.paramData || []).some((e) => e.position == "Body");
@@ -2396,16 +2435,31 @@ export default {
       this.showImportDialog = true;
     },
     pickImportType(type) {
-      if (this.importing) {
+      if (this.importing || this.importForm.type === type) {
         return;
       }
       this.importForm.type = type;
+      // 切换来源后清理与新格式不兼容的已选文件，避免提交到错误的解析策略
+      if (this.importFile && !this.isImportFileAccepted(this.importFile.name)) {
+        this.clearImportFile();
+      }
+    },
+    isImportFileAccepted(name) {
+      const extensions = (this.currentImportSource.accept || ".json")
+        .split(",")
+        .map((ext) => ext.trim().toLowerCase())
+        .filter((ext) => ext);
+      const lowerName = (name || "").toLowerCase();
+      return extensions.some((ext) => lowerName.endsWith(ext));
     },
     onImportFileChange(file) {
       const raw = file.raw || file;
       const name = raw.name || "";
-      if (!/\.json$/i.test(name)) {
-        this.$notify.warning("仅支持 .json 格式的文件");
+      if (!this.isImportFileAccepted(name)) {
+        const acceptText = (this.currentImportSource.accept || ".json")
+          .split(",")
+          .join(" / ");
+        this.$notify.warning(`仅支持 ${acceptText} 格式的文件`);
         this.resetImportUpload();
         return;
       }
@@ -3676,6 +3730,9 @@ export default {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--wd-s3);
 }
+.import-source:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
 .import-source {
   position: relative;
   display: flex;
@@ -3725,6 +3782,11 @@ export default {
   color: var(--wd-warning);
   background: var(--wd-warning-soft);
   border: 1px solid var(--wd-warning-border);
+}
+.import-source__icon.is-green {
+  color: var(--wd-success);
+  background: var(--wd-success-soft);
+  border: 1px solid var(--wd-success-border);
 }
 .import-source.is-active .import-source__icon {
   background: var(--wd-surface);
