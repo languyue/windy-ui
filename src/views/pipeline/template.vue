@@ -217,6 +217,110 @@
           </el-table-column>
         </el-table>
       </el-tab-pane>
+
+      <!-- PR发布：模版独立维护，每个服务从 PR 发布模版初始化唯一一条 PR 流水线 -->
+      <el-tab-pane name="pr">
+        <span slot="label">
+          <i class="el-icon-s-promotion"></i> PR发布流水线模版
+        </span>
+
+        <el-alert
+          class="tab-tip"
+          type="success"
+          :closable="false"
+          show-icon
+          title="PR发布阶段每个服务有且仅有一条 PR 流水线：服务从 PR 发布模版初始化，流水线必须同时包含「PR审核」与「合并PR」节点；PR审核状态与 Git 平台 CR 状态同步，合并PR在 CR 通过后自动执行"
+        ></el-alert>
+
+        <div class="toolbar">
+          <el-input
+            v-model="query.name"
+            clearable
+            size="mini"
+            style="width: 200px"
+            placeholder="请输入模版名称"
+            @keyup.enter.native="startQuery"
+          ></el-input>
+          <el-button size="mini" icon="el-icon-search" @click="startQuery"
+            >查询</el-button
+          >
+          <div class="spacer"></div>
+          <el-button
+            type="primary"
+            size="mini"
+            icon="el-icon-circle-plus-outline"
+            @click="startCreatePr"
+            >新建PR发布模版</el-button
+          >
+        </div>
+        <el-table
+          v-loading="loading"
+          :data="templates"
+          :height="$tableHeight"
+          size="mini"
+          style="width: 100%"
+        >
+          <el-table-column label="模版名称" min-width="180">
+            <template slot-scope="scope">
+              <span
+                class="stage-bar"
+                :style="stageStyle(scope.row.stage)"
+              ></span>
+              <span>{{ scope.row.templateName }}</span>
+              <el-tag
+                v-if="scope.row.builtIn == 1"
+                size="mini"
+                type="warning"
+                style="margin-left: 6px"
+                >内置</el-tag
+              >
+            </template>
+          </el-table-column>
+          <el-table-column label="适用阶段" width="100">
+            <template slot-scope="scope">
+              <el-tag size="mini" :type="stageTagType(scope.row.stage)">{{
+                stageLabel(scope.row.stage)
+              }}</el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column prop="description" label="说明" min-width="160">
+            <template slot-scope="scope">
+              <span class="muted">{{ scope.row.description || '-' }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="stageCount" label="阶段数" width="80">
+          </el-table-column>
+          <el-table-column prop="copyCount" label="初始化次数" width="100">
+          </el-table-column>
+          <el-table-column prop="createUserName" label="创建人" width="110">
+            <template slot-scope="scope">
+              <span class="muted">{{ scope.row.createUserName || '-' }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="更新时间" width="160">
+            <template slot-scope="scope">
+              <span class="muted">{{ scope.row.updateTime | dateFormat }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" width="200" fixed="right">
+            <template slot-scope="scope">
+              <el-button type="text" size="mini" @click="startEdit(scope.row)"
+                >编排</el-button
+              >
+              <el-button type="text" size="mini" @click="openLink(scope.row)"
+                >初始化到服务</el-button
+              >
+              <el-button
+                type="text"
+                size="mini"
+                :disabled="scope.row.builtIn == 1"
+                @click="removeTemplate(scope.row)"
+                >删除</el-button
+              >
+            </template>
+          </el-table-column>
+        </el-table>
+      </el-tab-pane>
     </el-tabs>
 
     <div class="pagination">
@@ -332,6 +436,8 @@ export default {
       switch (stage) {
         case 'dev':
           return 'primary'
+        case 'pr':
+          return 'success'
         case 'staging':
           return 'warning'
         case 'prod':
@@ -340,16 +446,25 @@ export default {
       return 'info'
     },
     stageStyle(stage) {
+      if (stage == 'pr') {
+        return {
+          '--stage-color': 'var(--wd-purple)',
+          '--stage-soft': 'var(--wd-purple-soft)',
+        }
+      }
       let item = SYSTEM_STAGES.find((e) => e.stage == stage) || {}
       return {
         '--stage-color': item.color || 'var(--wd-info)',
         '--stage-soft': item.soft || 'var(--wd-info-soft)',
       }
     },
-    // 开发页签拉 dev，预发 / 生产页签拉 staging+prod
+    // 开发页签拉 dev，PR 发布页签拉 pr，预发 / 生产页签拉 staging+prod
     listStages() {
       if (this.activeTab == 'dev') {
         return 'dev'
+      }
+      if (this.activeTab == 'pr') {
+        return 'pr'
       }
       return this.systemStageFilter || 'staging,prod'
     },
@@ -406,6 +521,11 @@ export default {
       this.currentTemplateId = ''
       this.editorDefaultStage =
         this.systemStageFilter == 'prod' ? 'prod' : 'staging'
+      this.editorVisible = true
+    },
+    startCreatePr() {
+      this.currentTemplateId = ''
+      this.editorDefaultStage = 'pr'
       this.editorVisible = true
     },
     startEdit(row) {

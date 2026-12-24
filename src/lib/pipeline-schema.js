@@ -39,6 +39,8 @@ const OPERATOR_ALIAS = {
   '==': 'eq',
   '!=': 'ne',
   '<>': 'ne',
+  not_equal: 'ne',
+  not_same: 'ne',
   '>': 'gt',
   '>=': 'gte',
   '<': 'lt',
@@ -198,14 +200,16 @@ function legacyDefinition(action) {
     }
   })
 
-  if (action.actionUrl || action.queryUrl) {
+  if (action.actionUrl || action.queryUrl || action.script) {
     def.request = {
       method: action.method || 'POST',
       url: action.actionUrl || '',
       bodyType: action.bodyType || 'json',
       queryUrl: action.queryUrl || '',
+      queryConfig: action.queryConfig || null,
       poll: action.poll || null,
       headers: action.headers || [],
+      script: action.script || '',
     }
   }
 
@@ -409,6 +413,8 @@ export function newEditorNode(action, configId) {
     // 节点类型（node_config.nodeId）下沉到执行器维度，允许同阶段混合类型
     configId: configId || action.nodeId || '',
     executeType: action.executeType,
+    // 并行节点在流水线启动时立即下发，不等待前序节点
+    parallel: false,
     definition: toDefinition(action),
     bindings: emptyBindings(),
   }
@@ -433,6 +439,7 @@ export function stageListToEditor(stageList) {
           // 类型不入库，由编辑器加载执行器后按 actionId 反查回填，失败时用阶段 configId 兜底
           configId: '',
           executeType: node.executeType || '',
+          parallel: !!node.parallel,
           // definition 需要按 actionId 再查一次，这里先留空
           definition: null,
           // 保留原始 configDetail：用户没打开过配置时原样写回，避免旧数据丢失
@@ -494,6 +501,7 @@ export function editorToStageList(stages) {
           nodeName: node.actionName,
           type: stageIndex,
           stageId: stage.stageId,
+          parallel: !!node.parallel,
           configDetail: configDetail,
           bindings: normalizeBindings(node.bindings),
         }
@@ -553,6 +561,7 @@ export function stageSnapshot(stages) {
             actionName: node.actionName,
             configId: node.configId,
             executeType: node.executeType,
+            parallel: !!node.parallel,
             definition: node.definition || null,
             bindings: normalizeBindings(node.bindings),
           }
@@ -564,6 +573,7 @@ export function stageSnapshot(stages) {
 
 export const STAGE_OPTIONS = [
   { value: 'dev', label: '开发' },
+  { value: 'pr', label: 'PR发布' },
   { value: 'staging', label: '预发' },
   { value: 'prod', label: '生产' },
 ]

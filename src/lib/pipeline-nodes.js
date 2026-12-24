@@ -25,6 +25,7 @@ function flatNodesFromDetail(detail) {
         nodeName: node.nodeName,
         actionId: configDetail.actionId || node.actionId,
         executeType: node.executeType || '',
+        parallel: !!node.parallel,
         definition: null,
         bindings: node.bindings
           ? normalizeBindings(node.bindings)
@@ -122,6 +123,10 @@ export function buildStageListWithBindings(stageList, nodes) {
         }
         return Object.assign({}, node, {
           nodeName: updated.nodeName || node.nodeName,
+          parallel:
+            updated.parallel === undefined
+              ? !!node.parallel
+              : !!updated.parallel,
           configDetail: configDetail,
           bindings: bindings,
         })

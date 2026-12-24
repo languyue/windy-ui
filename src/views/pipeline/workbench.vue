@@ -19,8 +19,20 @@
         ></el-option>
       </el-select>
       <span class="wb-bar__divider"></span>
+      <template v-if="activeStage == 'dev'">
+        <el-radio-group
+          v-model="devPhase"
+          size="mini"
+          class="wb-bar__phase"
+          @change="onDevPhaseChange"
+        >
+          <el-radio-button label="self">研发自测阶段</el-radio-button>
+          <el-radio-button label="pr">PR发布阶段</el-radio-button>
+        </el-radio-group>
+        <span class="wb-bar__divider"></span>
+      </template>
       <el-button
-        v-if="activeStage == 'dev'"
+        v-if="activeStage == 'dev' && !isPrPhase"
         type="primary"
         plain
         size="mini"
@@ -29,7 +41,7 @@
         >创建变更</el-button
       >
       <el-button
-        v-if="activeStage == 'dev'"
+        v-if="activeStage == 'dev' && !isPrPhase"
         type="primary"
         plain
         size="mini"
@@ -37,21 +49,13 @@
         @click="openChangeDrawer"
         >变更记录</el-button
       >
-      <el-button
-        type="primary"
-        plain
-        size="mini"
-        icon="el-icon-setting"
-        @click="openPublishConfig"
-        >发布配置</el-button
-      >
       <el-button plain size="mini" icon="el-icon-refresh" @click="refreshAll"
         >刷新</el-button
       >
       <div class="spacer"></div>
       <span class="wb-bar__stage" :style="panelStyle">
-        <i :class="activeMeta.icon"></i>
-        {{ activeMeta.env }}
+        <i :class="heroMeta.icon"></i>
+        {{ stageBadgeText }}
       </span>
     </div>
 
@@ -62,34 +66,81 @@
         <div class="stage-hero">
           <div class="stage-hero__top">
             <div class="stage-hero__icon">
-              <i :class="activeMeta.icon"></i>
+              <i :class="heroMeta.icon"></i>
             </div>
             <div class="stage-hero__text">
               <div class="stage-hero__title">
-                <span class="stage-hero__name">{{ activeMeta.env }}</span>
-                <template v-if="activeStage != 'dev'">
-                  <span class="stage-hero__level">{{ activeMeta.level }}</span>
-                  <span class="stage-hero__owner">{{ activeMeta.owner }}</span>
+                <span class="stage-hero__name">{{ heroMeta.env }}</span>
+                <template v-if="isPrPhase || activeStage != 'dev'">
+                  <span class="stage-hero__level">{{ heroMeta.level }}</span>
+                  <span class="stage-hero__owner">{{ heroMeta.owner }}</span>
                 </template>
               </div>
-              <div v-if="activeStage != 'dev'" class="stage-hero__desc">
-                {{ activeMeta.desc }}
+              <div
+                v-if="isPrPhase || activeStage != 'dev'"
+                class="stage-hero__desc"
+              >
+                {{ heroMeta.desc }}
               </div>
             </div>
-            <span v-if="activeStage != 'dev'" class="stage-hero__policy">
+            <span v-if="isPrPhase" class="stage-hero__policy">
+              <i class="el-icon-s-operation"></i>
+              固定一条 PR 流水线 · 不可删除
+            </span>
+            <span v-else-if="activeStage != 'dev'" class="stage-hero__policy">
               <i class="el-icon-s-operation"></i>
               可编排节点 · 不可删除
             </span>
           </div>
 
-          <div v-if="hasPipeline" class="stage-hero__bottom">
+          <!-- PR 发布阶段：固定一条 PR 发布流水线，创建 PR 时自动触发，不提供手动运行 -->
+          <div v-if="isPrPhase" class="stage-hero__bottom">
+            <template v-if="currentStagePipeline">
+              <span class="stage-hero__label">PR 发布流水线</span>
+              <span class="stage-hero__pipeline">{{ currentPipelineName }}</span>
+              <el-tag size="mini" type="info">{{ currentPipelineType }}</el-tag>
+              <span class="stage-hero__hint"
+                >创建 PR 后自动触发，需同时包含「PR审核」与「合并PR」节点</span
+              >
+            </template>
+            <template v-else>
+              <span class="stage-hero__label">PR 发布流水线</span>
+              <span class="stage-hero__hint"
+                >当前服务还没有初始化 PR 发布流水线，请先从平台 PR 发布模版初始化</span
+              >
+            </template>
+            <div class="spacer"></div>
+            <el-button
+              v-if="currentStagePipeline"
+              plain
+              size="mini"
+              icon="el-icon-s-operation"
+              @click="openPipelineEditor"
+              >编排</el-button
+            >
+            <el-button
+              v-else
+              plain
+              size="mini"
+              icon="el-icon-circle-plus-outline"
+              @click="openPrTemplatePicker"
+              >从 PR 模版初始化</el-button
+            >
+            <el-button
+              type="primary"
+              size="mini"
+              icon="el-icon-plus"
+              :disabled="!currentStagePipeline"
+              :title="currentStagePipeline ? '' : '请先初始化 PR 发布流水线'"
+              @click="openPrCreate"
+              >创建 PR</el-button
+            >
+          </div>
+          <div v-else-if="hasPipeline" class="stage-hero__bottom">
             <template v-if="activeStage == 'dev'">
               <span class="stage-hero__label">开发流水线</span>
               <span class="stage-hero__hint"
                 >已关联 {{ devPipelines.length }} 条，触发运行时选择要执行的流水线</span
-              >
-              <el-button type="text" size="mini" @click="openPublishConfig"
-                >管理流水线</el-button
               >
             </template>
             <template v-else>
@@ -137,14 +188,6 @@
               >编排</el-button
             >
             <el-button
-              v-if="activeStage != 'dev'"
-              plain
-              size="mini"
-              icon="el-icon-s-tools"
-              @click="openPublishConfig"
-              >发布配置</el-button
-            >
-            <el-button
               :type="runButtonType"
               size="mini"
               icon="el-icon-video-play"
@@ -154,14 +197,29 @@
           </div>
         </div>
 
+        <!-- PR 发布阶段：Git PR 列表与详情（同步 / 驳回），不做后台轮询 -->
+        <pr-panel
+          v-if="isPrPhase"
+          ref="prPanel"
+          :service-id="serviceId"
+          :service-name="currentServiceName"
+          :pipeline-ready="!!currentStagePipeline"
+          @created="onPrCreated"
+          @changed="onPrChanged"
+          @open-history="onPrOpenHistory"
+        />
+
         <!-- 未配置：只在当前阶段内引导配置，不混入其它阶段内容 -->
         <div v-if="!hasPipeline" class="stage-empty-card">
           <div class="stage-empty">
             <div class="stage-empty__icon">
-              <i :class="activeMeta.icon"></i>
+              <i :class="heroMeta.icon"></i>
             </div>
             <p class="stage-empty__title">
-              <template v-if="activeStage == 'dev'">
+              <template v-if="isPrPhase">
+                PR发布阶段还没有初始化 PR 发布流水线
+              </template>
+              <template v-else-if="activeStage == 'dev'">
                 开发阶段还没有关联流水线
               </template>
               <template v-else>
@@ -169,22 +227,26 @@
               </template>
             </p>
             <p class="stage-empty__sub">
-              <template v-if="activeStage == 'dev'">
-                在「发布配置」中可以关联多个流水线模版，并管理已关联的流水线
+              <template v-if="isPrPhase">
+                从平台 PR发布模版初始化本服务专属流水线，流水线必须同时包含「PR审核」与「合并PR」节点
+              </template>
+              <template v-else-if="activeStage == 'dev'">
+                在服务列表的「应用配置 - 流水线配置」中可以关联多个流水线模版，并管理已关联的流水线
               </template>
               <template v-else>
                 从平台{{ activeMeta.env }}模版初始化本服务专属流水线，初始化后可增删改查节点（流水线不可删除）
               </template>
             </p>
             <el-button
-              :type="activeStage == 'dev' ? 'primary' : activeMeta.tagType"
+              v-if="isPrPhase || activeStage != 'dev'"
+              :type="isPrPhase ? 'primary' : activeMeta.tagType"
               size="mini"
               plain
               @click="openEmptyAction"
             >
               {{
-                activeStage == 'dev'
-                  ? '打开发布配置'
+                isPrPhase
+                  ? '从平台 PR 模版初始化流水线'
                   : '从平台模版初始化流水线'
               }}
             </el-button>
@@ -194,7 +256,9 @@
         <!-- 当前阶段的执行历史 -->
         <div v-else class="history-card">
           <div class="history-card__head">
-            <span class="history-card__title">执行历史</span>
+            <span class="history-card__title">{{
+              isPrPhase ? 'PR 发布流水线执行历史' : '执行历史'
+            }}</span>
             <span class="history-card__count">共 {{ historyTotal }} 条</span>
             <div class="spacer"></div>
             <el-input
@@ -348,7 +412,7 @@
                     >重试</el-button
                   >
                   <el-button
-                    v-if="scope.row.pipelineStatus == 4"
+                    v-if="scope.row.pipelineStatus == 4 && !isPrPhase"
                     type="text"
                     size="mini"
                     class="danger-text"
@@ -1267,21 +1331,13 @@
       </template>
     </el-dialog>
 
-    <!-- 发布配置：管理关联流水线、编排，后续扩展更多发布配置 -->
-    <publish-config-drawer
-      :visible.sync="publishConfigVisible"
-      :service-id="serviceId"
-      :service-name="currentServiceName"
-      :stage="activeStage"
-      @changed="refreshAll"
-    />
-
-    <!-- 预发 / 生产：从平台阶段模版初始化本服务专属流水线 -->
+    <!-- 预发 / 生产 / PR发布：从平台阶段模版初始化本服务专属流水线 -->
     <template-picker
       :visible.sync="templatePickerVisible"
       :service-id="serviceId"
       :service-name="currentServiceName"
-      :stage="activeStage"
+      :stage="pickerStage"
+      :title="pickerTitle"
       @created="onPipelineInitialized"
     />
 
@@ -1329,12 +1385,12 @@ import DemandApi from '../../http/DemandApi'
 import BugApi from '../../http/BugApi'
 import WorkTask from '../../http/WorkTask'
 import StageFlow from './comp/stage-flow.vue'
-import PublishConfigDrawer from './comp/publish-config-drawer.vue'
 import TemplatePicker from './comp/template-picker.vue'
 import PipelineFlowEditor from './comp/pipeline-flow-editor.vue'
 import NodeParamPanel from './comp/node-param-panel.vue'
 import ChangeDrawer from './comp/change-drawer.vue'
 import DeploymentHistoryDrawer from './comp/deployment-history-drawer.vue'
+import PrPanel from './comp/pr-panel.vue'
 import artifactApi from '../../http/PipelineArtifact'
 import {
   artifactTypeLabel as getArtifactTypeLabel,
@@ -1465,21 +1521,36 @@ const STAGE_META = {
   },
 }
 
+// PR发布阶段：开发环境内的第二个子阶段，固定一条 PR 发布流水线，品牌色用紫色区分
+const PR_PHASE_META = {
+  env: 'PR发布阶段',
+  level: '开发环境',
+  owner: 'Git PR 自动合并',
+  desc: '每个服务固定一条 PR 发布流水线：创建 PR 后自动触发，PR 审核状态与 Git 平台 CR 同步，CR 未达标时等待，达标后自动合并 PR',
+  icon: 'el-icon-s-promotion',
+  color: 'var(--wd-purple)',
+  soft: 'var(--wd-purple-soft)',
+  glow: 'rgba(167, 139, 250, 0.28)',
+  tagType: 'primary',
+}
+
 export default {
   name: 'PipelineWorkbench',
   components: {
     StageFlow,
-    PublishConfigDrawer,
     TemplatePicker,
     PipelineFlowEditor,
     NodeParamPanel,
     ChangeDrawer,
     DeploymentHistoryDrawer,
+    PrPanel,
   },
   data() {
     return {
       services: [],
       serviceId: '',
+      // 开发环境内部子阶段：self 研发自测阶段 / pr PR发布阶段
+      devPhase: 'self',
       pipelines: [],
       filter: { branch: '', status: '', artifactVersion: '' },
       statusOptions: [
@@ -1558,7 +1629,6 @@ export default {
       detailResizing: false,
       detailResizeStartX: 0,
       detailResizeStartWidth: 0,
-      publishConfigVisible: false,
       templatePickerVisible: false,
       pipelineEditorVisible: false,
       pipelineEditorId: '',
@@ -1583,6 +1653,24 @@ export default {
     activeMeta() {
       return STAGE_META[this.activeStage] || STAGE_META.dev
     },
+    // 开发环境内部再分两个阶段：研发自测阶段（默认）/ PR发布阶段
+    isPrPhase() {
+      return this.activeStage == 'dev' && this.devPhase == 'pr'
+    },
+    // 查询执行历史时使用的实际阶段：PR发布阶段固定 stage=pr
+    effectiveStage() {
+      return this.isPrPhase ? 'pr' : this.activeStage
+    },
+    // 页面主视觉元信息：PR发布阶段使用紫色主题
+    heroMeta() {
+      return this.isPrPhase ? PR_PHASE_META : this.activeMeta
+    },
+    stageBadgeText() {
+      if (this.isPrPhase) {
+        return '开发环境 · PR发布阶段'
+      }
+      return this.activeMeta.env
+    },
     // 只有生产环境需要保留风险提示与二次确认
     isProdStage() {
       return this.activeStage == 'prod'
@@ -1604,7 +1692,7 @@ export default {
       )
     },
     panelStyle() {
-      let meta = this.activeMeta
+      let meta = this.heroMeta
       return {
         '--stage-color': meta.color,
         '--stage-soft': meta.soft,
@@ -1631,6 +1719,12 @@ export default {
           return '运行生产发布'
       }
       return '运行开发流水线'
+    },
+    pickerStage() {
+      return this.isPrPhase ? 'pr' : this.activeStage
+    },
+    pickerTitle() {
+      return this.isPrPhase ? '初始化 PR 发布流水线' : '关联流水线模版'
     },
     runDialogWidth() {
       return this.activeStage == 'dev' ? '560px' : '680px'
@@ -1713,8 +1807,15 @@ export default {
     devPipelines() {
       return this.pipelines.filter((e) => !e.stage || e.stage == 'dev')
     },
-    // 预发 / 生产阶段：每个服务每个阶段只有一条专属流水线
+    // PR发布阶段：每个服务固定一条 PR 发布流水线（stage=pr）
+    prPipelines() {
+      return this.pipelines.filter((e) => e && String(e.stage) == 'pr')
+    },
+    // 研发自测阶段 dev 可多条；PR发布 / 预发 / 生产每阶段仅一条专属流水线
     stagePipelines() {
+      if (this.isPrPhase) {
+        return this.prPipelines
+      }
       if (this.activeStage == 'dev') {
         return this.devPipelines
       }
@@ -1723,20 +1824,23 @@ export default {
       )
     },
     currentStagePipeline() {
-      if (this.activeStage == 'dev') {
+      if (this.activeStage == 'dev' && !this.isPrPhase) {
         return null
       }
       return this.stagePipelines[0] || null
     },
-    // 开发阶段不设默认流水线，运行弹窗中选择要执行的那一条
+    // 研发自测阶段不设默认流水线，运行弹窗中选择要执行的那一条
     hasPipeline() {
+      if (this.isPrPhase) {
+        return !!this.currentStagePipeline
+      }
       if (this.activeStage == 'dev') {
         return this.devPipelines.length > 0
       }
       return !!this.currentStagePipeline
     },
     currentPipeline() {
-      if (this.activeStage == 'dev') {
+      if (this.activeStage == 'dev' && !this.isPrPhase) {
         return this.runSelectedPipeline
       }
       return this.currentStagePipeline
@@ -1744,6 +1848,9 @@ export default {
     currentPipelineType() {
       if (!this.currentPipeline) {
         return ''
+      }
+      if (this.isPrPhase) {
+        return 'PR 发布流水线'
       }
       switch (this.currentPipeline.pipelineType) {
         case 1:
@@ -1829,9 +1936,12 @@ export default {
         this.detailHistory.pipelineStatus !== null
       )
     },
-    // 开发 / 预发阶段支持重试，生产阶段不提供重试
+    // 开发 / 预发阶段支持重试，生产阶段不提供重试；PR 流水线由 PR 创建 / push 触发，不提供手动重试
     canRetryStage() {
-      return this.activeStage == 'dev' || this.activeStage == 'staging'
+      return (
+        !this.isPrPhase &&
+        (this.activeStage == 'dev' || this.activeStage == 'staging')
+      )
     },
     // 开发 / 预发环境的失败流水线记录可在执行详情内重试
     detailCanRetry() {
@@ -1962,11 +2072,17 @@ export default {
     refreshAll() {
       this.loadBranches()
       this.loadDeployments()
+      this.reloadPrPanel()
       // 历史列表按 serviceId + stage 查询，需等当前服务流水线加载完再刷新
       this.loadPipelines().then(() => {
         this.loadHistories()
         this.openPresetArtifactIfNeeded()
       })
+    },
+    reloadPrPanel() {
+      if (this.$refs.prPanel && this.$refs.prPanel.reload) {
+        this.$refs.prPanel.reload()
+      }
     },
     loadPipelines() {
       if (!this.serviceId) {
@@ -2061,6 +2177,9 @@ export default {
         })
     },
     onStageChange() {
+      if (this.activeStage != 'dev') {
+        this.devPhase = 'self'
+      }
       this.closeDetail()
       this.deploymentHistoryVisible = false
       this.currentPage = 1
@@ -2068,6 +2187,13 @@ export default {
       this.currentDeployment = null
       this.loadHistories()
       this.loadDeployments()
+    },
+    // 开发环境内切换 研发自测阶段 / PR发布阶段
+    onDevPhaseChange() {
+      this.closeDetail()
+      this.currentPage = 1
+      this.filter = { branch: '', status: '', artifactVersion: '' }
+      this.loadHistories()
     },
     startQuery() {
       this.currentPage = 1
@@ -2091,7 +2217,7 @@ export default {
       executionApi
         .getServiceHistories({
           serviceId: this.serviceId,
-          stage: this.activeStage,
+          stage: this.effectiveStage,
           page: this.currentPage,
           size: this.pageSize,
           branch: this.filter.branch,
@@ -2150,6 +2276,8 @@ export default {
           return '重跑'
         case 5:
           return '回滚'
+        case 6:
+          return 'PR 触发'
       }
       return '-'
     },
@@ -2248,11 +2376,36 @@ export default {
         !!node && String(node.executeType || '').toUpperCase() === 'APPROVAL'
       )
     },
+    isPrReviewNode(node) {
+      return (
+        !!node && String(node.executeType || '').toUpperCase() === 'PR_REVIEW'
+      )
+    },
+    isPrMergeNode(node) {
+      return (
+        !!node && String(node.executeType || '').toUpperCase() === 'PR_MERGE'
+      )
+    },
     nodeStateText(node) {
       if (this.isApprovalNode(node)) {
         return this.approvalStatusText(node && node.status)
       }
+      if (this.isPrReviewNode(node)) {
+        return this.prNodeStatusText(node && node.status, '审核中', '审核通过')
+      }
+      if (this.isPrMergeNode(node)) {
+        return this.prNodeStatusText(node && node.status, '待合并', '已合并')
+      }
       return this.nodeStatusText(node && node.status)
+    },
+    prNodeStatusText(status, runningText, successText) {
+      switch (status) {
+        case 1:
+          return successText
+        case 4:
+          return runningText
+      }
+      return this.nodeStatusText(status)
     },
     approvalStatusText(status) {
       switch (status) {
@@ -2436,6 +2589,12 @@ export default {
         if (this.isApprovalNode(node)) {
           return '审批节点等待审批操作'
         }
+        if (this.isPrReviewNode(node)) {
+          return 'PR 审核状态与 Git 平台 CR 同步中：可点击 PR 列表的「同步状态」主动刷新，CR 达标后节点自动通过'
+        }
+        if (this.isPrMergeNode(node)) {
+          return '等待 CR 通过且前序节点完成后自动合并 PR；可点击 PR 列表的「同步状态」刷新 CR 状态'
+        }
         return '节点执行中，等待日志输出'
       }
       return '暂无执行日志'
@@ -2551,25 +2710,69 @@ export default {
         artifactDigest: row.artifactDigest || '',
       })
     },
-    // 打开发布配置抽屉：管理当前阶段流水线（dev 关联模版；预发/生产查看平台生成的流水线）
-    openPublishConfig() {
+    openEmptyAction() {
+      if (this.isPrPhase) {
+        this.openPrTemplatePicker()
+        return
+      }
+      // 预发 / 生产：首次从平台阶段模版初始化本服务专属流水线
       if (!this.serviceId) {
         this.$message.warning('请先选择服务')
         return
       }
-      this.publishConfigVisible = true
+      this.templatePickerVisible = true
     },
-    openEmptyAction() {
-      if (this.activeStage == 'dev') {
-        this.openPublishConfig()
-      } else {
-        // 预发 / 生产：首次从平台阶段模版初始化本服务专属流水线
-        if (!this.serviceId) {
-          this.$message.warning('请先选择服务')
-          return
-        }
-        this.templatePickerVisible = true
+    // PR发布阶段：从 PR 发布模版初始化服务专属 PR 流水线
+    openPrTemplatePicker() {
+      if (!this.serviceId) {
+        this.$message.warning('请先选择服务')
+        return
       }
+      this.templatePickerVisible = true
+    },
+    // PR发布阶段：打开创建 PR 弹窗（PR 创建后自动触发当前服务的 PR 发布流水线）
+    openPrCreate() {
+      if (!this.serviceId) {
+        this.$message.warning('请先选择服务')
+        return
+      }
+      if (!this.currentStagePipeline) {
+        this.$message.warning('请先初始化 PR 发布流水线')
+        return
+      }
+      if (this.$refs.prPanel && this.$refs.prPanel.openCreate) {
+        this.$refs.prPanel.openCreate()
+      }
+    },
+    // PR 创建成功：自动触发 PR 流水线，刷新执行历史并短轮询运行状态
+    onPrCreated() {
+      this.currentPage = 1
+      this.loadHistories()
+      this.startPoll()
+    },
+    // 同步 / 驳回 PR 后刷新 PR 流水线执行历史（可能伴随 PR 节点推进或流水线终止）
+    onPrChanged() {
+      this.loadHistories()
+    },
+    // 查看 PR 关联的 PR 流水线执行详情
+    onPrOpenHistory(pr) {
+      if (!pr || !pr.pipelineHistoryId) {
+        return
+      }
+      let matched = this.historyList.find(
+        (item) => item && item.historyId === pr.pipelineHistoryId
+      )
+      if (matched) {
+        this.showDetail(matched)
+        return
+      }
+      this.showDetail({
+        historyId: pr.pipelineHistoryId,
+        pipelineName: this.currentPipelineName || 'PR 发布流水线',
+        pipelineStatus: null,
+        branch: pr.sourceBranch || '',
+        artifactVersion: '',
+      })
     },
     // 预发 / 生产：从平台模版初始化流水线后刷新当前阶段数据
     onPipelineInitialized() {

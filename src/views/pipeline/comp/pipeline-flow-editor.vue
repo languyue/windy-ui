@@ -90,7 +90,13 @@
       <div class="editor-hint">
         <i class="el-icon-info"></i>
         <span
-          >阶段从左到右串行执行，阶段内步骤从上到下执行；拖拽卡片可调整顺序，点击步骤配置参数与断言。</span
+          >阶段从左到右串行执行，阶段内步骤从上到下执行；勾选「并行执行」的步骤在流水线启动时立即下发，不等待前序节点。拖拽卡片可调整顺序，点击步骤配置参数与断言。</span
+        >
+      </div>
+      <div v-if="pipelineStage == 'pr'" class="editor-hint is-warning">
+        <i class="el-icon-warning-outline"></i>
+        <span
+          >PR发布流水线必须同时包含「PR审核」与「合并PR」节点；PR审核状态与 Git 平台 CR 同步，合并PR在 CR 通过后自动执行。</span
         >
       </div>
 
@@ -168,6 +174,8 @@ export default {
       loading: false,
       saving: false,
       fullscreen: false,
+      // 流水线所属阶段：pr 阶段保存前需校验 PR审核 / 合并PR 节点同时存在
+      pipelineStage: '',
       // 打开编辑器时的数据快照，用于关闭前判断是否有未保存改动
       snapshot: '',
       pipelineTypes: [
@@ -260,6 +268,7 @@ export default {
       this.editingNodeIndex = -1
       this.editingNode = null
       this.fullscreen = false
+      this.pipelineStage = ''
       this.snapshot = ''
       this.catalog = createNodeCatalog()
       this.catalogReady = this.loadCatalog()
@@ -289,6 +298,7 @@ export default {
       ])
         .then((res) => {
           let data = res[0].data || {}
+          this.pipelineStage = data.stage || ''
           this.form = {
             pipelineId: data.pipelineId || this.pipelineId,
             pipelineName: data.pipelineName || '',
@@ -475,6 +485,21 @@ export default {
         }
         if (!stage.nodes.length) {
           this.$message.warning(`阶段【${stage.stageName}】下还没有步骤`)
+          return false
+        }
+      }
+      if (this.pipelineStage == 'pr') {
+        let types = []
+        this.stages.forEach((stage) => {
+          let nodes = stage.nodes || []
+          nodes.forEach((node) => {
+            types.push(String(node.executeType || '').toUpperCase())
+          })
+        })
+        if (types.indexOf('PR_REVIEW') < 0 || types.indexOf('PR_MERGE') < 0) {
+          this.$message.warning(
+            'PR发布流水线必须同时包含「PR审核」与「合并PR」节点'
+          )
           return false
         }
       }

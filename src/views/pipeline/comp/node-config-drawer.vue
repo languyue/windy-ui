@@ -18,6 +18,25 @@
         <div class="action-id">ID {{ form.actionId }}</div>
       </div>
 
+      <div class="exec-row">
+        <div class="exec-info">
+          <div class="exec-title">并行执行</div>
+          <div class="exec-desc">
+            开启后流水线启动时立即下发本节点，不等待前序节点完成；关闭时需等待前序所有节点完成。
+          </div>
+        </div>
+        <el-switch v-model="form.parallel"></el-switch>
+      </div>
+
+      <el-alert
+        v-if="isPrNode"
+        class="pr-tip"
+        type="info"
+        :closable="false"
+        show-icon
+        :title="prNodeTip"
+      ></el-alert>
+
       <el-tabs v-model="activeTab">
         <el-tab-pane label="参数" name="inputs">
           <param-schema-form
@@ -188,10 +207,11 @@ export default {
         actionId: '',
         actionName: '',
         executeType: '',
+        parallel: false,
         definition: toDefinition(null),
         bindings: emptyBindings(),
       },
-      methods: ['GET', 'POST', 'PUT', 'DELETE'],
+      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'],
       bodyTypes: BODY_TYPES,
       operators: OPERATORS,
     }
@@ -202,6 +222,16 @@ export default {
     },
     definition() {
       return this.form.definition
+    },
+    isPrNode() {
+      let type = String(this.form.executeType || '').toUpperCase()
+      return type == 'PR_REVIEW' || type == 'PR_MERGE'
+    },
+    prNodeTip() {
+      if (String(this.form.executeType || '').toUpperCase() == 'PR_MERGE') {
+        return 'PR合并节点在 CR 审核通过且前序节点完成后，自动调用 Git 平台合并 PR，无需配置参数。'
+      }
+      return 'PR审核节点状态与 Git 平台 CR 状态同步，无需配置参数；流水线启动时会主动查询一次，之后由 Git webhook 同步，也可在工作台点击「同步状态」刷新。'
     },
   },
   watch: {
@@ -218,6 +248,7 @@ export default {
       }
       this.activeTab = 'inputs'
       this.form = Object.assign({}, this.node, {
+        parallel: !!this.node.parallel,
         definition: this.node.definition
           ? JSON.parse(JSON.stringify(this.node.definition))
           : null,
@@ -329,6 +360,34 @@ export default {
   font-size: 11px;
   color: var(--wd-text-3);
   word-break: break-all;
+}
+.exec-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--wd-border);
+  border-radius: var(--wd-radius-sm);
+  background: var(--wd-surface-2);
+}
+.exec-info {
+  flex: 1;
+  min-width: 0;
+}
+.exec-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--wd-text-1);
+}
+.exec-desc {
+  margin-top: 2px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--wd-text-3);
+}
+.pr-tip {
+  margin-top: 10px;
 }
 .request-form {
   padding-top: var(--wd-s2);

@@ -115,6 +115,8 @@ const STEP_STYLE = {
   WAIT: { icon: 'el-icon-timer', tone: 'warning' },
   APPROVAL: { icon: 'el-icon-user', tone: 'info' },
   MERGE: { icon: 'el-icon-share', tone: 'brand' },
+  PR_REVIEW: { icon: 'el-icon-s-check', tone: 'purple' },
+  PR_MERGE: { icon: 'el-icon-finished', tone: 'success' },
 }
 
 export default {

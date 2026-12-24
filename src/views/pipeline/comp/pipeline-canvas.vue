@@ -102,7 +102,10 @@
                 v-for="(node, nodeIndex) in stage.nodes"
                 :key="node.nodeId"
                 class="step-card"
-                :class="{ active: activeNodeId == node.nodeId }"
+                :class="{
+                  active: activeNodeId == node.nodeId,
+                  'is-parallel': !!node.parallel,
+                }"
                 @click="$emit('edit-step', index, nodeIndex)"
               >
                 <div class="step-top">
@@ -119,8 +122,16 @@
                     <div class="step-name" :title="node.actionName">
                       {{ node.actionName || '未命名步骤' }}
                     </div>
-                    <div v-if="node.executeType" class="step-type">
-                      {{ node.executeType }}
+                    <div class="step-tags">
+                      <span v-if="node.executeType" class="step-type">{{
+                        node.executeType
+                      }}</span>
+                      <span
+                        v-if="node.parallel"
+                        class="step-parallel-tag"
+                        title="并行节点：流水线启动时立即下发，不等待前序节点"
+                        >并行</span
+                      >
                     </div>
                   </div>
                   <i
@@ -168,6 +179,8 @@ const STEP_STYLE = {
   WAIT: { icon: 'el-icon-timer', tone: 'warning' },
   APPROVAL: { icon: 'el-icon-user', tone: 'info' },
   MERGE: { icon: 'el-icon-share', tone: 'brand' },
+  PR_REVIEW: { icon: 'el-icon-s-check', tone: 'purple' },
+  PR_MERGE: { icon: 'el-icon-finished', tone: 'success' },
 }
 
 export default {
@@ -246,6 +259,13 @@ export default {
       return style ? style.tone : 'default'
     },
     nodeSummary(node) {
+      let type = String(node.executeType || '').toUpperCase()
+      if (type == 'PR_REVIEW') {
+        return '与 Git PR 审核状态同步，CR 达标后自动通过'
+      }
+      if (type == 'PR_MERGE') {
+        return 'CR 通过且前序节点完成后自动合并 PR'
+      }
       if (!node.definition) {
         return '点击配置步骤参数'
       }
@@ -493,6 +513,9 @@ export default {
   border-color: var(--wd-brand-ring);
   box-shadow: 0 0 0 2px var(--wd-brand-soft);
 }
+.step-card.is-parallel {
+  border-left: 3px solid var(--wd-purple-border);
+}
 .step-top {
   display: flex;
   align-items: flex-start;
@@ -564,12 +587,26 @@ export default {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.step-type {
+.step-tags {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   margin-top: 2px;
+}
+.step-type {
   font-family: var(--wd-font-mono);
   font-size: 10px;
   letter-spacing: 0.04em;
   color: var(--wd-text-3);
+}
+.step-parallel-tag {
+  flex-shrink: 0;
+  padding: 0 4px;
+  border-radius: var(--wd-radius-xs);
+  background: var(--wd-purple-soft);
+  color: var(--wd-purple);
+  font-size: 9px;
+  line-height: 14px;
 }
 .step-remove {
   flex-shrink: 0;

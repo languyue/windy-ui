@@ -25,7 +25,10 @@
             <span
               v-if="node.executeType"
               class="node-type"
-              :class="{ 'is-approval': isApproval(node) }"
+              :class="{
+                'is-approval': isApproval(node),
+                'is-pr': isPrNode(node),
+              }"
               >{{ nodeTypeText(node) }}</span
             >
           </div>
@@ -122,9 +125,20 @@ export default {
         !!node && String(node.executeType || '').toUpperCase() === 'APPROVAL'
       )
     },
+    isPrNode(node) {
+      let type = String((node && node.executeType) || '').toUpperCase()
+      return type === 'PR_REVIEW' || type === 'PR_MERGE'
+    },
     nodeTypeText(node) {
-      if (this.isApproval(node)) {
+      let type = String((node && node.executeType) || '').toUpperCase()
+      if (type === 'APPROVAL') {
         return node.status === 4 ? '待审批' : '审批'
+      }
+      if (type === 'PR_REVIEW') {
+        return 'PR审核'
+      }
+      if (type === 'PR_MERGE') {
+        return '合并PR'
       }
       return node.executeType
     },
@@ -236,6 +250,10 @@ export default {
 }
 .node-type.is-approval {
   color: var(--wd-warning);
+  font-weight: 600;
+}
+.node-type.is-pr {
+  color: var(--wd-purple);
   font-weight: 600;
 }
 .is-success .dot {

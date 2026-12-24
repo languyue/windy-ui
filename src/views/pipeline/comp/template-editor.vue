@@ -66,7 +66,13 @@
       <div class="editor-hint">
         <i class="el-icon-info"></i>
         <span
-          >阶段从左到右串行执行，阶段内步骤从上到下执行；拖拽卡片可调整顺序，点击步骤配置参数与断言。保存后已复制的流水线不受影响（快照语义）。</span
+          >阶段从左到右串行执行，阶段内步骤从上到下执行；勾选「并行执行」的步骤在流水线启动时立即下发，不等待前序节点。拖拽卡片可调整顺序，点击步骤配置参数与断言。保存后已复制的流水线不受影响（快照语义）。</span
+        >
+      </div>
+      <div v-if="form.stage == 'pr'" class="editor-hint is-warning">
+        <i class="el-icon-warning-outline"></i>
+        <span
+          >PR发布模版必须同时包含「PR审核」与「合并PR」节点；PR审核状态与 Git 平台 CR 同步，合并PR在 CR 通过后自动执行。</span
         >
       </div>
       <div class="canvas-host">
@@ -387,6 +393,21 @@ export default {
         }
         if (!stage.nodes.length) {
           this.$message.warning(`阶段【${stage.stageName}】下还没有步骤`)
+          return false
+        }
+      }
+      if (this.form.stage == 'pr') {
+        let types = []
+        this.stages.forEach((stage) => {
+          let nodes = stage.nodes || []
+          nodes.forEach((node) => {
+            types.push(String(node.executeType || '').toUpperCase())
+          })
+        })
+        if (types.indexOf('PR_REVIEW') < 0 || types.indexOf('PR_MERGE') < 0) {
+          this.$message.warning(
+            'PR发布模版必须同时包含「PR审核」与「合并PR」节点'
+          )
           return false
         }
       }
