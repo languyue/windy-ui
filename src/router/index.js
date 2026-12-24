@@ -31,6 +31,7 @@ import Environment from '../views/service/environment.vue'
 import System from '../views/service/system.vue'
 import Monitor from '../views/service/monitor.vue'
 import PipeAction from '../views/pipeline/action.vue'
+import ActionStudio from '../views/pipeline/action-studio.vue'
 import PipelineWorkbench from '../views/pipeline/workbench.vue'
 import PipelineArtifact from '../views/pipeline/artifact.vue'
 import PipelineTemplate from '../views/pipeline/template.vue'
@@ -243,6 +244,12 @@ const routes = [
     name: 'MonitorScreen',
     component: Monitor,
     props: { standalone: true },
+  },
+  {
+    // Action Studio：HTTP Action 的创建与编辑（调用环境 / 连接测试 / 保存）
+    path: '/pipeline/action-studio',
+    name: 'ActionStudio',
+    component: ActionStudio,
   },
   {
     path: '/user',

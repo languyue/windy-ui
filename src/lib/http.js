@@ -179,6 +179,7 @@ const PRESERVE_PAGE_PATHS = [
   '/feature',
   '/service/resource',
   '/pipeline/template',
+  '/pipeline/action-studio',
 ]
 const PRESERVE_PAGE_PREFIXES = ['/pipeline/workbench']
 
@@ -215,7 +216,9 @@ export function promptLoginInNewTab() {
     .then(() => {
       let loginWindow = null
       try {
-        loginWindow = window.open(loginUrl, 'windy-login-tab')
+        // 不能用固定窗口名：登录成功的标签页 window.name 仍是该名字，
+        // 再次失效时 window.open 会复用已有/当前标签页而不是新开，改用 _blank 每次新开
+        loginWindow = window.open(loginUrl, '_blank')
       } catch (e) {
         loginWindow = null
       }

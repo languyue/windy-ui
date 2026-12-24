@@ -35,8 +35,9 @@ export default {
     codes: {
       immediate: true,
       handler(val) {
-        if (val) {
-          this.content = val
+        let next = val || ''
+        if (next !== this.content) {
+          this.content = next
         }
       },
     },
@@ -84,8 +85,10 @@ export default {
 <style lang="less" scoped>
 .edit-content {
   position: relative;
+  background: var(--wd-surface-2);
 
   ::v-deep .CodeMirror {
+    background: var(--wd-surface-2);
     color: var(--wd-text-1);
     font-family: var(--wd-font-mono);
     font-size: 12.5px;
@@ -95,7 +98,7 @@ export default {
 
   ::v-deep .CodeMirror-gutters {
     border-right: 1px solid var(--wd-border);
-    background: var(--wd-surface);
+    background: var(--wd-surface-2);
   }
 
   ::v-deep .CodeMirror-linenumber {
