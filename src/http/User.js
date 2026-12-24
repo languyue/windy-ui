@@ -21,19 +21,6 @@ export default {
         })
     })
   },
-  loginWithMfa(data) {
-    return new Promise((resolve, reject) => {
-      let url = `/v1/devops/user/login/mfa`
-      http
-        .post(url, data)
-        .then((res) => {
-          resolve(res)
-        })
-        .catch((e) => {
-          reject(e)
-        })
-    })
-  },
   refreshToken(refreshToken) {
     return new Promise((resolve, reject) => {
       let url = `/v1/devops/user/token/refresh`
@@ -262,59 +249,6 @@ export default {
       let url = `/v1/devops/users/${userId}/sessions`
       http
         .delete(url, null, reauthConfig(reauthPassword))
-        .then((res) => {
-          resolve(res)
-        })
-        .catch((e) => {
-          reject(e)
-        })
-    })
-  },
-  // ---------------- 两步验证（TOTP） ----------------
-  getMfaStatus() {
-    return new Promise((resolve, reject) => {
-      let url = `/v1/devops/user/mfa/status`
-      http
-        .get(url)
-        .then((res) => {
-          resolve(res)
-        })
-        .catch((e) => {
-          reject(e)
-        })
-    })
-  },
-  setupMfa() {
-    return new Promise((resolve, reject) => {
-      let url = `/v1/devops/user/mfa/setup`
-      http
-        .post(url)
-        .then((res) => {
-          resolve(res)
-        })
-        .catch((e) => {
-          reject(e)
-        })
-    })
-  },
-  enableMfa(data) {
-    return new Promise((resolve, reject) => {
-      let url = `/v1/devops/user/mfa/enable`
-      http
-        .post(url, data)
-        .then((res) => {
-          resolve(res)
-        })
-        .catch((e) => {
-          reject(e)
-        })
-    })
-  },
-  disableMfa(data) {
-    return new Promise((resolve, reject) => {
-      let url = `/v1/devops/user/mfa/disable`
-      http
-        .post(url, data)
         .then((res) => {
           resolve(res)
         })

@@ -153,11 +153,6 @@
                     <span class="user-badge" :class="userStatusClass(scope.row)">{{
                       userStatusLabel(scope.row)
                     }}</span>
-                    <span
-                      v-if="scope.row.mfaEnabled"
-                      class="user-badge is-mfa"
-                      >MFA</span
-                    >
                   </template>
                 </el-table-column>
                 <el-table-column label="最后登录" min-width="190">
@@ -619,7 +614,7 @@
           <template slot-scope="scope">
             <div class="user-session-device" :title="scope.row.userAgent || ''">
               <span>{{ deviceLabel(scope.row.userAgent, scope.row.loginType) }}</span>
-              <span v-if="scope.row.current" class="user-badge is-mfa">当前</span>
+              <span v-if="scope.row.current" class="user-badge is-current">当前</span>
             </div>
           </template>
         </el-table-column>
@@ -1652,7 +1647,7 @@ export default {
     color: var(--wd-danger);
   }
 
-  &.is-mfa {
+  &.is-current {
     margin-left: 4px;
     background: var(--wd-brand-soft);
     color: var(--wd-brand-hover);
@@ -1699,7 +1694,7 @@ export default {
     white-space: nowrap;
   }
 
-  .user-badge.is-mfa {
+  .user-badge.is-current {
     margin-left: 0;
   }
 }

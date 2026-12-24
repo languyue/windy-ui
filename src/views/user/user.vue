@@ -99,18 +99,6 @@
             <em>设备与登录地点管理</em>
           </span>
         </button>
-        <button
-          type="button"
-          class="user-nav__item"
-          :class="{ 'is-active': activeTab === 'mfa' }"
-          @click="switchTab('mfa')"
-        >
-          <span class="user-nav__icon"><i class="el-icon-lock"></i></span>
-          <span class="user-nav__text">
-            <b>两步验证</b>
-            <em>登录二次校验保护</em>
-          </span>
-        </button>
       </aside>
 
       <div class="user-content">
@@ -177,18 +165,6 @@
                   :class="{ 'is-empty': !userForm.lastLoginIp }"
                 >
                   {{ userForm.lastLoginIp || '暂无' }}
-                </span>
-              </div>
-              <div class="info-item">
-                <span class="info-item__label">
-                  <i class="el-icon-lock"></i>
-                  两步验证
-                </span>
-                <span
-                  class="info-item__value"
-                  :class="{ 'is-empty': !userForm.mfaEnabled }"
-                >
-                  {{ userForm.mfaEnabled ? '已启用' : '未启用' }}
                 </span>
               </div>
             </div>
@@ -308,123 +284,6 @@
                   </div>
                 </template>
               </el-table>
-            </div>
-          </div>
-        </section>
-
-        <section v-if="activeTab === 'mfa'" class="content-card">
-          <div class="content-card__head">
-            <div>
-              <h3 class="content-card__title">两步验证</h3>
-              <p class="content-card__desc">
-                启用后登录时除账号密码外还需输入认证器生成的 6 位动态验证码
-              </p>
-            </div>
-            <span
-              class="token-status"
-              :class="mfaEnabled ? 'is-active' : ''"
-            >
-              <i class="token-status__dot"></i>
-              {{ mfaEnabled ? '已启用' : '未启用' }}
-            </span>
-          </div>
-          <div class="content-card__body" v-loading="mfaStatusLoading">
-            <div v-if="!mfaEnabled && !mfaSetupData" class="mfa-intro">
-              <div class="mfa-intro__text">
-                <p>
-                  推荐使用 Google Authenticator、Microsoft Authenticator、1Password 等支持 TOTP 的认证器 App。
-                </p>
-                <p>
-                  点击右侧按钮生成密钥后，在认证器中添加账号并输入验证码完成绑定。
-                </p>
-              </div>
-              <el-button
-                type="primary"
-                size="small"
-                icon="el-icon-plus"
-                :loading="mfaSetupLoading"
-                @click="startMfaSetup"
-                >绑定两步验证</el-button
-              >
-            </div>
-
-            <div v-if="!mfaEnabled && mfaSetupData" class="mfa-setup">
-              <div class="mfa-setup__step">
-                <span class="mfa-setup__index">1</span>
-                <div class="mfa-setup__content">
-                  <p class="mfa-setup__title">在认证器 App 中添加账号</p>
-                  <p class="mfa-setup__desc">
-                    导入下方 otpauth 链接，或手动输入密钥（密钥仅展示一次，绑定后立即失效）
-                  </p>
-                  <div class="mfa-secret">
-                    <span class="mfa-secret__label">密钥</span>
-                    <code class="mfa-secret__value">{{
-                      mfaSetupData.secret
-                    }}</code>
-                    <el-button
-                      type="text"
-                      size="mini"
-                      @click="copyText(mfaSetupData.secret, '密钥')"
-                      >复制</el-button
-                    >
-                  </div>
-                  <div class="mfa-uri">
-                    <span class="mfa-uri__label">otpauth URI</span>
-                    <span
-                      class="mfa-uri__value"
-                      :title="mfaSetupData.otpauthUri"
-                      >{{ mfaSetupData.otpauthUri }}</span
-                    >
-                    <el-button
-                      type="text"
-                      size="mini"
-                      @click="copyText(mfaSetupData.otpauthUri, 'otpauth URI')"
-                      >复制</el-button
-                    >
-                  </div>
-                  <p v-if="mfaSetupData.expireTime" class="mfa-setup__expire">
-                    绑定有效期至 {{ formatTime(mfaSetupData.expireTime) }}
-                  </p>
-                </div>
-              </div>
-              <div class="mfa-setup__step">
-                <span class="mfa-setup__index">2</span>
-                <div class="mfa-setup__content">
-                  <p class="mfa-setup__title">输入认证器中的 6 位验证码</p>
-                  <div class="mfa-setup__form">
-                    <el-input
-                      v-model="mfaEnableCode"
-                      size="small"
-                      maxlength="6"
-                      class="mfa-code-input"
-                      placeholder="6 位验证码"
-                    ></el-input>
-                    <el-button
-                      type="primary"
-                      size="small"
-                      :loading="mfaEnabling"
-                      @click="enableMfa"
-                      >验证并启用</el-button
-                    >
-                    <el-button size="small" @click="cancelMfaSetup">取消</el-button>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div v-if="mfaEnabled" class="mfa-intro">
-              <div class="mfa-intro__text">
-                <p>两步验证已启用，登录时需要输入认证器中的动态验证码。</p>
-                <p>停用属于敏感操作，需要校验当前登录密码与验证码。</p>
-              </div>
-              <el-button
-                type="danger"
-                plain
-                size="small"
-                icon="el-icon-unlock"
-                @click="openMfaDisable"
-                >停用两步验证</el-button
-              >
             </div>
           </div>
         </section>
@@ -864,45 +723,6 @@
         >
       </div>
     </el-dialog>
-    <el-dialog
-      title="停用两步验证"
-      width="420px"
-      :visible.sync="showMfaDisableDialog"
-      :close-on-click-modal="false"
-      @close="closeMfaDisable"
-    >
-      <p class="mfa-disable-tip">
-        停用后登录将不再校验动态验证码，请确认当前操作由本人执行。
-      </p>
-      <el-form :model="mfaDisableForm" size="mini" label-width="80px">
-        <el-form-item label="登录密码">
-          <el-input
-            v-model="mfaDisableForm.password"
-            show-password
-            autocomplete="off"
-            placeholder="请输入当前登录密码"
-          ></el-input>
-        </el-form-item>
-        <el-form-item label="验证码">
-          <el-input
-            v-model="mfaDisableForm.code"
-            maxlength="6"
-            autocomplete="off"
-            placeholder="请输入认证器中的 6 位验证码"
-          ></el-input>
-        </el-form-item>
-      </el-form>
-      <div slot="footer" class="dialog-footer">
-        <el-button size="mini" @click="closeMfaDisable">取 消</el-button>
-        <el-button
-          size="mini"
-          type="danger"
-          :loading="mfaDisabling"
-          @click="disableMfa"
-          >确认停用</el-button
-        >
-      </div>
-    </el-dialog>
   </div>
 </template>
 <script>
@@ -951,15 +771,6 @@ export default {
       sessions: [],
       sessionLoading: false,
       sessionsLoaded: false,
-      mfaEnabled: false,
-      mfaStatusLoading: false,
-      mfaSetupData: null,
-      mfaSetupLoading: false,
-      mfaEnableCode: '',
-      mfaEnabling: false,
-      showMfaDisableDialog: false,
-      mfaDisableForm: {},
-      mfaDisabling: false,
       tokens: [],
       tokenLoading: false,
       tokensLoaded: false,
@@ -1031,9 +842,6 @@ export default {
       this.activeTab = tab
       if (tab === 'sessions') {
         this.loadSessions()
-      }
-      if (tab === 'mfa') {
-        this.loadMfaStatus()
       }
       if (tab === 'token') {
         this.loadUserResources()
@@ -1351,99 +1159,6 @@ export default {
           })
         })
         .catch(() => {})
-    },
-    loadMfaStatus() {
-      this.mfaStatusLoading = true
-      userApi
-        .getMfaStatus()
-        .then((res) => {
-          this.mfaEnabled = !!(res.data && res.data.enabled)
-          this.mfaStatusLoading = false
-        })
-        .catch(() => {
-          this.mfaStatusLoading = false
-        })
-    },
-    startMfaSetup() {
-      this.mfaSetupLoading = true
-      userApi
-        .setupMfa()
-        .then((res) => {
-          this.mfaSetupLoading = false
-          this.mfaSetupData = res.data || null
-          this.mfaEnableCode = ''
-        })
-        .catch(() => {
-          this.mfaSetupLoading = false
-        })
-    },
-    cancelMfaSetup() {
-      this.mfaSetupData = null
-      this.mfaEnableCode = ''
-    },
-    enableMfa() {
-      const code = (this.mfaEnableCode || '').trim()
-      if (!/^\d{6}$/.test(code)) {
-        this.$notify.warning('请输入 6 位数字验证码')
-        return
-      }
-      this.mfaEnabling = true
-      userApi
-        .enableMfa({ code: code })
-        .then(() => {
-          this.mfaEnabling = false
-          this.mfaEnabled = true
-          this.mfaSetupData = null
-          this.mfaEnableCode = ''
-          this.$set(this.userForm, 'mfaEnabled', true)
-          this.$notify.success('两步验证已启用')
-        })
-        .catch(() => {
-          this.mfaEnabling = false
-        })
-    },
-    openMfaDisable() {
-      this.mfaDisableForm = {}
-      this.showMfaDisableDialog = true
-    },
-    closeMfaDisable() {
-      this.mfaDisableForm = {}
-      this.mfaDisabling = false
-      this.showMfaDisableDialog = false
-    },
-    disableMfa() {
-      const password = this.mfaDisableForm.password || ''
-      const code = (this.mfaDisableForm.code || '').trim()
-      if (!password) {
-        this.$notify.warning('请输入当前登录密码')
-        return
-      }
-      if (!/^\d{6}$/.test(code)) {
-        this.$notify.warning('请输入 6 位数字验证码')
-        return
-      }
-      this.mfaDisabling = true
-      userApi
-        .disableMfa({ password: password, code: code })
-        .then(() => {
-          this.mfaDisabling = false
-          this.mfaEnabled = false
-          this.closeMfaDisable()
-          this.$set(this.userForm, 'mfaEnabled', false)
-          this.$notify.success('两步验证已停用')
-        })
-        .catch(() => {
-          this.mfaDisabling = false
-        })
-    },
-    copyText(text, label) {
-      const input = document.createElement('textarea')
-      input.value = text || ''
-      document.body.appendChild(input)
-      input.select()
-      document.execCommand('copy')
-      document.body.removeChild(input)
-      this.$notify.success(`已复制${label || '内容'}到剪贴板`)
     },
     startUpdate() {
       this.updateForm = {}
@@ -2473,138 +2188,6 @@ export default {
   font-family: var(--wd-font-mono);
   font-size: 12px;
   color: var(--wd-text-2);
-}
-
-/* ------------------------------------------------------------ 两步验证 */
-.mfa-intro {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 24px;
-}
-
-.mfa-intro__text p {
-  margin: 0 0 6px;
-  font-size: 12.5px;
-  line-height: 1.7;
-  color: var(--wd-text-2);
-
-  &:last-child {
-    margin-bottom: 0;
-  }
-}
-
-.mfa-setup {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.mfa-setup__step {
-  display: flex;
-  gap: 12px;
-  padding: 16px;
-  border: 1px solid var(--wd-border);
-  border-radius: 10px;
-  background: var(--wd-surface-2);
-}
-
-.mfa-setup__index {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: var(--wd-brand-soft);
-  color: var(--wd-brand-hover);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.mfa-setup__content {
-  flex: 1;
-  min-width: 0;
-}
-
-.mfa-setup__title {
-  margin: 0;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--wd-text-1);
-}
-
-.mfa-setup__desc {
-  margin: 4px 0 10px;
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--wd-text-3);
-}
-
-.mfa-secret,
-.mfa-uri {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  margin-bottom: 8px;
-  padding: 8px 10px;
-  border: 1px solid var(--wd-border);
-  border-radius: var(--wd-radius-sm);
-  background: var(--wd-overlay);
-}
-
-.mfa-secret__label,
-.mfa-uri__label {
-  flex-shrink: 0;
-  font-size: 11.5px;
-  color: var(--wd-text-3);
-}
-
-.mfa-secret__value {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-  font-family: var(--wd-font-mono);
-  font-size: 12.5px;
-  letter-spacing: 0.06em;
-  color: var(--wd-text-1);
-}
-
-.mfa-uri__value {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-family: var(--wd-font-mono);
-  font-size: 11.5px;
-  color: var(--wd-text-2);
-}
-
-.mfa-setup__expire {
-  margin: 0;
-  font-size: 11.5px;
-  color: var(--wd-text-3);
-}
-
-.mfa-setup__form {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 10px;
-}
-
-.mfa-code-input {
-  width: 160px;
-}
-
-.mfa-disable-tip {
-  margin: 0 0 14px;
-  font-size: 12.5px;
-  line-height: 1.7;
-  color: var(--wd-text-3);
 }
 
 /* ------------------------------------------------------------ 响应式 */

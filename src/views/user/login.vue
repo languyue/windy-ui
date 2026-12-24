@@ -84,7 +84,7 @@
           </p>
 
           <el-form
-            v-if="!mfaRequired && localLoginEnabled"
+            v-if="localLoginEnabled"
             size="large"
             label-position="top"
             class="login-form"
@@ -116,44 +116,8 @@
             </div>
           </el-form>
 
-          <!-- 两步验证：账号密码校验通过后输入 TOTP 验证码 -->
-          <div v-if="mfaRequired" class="login-mfa">
-            <el-form
-              size="large"
-              label-position="top"
-              class="login-form"
-              @submit.native.prevent
-            >
-              <el-form-item label="两步验证码">
-                <el-input
-                  v-model="mfaCode"
-                  maxlength="6"
-                  placeholder="请输入认证器中的 6 位验证码"
-                  prefix-icon="el-icon-mobile-phone"
-                  autocomplete="one-time-code"
-                  @keyup.enter.native="submitMfa"
-                ></el-input>
-              </el-form-item>
-            </el-form>
-            <p class="login-mfa__tip">
-              账号密码校验已通过，请打开两步验证认证器输入当前 6 位动态验证码完成登录
-            </p>
-            <el-button
-              class="login-btn"
-              @click="submitMfa"
-              :loading="isLoading"
-              type="primary"
-              >验证并登录</el-button
-            >
-            <div class="login-mfa__back">
-              <button type="button" class="login-forgot" @click="cancelMfa">
-                返回重新登录
-              </button>
-            </div>
-          </div>
-
           <el-button
-            v-if="!mfaRequired && localLoginEnabled"
+            v-if="localLoginEnabled"
             class="login-btn"
             @click="login"
             :loading="isLoading"
@@ -162,13 +126,13 @@
           >
 
           <div
-            v-if="!mfaRequired && !localLoginEnabled && ssoProviders.length === 0"
+            v-if="!localLoginEnabled && ssoProviders.length === 0"
             class="login-disabled-tip"
           >
             当前已启用仅 SSO 登录，请联系管理员配置单点登录或关闭该开关
           </div>
 
-          <div class="login-sso" v-if="!mfaRequired && ssoProviders.length > 0">
+          <div class="login-sso" v-if="ssoProviders.length > 0">
             <div class="login-divider">
               <span>{{ localLoginEnabled ? '其他登录方式' : 'SSO 登录' }}</span>
             </div>
@@ -251,9 +215,6 @@ export default {
       isLoading: false,
       ssoProviders: [],
       localLoginEnabled: true,
-      mfaRequired: false,
-      mfaToken: '',
-      mfaCode: '',
       forgotVisible: false,
       forgotSubmitting: false,
       forgotForm: { userName: '' },
@@ -336,13 +297,6 @@ export default {
         this.isLoading = false
         return
       }
-      if (data.mfaRequired) {
-        this.mfaRequired = true
-        this.mfaToken = data.mfaToken || ''
-        this.mfaCode = ''
-        this.isLoading = false
-        return
-      }
       if (data.token) {
         saveSession(data)
         if (data.passwordResetRequired) {
@@ -368,28 +322,6 @@ export default {
         .catch(() => {
           this.isLoading = false
         })
-    },
-    submitMfa() {
-      const code = (this.mfaCode || '').trim()
-      if (!/^\d{6}$/.test(code)) {
-        this.$notify.warning('请输入 6 位数字验证码')
-        return
-      }
-      this.isLoading = true
-      userApi
-        .loginWithMfa({ mfaToken: this.mfaToken, code: code })
-        .then((res) => {
-          this.handleLoginResult(res.data)
-        })
-        .catch(() => {
-          this.isLoading = false
-        })
-    },
-    cancelMfa() {
-      this.mfaRequired = false
-      this.mfaToken = ''
-      this.mfaCode = ''
-      this.isLoading = false
     },
     openForgot() {
       this.forgotForm = { userName: (this.loginForm.userName || '').trim() }
@@ -1084,22 +1016,6 @@ export default {
   &:hover {
     color: #a5f3fc;
   }
-}
-
-.login-mfa {
-  margin-top: 22px;
-}
-
-.login-mfa__tip {
-  margin: -4px 0 14px;
-  font-size: 12px;
-  line-height: 1.7;
-  color: #8aa2c8;
-}
-
-.login-mfa__back {
-  margin-top: 14px;
-  text-align: center;
 }
 
 .login-disabled-tip {
