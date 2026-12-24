@@ -129,7 +129,7 @@
             <span class="svc-time">{{ scope.row.createTime | dateFormat }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="220" fixed="right">
+        <el-table-column label="操作" width="170" fixed="right">
           <template slot-scope="scope">
             <div class="svc-actions">
               <el-button
@@ -138,13 +138,6 @@
                 icon="el-icon-setting"
                 @click="openAppConfig(scope.row)"
                 >应用配置</el-button
-              >
-              <el-button
-                type="text"
-                size="mini"
-                icon="el-icon-edit-outline"
-                @click="startEdit(scope.row)"
-                >编辑</el-button
               >
               <el-button
                 type="text"
@@ -199,7 +192,7 @@
       </div>
     </data-card>
 
-    <!-- 新增 / 编辑服务 -->
+    <!-- 新增服务（编辑已并入应用配置） -->
     <el-drawer
       :visible.sync="showServiceDialog"
       size="880px"
@@ -211,22 +204,12 @@
       <template slot="title">
         <div class="svc-drawer__head">
           <span class="svc-drawer__head-icon">
-            <i
-              :class="
-                isEdit ? 'el-icon-edit-outline' : 'el-icon-circle-plus-outline'
-              "
-            ></i>
+            <i class="el-icon-circle-plus-outline"></i>
           </span>
           <span class="svc-drawer__head-main">
             <span class="svc-drawer__head-title">{{ dialogTitle }}</span>
             <span class="svc-drawer__head-desc">
-              {{
-                isEdit
-                  ? '服务ID：' +
-                    (serviceForm.serviceId || '-') +
-                    '，修改后点击保存立即生效'
-                  : '登记新的服务，并配置构建方式、Git 仓库与部署信息'
-              }}
+              登记新的服务，并配置构建方式、Git 仓库与部署信息
             </span>
           </span>
         </div>
@@ -711,17 +694,19 @@
             :loading="saving"
             @click="submitService('serviceForm')"
           >
-            {{ isEdit ? '保存修改' : '创建服务' }}
+            创建服务
           </el-button>
         </footer>
       </div>
     </el-drawer>
 
-    <!-- 应用配置：从服务列表进入，管理应用成员等应用级配置 -->
+    <!-- 应用配置：从服务列表进入，管理服务信息、应用成员、环境流水线等应用级配置 -->
     <app-config-drawer
       :visible.sync="appConfigVisible"
       :service-id="appConfigServiceId"
       :service-name="appConfigServiceName"
+      :service="appConfigServiceRow"
+      @saved="onServiceSaved"
     />
   </div>
 </template>
@@ -756,8 +741,8 @@ export default {
       appConfigVisible: false,
       appConfigServiceId: "",
       appConfigServiceName: "",
+      appConfigServiceRow: null,
       serviceForm: {},
-      isEdit: false,
       configRules: {
         buildVersion: [
           {
@@ -793,8 +778,6 @@ export default {
       volumeList: [{}],
       portList: [{}],
       deploymentName: "",
-      selectWay: "",
-      selectNode: "",
       strategy: "",
       replicas: 1,
       gitForm: {},
@@ -893,7 +876,6 @@ export default {
     },
     // 重置抽屉内表单状态，关闭动画结束后或打开前调用
     resetFormState() {
-      this.isEdit = false;
       this.serviceForm = {};
       this.gitForm = {};
       this.contextForm = {};
@@ -904,55 +886,27 @@ export default {
       this.replicas = 1;
       this.gitOwner = "";
       this.codeVersions = [];
-      this.selectWay = "";
-      this.selectNode = "";
       this.strategy = "";
       this.saving = false;
-    },
-    startEdit(row) {
-      this.resetFormState();
-      this.dialogTitle = "修改服务";
-      this.isEdit = true;
-      this.showServiceDialog = true;
-      // 深拷贝一份，避免编辑过程中直接修改列表数据
-      this.serviceForm = JSON.parse(JSON.stringify(row));
-      const config = this.serviceForm.serviceConfig || {};
-      const gitAccess = config.gitAccessInfo || {};
-      this.gitOwner = gitAccess.owner || "";
-      this.gitForm = Object.assign(
-        { gitType: "", gitDomain: "", accessToken: "", owner: "" },
-        JSON.parse(JSON.stringify(gitAccess))
-      );
-      this.contextForm = Object.assign(
-        {
-          deployType: undefined,
-          code: undefined,
-          buildVersion: "",
-          mainBranch: "",
-          servicePort: undefined,
-        },
-        JSON.parse(JSON.stringify(config.serviceContext || {}))
-      );
-      this.replicas = config.replicas || 1;
-      this.deploymentName = config.appName || "";
-      if (config.envParams && config.envParams.length > 0) {
-        this.envList = config.envParams;
-      }
-      if (config.ports && config.ports.length > 0) {
-        this.portList = config.ports;
-      }
-      if (config.volumes && config.volumes.length > 0) {
-        this.volumeList = config.volumes;
-      }
-      this.selectWay = config.nodeStrategy ? config.nodeStrategy.type : "";
-      this.selectNode = config.nodeStrategy ? config.nodeStrategy.value : "";
-      this.strategy = config.strategy ? config.strategy.type : "";
-      this.getBuildVersions();
     },
     openAppConfig(row) {
       this.appConfigServiceId = row.serviceId;
       this.appConfigServiceName = row.serviceName;
+      this.appConfigServiceRow = row;
       this.appConfigVisible = true;
+    },
+    // 应用配置内保存服务信息后：同步名称与行数据，并刷新列表
+    onServiceSaved(payload) {
+      if (payload) {
+        this.appConfigServiceName =
+          payload.serviceName || this.appConfigServiceName;
+        this.appConfigServiceRow = Object.assign(
+          {},
+          this.appConfigServiceRow || {},
+          payload
+        );
+      }
+      this.refreshList();
     },
     startDelete(row) {
       this.$confirm(`确认删除服务【${row.serviceName}】?`, "提示", {
@@ -1071,30 +1025,12 @@ export default {
           volumes: this.volumeList,
           appName: this.deploymentName,
           replicas: this.replicas,
-          nodeStrategy: {
-            type: this.selectWay,
-            value: this.selectNode,
-          },
           strategy: {
             type: this.strategy,
           },
         };
         this.serviceForm.serviceConfig = config;
         this.saving = true;
-        if (this.isEdit) {
-          serviceApi
-            .updateService(this.serviceForm)
-            .then(() => {
-              this.$notify.success("修改成功！");
-              this.closeDialog();
-              this.getServices(1);
-            })
-            .catch(() => {})
-            .finally(() => {
-              this.saving = false;
-            });
-          return;
-        }
         serviceApi
           .createService(this.serviceForm)
           .then(() => {
