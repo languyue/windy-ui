@@ -89,7 +89,7 @@
             </span>
             <span v-else-if="activeStage != 'dev'" class="stage-hero__policy">
               <i class="el-icon-s-operation"></i>
-              可编排节点 · 不可删除
+              固定一条流水线 · 不可删除
             </span>
           </div>
 
@@ -179,15 +179,6 @@
               >部署记录</el-button
             >
             <el-button
-              v-if="activeStage != 'dev'"
-              plain
-              size="mini"
-              icon="el-icon-s-operation"
-              :disabled="!currentStagePipeline"
-              @click="openPipelineEditor"
-              >编排</el-button
-            >
-            <el-button
               :type="runButtonType"
               size="mini"
               icon="el-icon-video-play"
@@ -234,7 +225,7 @@
                 在服务列表的「应用配置 - 流水线配置」中可以关联多个流水线模版，并管理已关联的流水线
               </template>
               <template v-else>
-                从平台{{ activeMeta.env }}模版初始化本服务专属流水线，初始化后可增删改查节点（流水线不可删除）
+                从平台{{ activeMeta.env }}模版初始化本服务专属流水线，初始化后流水线不可删除
               </template>
             </p>
             <el-button
@@ -320,6 +311,11 @@
                 </div>
               </template>
             </el-table-column>
+            <el-table-column label="执行人" width="110">
+              <template slot-scope="scope">
+                <span class="cell-main">{{ executorText(scope.row) }}</span>
+              </template>
+            </el-table-column>
             <el-table-column label="分支" min-width="180">
               <template slot-scope="scope">
                 <div class="cell-main">{{ scope.row.branch || '-' }}</div>
@@ -327,15 +323,43 @@
             </el-table-column>
             <el-table-column label="提交" min-width="170">
               <template slot-scope="scope">
-                <div class="cell-main">
-                  {{ shortCommit(scope.row.commitId) }}
-                </div>
-                <div class="cell-sub">
-                  {{ scope.row.commitUser || '-' }}
-                  <span v-if="scope.row.commitMessage" class="commit-msg">
-                    · {{ scope.row.commitMessage }}
-                  </span>
-                </div>
+                <template v-if="scope.row.commitId">
+                  <div class="cell-main">
+                    <el-tooltip
+                      placement="top"
+                      effect="dark"
+                      :open-delay="150"
+                    >
+                      <div slot="content" class="commit-tip">
+                        <div class="commit-tip__row">
+                          <span class="commit-tip__label">提交人</span>
+                          <span class="commit-tip__value">{{
+                            scope.row.commitUser || '-'
+                          }}</span>
+                        </div>
+                        <div class="commit-tip__row">
+                          <span class="commit-tip__label">提交描述</span>
+                          <span class="commit-tip__value commit-tip__msg">{{
+                            scope.row.commitMessage || '-'
+                          }}</span>
+                        </div>
+                        <div class="commit-tip__id mono">
+                          {{ scope.row.commitId }}
+                        </div>
+                      </div>
+                      <span class="commit-id mono">{{
+                        shortCommit(scope.row.commitId)
+                      }}</span>
+                    </el-tooltip>
+                  </div>
+                  <div class="cell-sub">
+                    {{ scope.row.commitUser || '-' }}
+                    <span v-if="scope.row.commitMessage" class="commit-msg">
+                      · {{ scope.row.commitMessage }}
+                    </span>
+                  </div>
+                </template>
+                <span v-else class="cell-sub">-</span>
               </template>
             </el-table-column>
             <el-table-column label="制品" min-width="140">
@@ -495,15 +519,40 @@
                 >
               </span>
               <span
-                v-if="detailHistory.commitId"
+                v-if="detailHistory.executorName || detailHistory.executor"
                 class="ed__meta-item"
-                :title="detailCommitTitle"
               >
+                <i class="el-icon-user"></i>
+                <span class="ed__meta-label">执行人</span>
+                <span class="ed__meta-value">{{
+                  executorText(detailHistory)
+                }}</span>
+              </span>
+              <span v-if="detailHistory.commitId" class="ed__meta-item">
                 <i class="el-icon-document"></i>
                 <span class="ed__meta-label">提交</span>
-                <span class="ed__meta-value mono">{{
-                  shortCommit(detailHistory.commitId)
-                }}</span>
+                <el-tooltip placement="top" effect="dark" :open-delay="150">
+                  <div slot="content" class="commit-tip">
+                    <div class="commit-tip__row">
+                      <span class="commit-tip__label">提交人</span>
+                      <span class="commit-tip__value">{{
+                        detailHistory.commitUser || '-'
+                      }}</span>
+                    </div>
+                    <div class="commit-tip__row">
+                      <span class="commit-tip__label">提交描述</span>
+                      <span class="commit-tip__value commit-tip__msg">{{
+                        detailHistory.commitMessage || '-'
+                      }}</span>
+                    </div>
+                    <div class="commit-tip__id mono">
+                      {{ detailHistory.commitId }}
+                    </div>
+                  </div>
+                  <span class="ed__meta-value mono commit-id">{{
+                    shortCommit(detailHistory.commitId)
+                  }}</span>
+                </el-tooltip>
                 <span v-if="detailHistory.commitUser" class="ed__meta-sub">{{
                   detailHistory.commitUser
                 }}</span>
@@ -967,6 +1016,7 @@
         <node-param-panel
           v-if="runParamExpanded"
           :nodes="runParamNodes"
+          :stage="activeStage"
           editable-at="all"
           :service-id="serviceId"
           @inputs-change="onRunNodeInputsChange"
@@ -1341,7 +1391,7 @@
       @created="onPipelineInitialized"
     />
 
-    <!-- 预发 / 生产流水线编排（节点增删改查与参数绑定） -->
+    <!-- PR 发布流水线编排（节点增删改查与参数绑定） -->
     <pipeline-flow-editor
       :visible.sync="pipelineEditorVisible"
       :service-id="serviceId"
@@ -1371,6 +1421,7 @@
       :current-deployment="currentDeployment"
       :can-execute="canExecutePipeline"
       @refresh="onDeploymentActionTriggered"
+      @changed="loadDeployments"
       @open-history="openHistoryFromDeployment"
     />
   </div>
@@ -1958,20 +2009,6 @@ export default {
         '流水线执行'
       )
     },
-    detailCommitTitle() {
-      const history = this.detailHistory || {}
-      let parts = []
-      if (history.commitId) {
-        parts.push(history.commitId)
-      }
-      if (history.commitUser) {
-        parts.push(history.commitUser)
-      }
-      if (history.commitMessage) {
-        parts.push(history.commitMessage)
-      }
-      return parts.join(' · ')
-    },
     detailStartTimeText() {
       const startTime = this.detailHistory && this.detailHistory.startTime
       if (!startTime) {
@@ -2257,6 +2294,12 @@ export default {
         return '-'
       }
       return commitId.substring(0, 8)
+    },
+    executorText(row) {
+      if (!row) {
+        return '-'
+      }
+      return row.executorName || row.executor || '-'
     },
     digestText(digest) {
       return shortDigest(digest)
@@ -2778,7 +2821,7 @@ export default {
     onPipelineInitialized() {
       this.refreshAll()
     },
-    // 预发 / 生产：打开编排抽屉增删改查节点（流水线本身不可删除）
+    // PR 发布：打开编排抽屉增删改查节点（PR 流水线必须同时包含 PR审核与合并PR 节点）
     openPipelineEditor() {
       let pipeline = this.currentStagePipeline
       if (!pipeline || !pipeline.pipelineId) {
@@ -4695,6 +4738,15 @@ export default {
   white-space: nowrap;
   vertical-align: bottom;
 }
+.commit-id {
+  cursor: pointer;
+  border-bottom: 1px dashed var(--wd-border-strong);
+  transition: color 0.15s, border-color 0.15s;
+}
+.commit-id:hover {
+  color: var(--wd-brand-hover);
+  border-bottom-color: var(--wd-brand-hover);
+}
 .pagination {
   padding: 8px 16px 12px;
   text-align: right;
@@ -5473,5 +5525,38 @@ export default {
 .branch-suggest.is-create .branch-suggest__tag {
   background: var(--wd-success-soft);
   color: var(--wd-success);
+}
+/* commit 悬浮提示挂在 body 下，scoped 样式作用不到，单独放全局块 */
+.commit-tip {
+  max-width: 320px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.commit-tip__row {
+  display: flex;
+  gap: 8px;
+}
+.commit-tip__row + .commit-tip__row {
+  margin-top: 2px;
+}
+.commit-tip__label {
+  flex: none;
+  color: var(--wd-text-3);
+}
+.commit-tip__value {
+  min-width: 0;
+  color: var(--wd-text-1);
+  word-break: break-word;
+}
+.commit-tip__msg {
+  white-space: pre-wrap;
+}
+.commit-tip__id {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--wd-border-strong);
+  color: var(--wd-text-3);
+  font-size: 11px;
+  word-break: break-all;
 }
 </style>

@@ -314,18 +314,13 @@ export default {
     removeChange(row) {
       let name = row.changeName || row.changeId
       this.$confirm(
-        `删除变更【${name}】后，若分支未被流水线绑定，关联分支也会一并删除，确认删除？`,
+        `删除变更【${name}】？删除后仅移除变更记录，代码分支会保留。`,
         '删除变更',
         { type: 'warning' }
       )
         .then(() => changeApi.deleteCodeChange(this.serviceId, row.changeId))
-        .then((res) => {
-          let data = (res && res.data) || {}
-          if (data.branchDeleted === false) {
-            this.$notify.success('变更已删除，分支仍被流水线绑定，已保留分支')
-          } else {
-            this.$notify.success('变更已删除')
-          }
+        .then(() => {
+          this.$notify.success('变更已删除，分支已保留')
           // 当前页删空时回退一页，避免停在空页
           if (this.list.length === 1 && this.page > 1) {
             this.page -= 1

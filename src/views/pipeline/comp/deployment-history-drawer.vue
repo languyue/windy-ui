@@ -126,7 +126,7 @@
               <span v-else class="cell-sub">-</span>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="164" fixed="right">
+          <el-table-column label="操作" width="212" fixed="right">
             <template slot-scope="scope">
               <div class="row-actions">
                 <el-button
@@ -142,6 +142,16 @@
                   :disabled="!canRollback(scope.row)"
                   @click="askAction('rollback', scope.row)"
                   >回滚到此版本</el-button
+                >
+                <el-button
+                  type="text"
+                  size="mini"
+                  class="danger-link"
+                  :loading="deletingId === scope.row.deploymentId"
+                  :disabled="!canDelete(scope.row)"
+                  :title="deleteDisabledTip(scope.row)"
+                  @click="removeDeployment(scope.row)"
+                  >删除</el-button
                 >
               </div>
             </template>
@@ -270,6 +280,7 @@ export default {
       confirmRow: {},
       confirmChecked: false,
       submitting: false,
+      deletingId: '',
     }
   },
   computed: {
@@ -503,6 +514,56 @@ export default {
       }
       return String(id).substring(0, 8)
     },
+    canDelete(row) {
+      return (
+        !!row &&
+        !!row.deploymentId &&
+        this.canExecute &&
+        !this.isCurrent(row) &&
+        !this.deletingId
+      )
+    },
+    deleteDisabledTip(row) {
+      if (!this.canExecute) {
+        return '没有流水线操作权限'
+      }
+      if (this.isCurrent(row)) {
+        return '当前生效的部署记录不可删除'
+      }
+      return ''
+    },
+    removeDeployment(row) {
+      if (!this.canDelete(row)) {
+        return
+      }
+      let version = row.artifactVersion || row.artifactId || row.deploymentId
+      this.$confirm(
+        `确认删除部署记录【${version}】？删除后不可恢复，不影响环境中已部署的版本。`,
+        '删除部署记录',
+        {
+          confirmButtonText: '确认删除',
+          cancelButtonText: '取消',
+          type: 'warning',
+        }
+      )
+        .then(() => {
+          this.deletingId = row.deploymentId
+          return artifactApi.deleteDeployment(this.serviceId, row.deploymentId)
+        })
+        .then(() => {
+          this.$notify.success('部署记录已删除')
+          // 当前页删空时回退一页，避免停在空页
+          if (this.list.length === 1 && this.page > 1) {
+            this.page -= 1
+          }
+          this.loadList()
+          this.$emit('changed', row)
+        })
+        .catch(() => {})
+        .finally(() => {
+          this.deletingId = ''
+        })
+    },
     close() {
       this.$emit('update:visible', false)
     },
@@ -630,6 +691,16 @@ export default {
   align-items: center;
   gap: 10px;
   white-space: nowrap;
+}
+.row-actions ::v-deep .el-button {
+  margin-left: 0;
+  padding: 0;
+}
+.danger-link {
+  color: var(--wd-danger) !important;
+}
+.danger-link:hover {
+  color: var(--wd-danger-solid) !important;
 }
 .pagination {
   padding: 10px 0 0;

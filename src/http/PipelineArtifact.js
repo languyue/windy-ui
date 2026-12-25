@@ -78,6 +78,20 @@ export default {
         })
     })
   },
+  // 删除部署记录：DELETE /v1/devops/pipeline/{serviceId}/deployment/{deploymentId}
+  deleteDeployment(serviceId, deploymentId) {
+    return new Promise((resolve, reject) => {
+      let url = `/v1/devops/pipeline/${serviceId}/deployment/${deploymentId}`
+      http
+        .delete(url)
+        .then((res) => {
+          resolve(res)
+        })
+        .catch((e) => {
+          reject(e)
+        })
+    })
+  },
   // 服务各阶段当前部署的制品：GET /v1/devops/pipeline/{serviceId}/deployments?stage=
   getDeployments(serviceId, stage) {
     return new Promise((resolve, reject) => {

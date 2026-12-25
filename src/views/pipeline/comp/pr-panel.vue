@@ -242,18 +242,44 @@
               >在 Git 平台查看 <i class="el-icon-top-right"></i
             ></a>
           </div>
+          <!-- 分支详情：置顶展示源/目标分支与提交信息 -->
+          <div class="pr-detail__branch">
+            <div class="pr-branch-pair">
+              <span class="pr-branch-pair__label">源分支</span>
+              <span
+                class="pr-branch-pair__name mono"
+                :title="detailPr.sourceBranch || ''"
+                >{{ detailPr.sourceBranch || '-' }}</span
+              >
+              <i class="el-icon-right pr-branch-pair__arrow"></i>
+              <span class="pr-branch-pair__label">目标分支</span>
+              <span
+                class="pr-branch-pair__name mono"
+                :title="detailPr.targetBranch || ''"
+                >{{ detailPr.targetBranch || '-' }}</span
+              >
+            </div>
+            <div class="pr-branch-commits">
+              <span class="pr-commit">
+                <span class="pr-commit__label">最新提交</span>
+                <span class="pr-commit__sha mono" :title="detailPr.headSha || ''">{{
+                  shortSha(detailPr.headSha)
+                }}</span>
+              </span>
+              <span class="pr-commit">
+                <span class="pr-commit__label">合并提交</span>
+                <span
+                  class="pr-commit__sha mono"
+                  :title="detailPr.mergeCommitSha || ''"
+                  >{{ shortSha(detailPr.mergeCommitSha) }}</span
+                >
+              </span>
+            </div>
+          </div>
         </div>
 
         <el-alert
-          v-if="detailPr.state === 'OPEN'"
-          type="info"
-          :closable="false"
-          show-icon
-          class="pr-detail__tip"
-          title="PR 审核与 Git 平台 CR 是同一个状态：由 webhook 自动同步，也可点击「同步状态」主动查询。CR 达标后由流水线「合并PR」节点自动合并 PR。"
-        ></el-alert>
-        <el-alert
-          v-else-if="detailPr.state === 'MERGED'"
+          v-if="detailPr.state === 'MERGED'"
           type="success"
           :closable="false"
           show-icon
@@ -261,13 +287,77 @@
           :title="mergedAlertText"
         ></el-alert>
         <el-alert
-          v-else
+          v-else-if="detailPr.state === 'CLOSED'"
           type="warning"
           :closable="false"
           show-icon
           class="pr-detail__tip"
           :title="closedAlertText"
         ></el-alert>
+
+        <!-- CR 审核进度：同步状态 / 驳回 收拢到卡片头部 -->
+        <div class="pr-detail__section pr-cr">
+          <div class="pr-cr__head">
+            <span class="pr-cr__title">CR 审核进度</span>
+            <el-tag size="mini" :type="reviewTagType(detailPr.reviewStatus)">{{
+              reviewText(detailPr.reviewStatus)
+            }}</el-tag>
+            <div class="spacer"></div>
+            <div class="pr-cr__actions">
+              <el-button
+                size="mini"
+                plain
+                icon="el-icon-refresh"
+                :loading="actionKey === 'sync:' + detailPr.prId"
+                :disabled="!!actionKey"
+                @click="onSync(detailPr)"
+                >同步状态</el-button
+              >
+              <el-button
+                v-if="detailPr.state === 'OPEN'"
+                size="mini"
+                type="danger"
+                plain
+                icon="el-icon-close"
+                title="驳回并关闭 PR"
+                :loading="actionKey === 'close:' + detailPr.prId"
+                :disabled="!!actionKey"
+                @click="onClose(detailPr)"
+                >驳回</el-button
+              >
+            </div>
+          </div>
+          <div class="pr-cr__body">
+            <div class="pr-cr__bar">
+              <div
+                class="pr-cr__bar-fill"
+                :class="'is-' + reviewTagType(detailPr.reviewStatus)"
+                :style="{ width: crProgressPercent + '%' }"
+              ></div>
+            </div>
+            <div class="pr-detail__kv">
+              <div class="pr-detail__k">评审要求</div>
+              <div class="pr-detail__v">
+                {{ detailPr.requiredCrCount || 1 }} 人通过 CR（PR 作者不计）
+              </div>
+              <div class="pr-detail__k">当前进度</div>
+              <div class="pr-detail__v">
+                已通过 {{ detailPr.approvedCount || 0 }} /
+                {{ detailPr.requiredCrCount || 1 }} ·
+                {{ reviewText(detailPr.reviewStatus) }}
+              </div>
+              <div class="pr-detail__k">审核人</div>
+              <div class="pr-detail__v">{{ detailApprovers || '-' }}</div>
+            </div>
+            <div v-if="detailPr.state === 'OPEN'" class="pr-cr__hint">
+              <i class="el-icon-info"></i>
+              <span
+                >PR 审核与 Git 平台 CR 是同一个状态：由 webhook 自动同步，也可点击「同步状态」主动查询。CR
+                达标后由流水线「合并PR」节点自动合并 PR。</span
+              >
+            </div>
+          </div>
+        </div>
 
         <!-- PR 发布流水线：按流水线方式展示阶段流程与节点状态 -->
         <div class="pr-detail__section pr-flow">
@@ -296,14 +386,23 @@
               @click="refreshDetailPipeline"
               >刷新</el-button
             >
-            <el-button
-              v-if="detailPr.pipelineHistoryId"
-              type="text"
-              size="mini"
-              icon="el-icon-data-line"
-              @click="openHistory(detailPr)"
-              >执行详情</el-button
+            <span
+              class="pr-flow__detail-wrap"
+              :title="
+                detailPr.pipelineHistoryId
+                  ? ''
+                  : '该 PR 尚未关联 PR 发布流水线执行记录'
+              "
             >
+              <el-button
+                type="text"
+                size="mini"
+                icon="el-icon-data-line"
+                :disabled="!detailPr.pipelineHistoryId"
+                @click="openHistory(detailPr)"
+                >执行详情</el-button
+              >
+            </span>
           </div>
           <div v-loading="detailPipelineLoading" class="pr-flow__body">
             <stage-flow
@@ -354,141 +453,86 @@
           </div>
         </div>
 
-        <div class="pr-detail__section">
-          <div class="pr-detail__section-title">分支信息</div>
-          <div class="pr-detail__kv">
-            <div class="pr-detail__k">源分支</div>
-            <div class="pr-detail__v mono">
-              {{ detailPr.sourceBranch || '-' }}
-            </div>
-            <div class="pr-detail__k">目标分支</div>
-            <div class="pr-detail__v mono">
-              {{ detailPr.targetBranch || '-' }}
-            </div>
-            <div class="pr-detail__k">最新提交</div>
-            <div class="pr-detail__v mono">
-              {{ shortSha(detailPr.headSha) }}
-            </div>
-            <div class="pr-detail__k">合并提交</div>
-            <div class="pr-detail__v mono">
-              {{ shortSha(detailPr.mergeCommitSha) }}
-            </div>
-          </div>
-        </div>
-
-        <div class="pr-detail__section">
-          <div class="pr-detail__section-title">CR 审核进度</div>
-          <div class="pr-detail__kv">
-            <div class="pr-detail__k">评审要求</div>
-            <div class="pr-detail__v">
-              {{ detailPr.requiredCrCount || 1 }} 人通过 CR（PR 作者不计）
-            </div>
-            <div class="pr-detail__k">当前进度</div>
-            <div class="pr-detail__v">
-              已通过 {{ detailPr.approvedCount || 0 }} /
-              {{ detailPr.requiredCrCount || 1 }} ·
-              {{ reviewText(detailPr.reviewStatus) }}
-            </div>
-            <div class="pr-detail__k">审核人</div>
-            <div class="pr-detail__v">{{ detailApprovers || '-' }}</div>
-          </div>
-        </div>
-
-        <div class="pr-detail__section">
-          <div class="pr-detail__section-title">合并后动作</div>
-          <div class="pr-detail__kv">
-            <div class="pr-detail__k">创建 tag</div>
-            <div class="pr-detail__v">
-              {{ detailPr.createTag ? '是' : '否' }}
-              <span v-if="detailPr.tagName" class="mono">
-                · {{ detailPr.tagName }}</span
-              >
-            </div>
-            <div class="pr-detail__k">删除源分支</div>
-            <div class="pr-detail__v">
-              {{ detailPr.deleteSourceBranch ? '是' : '否' }}
-            </div>
-          </div>
-        </div>
-
-        <div class="pr-detail__section">
-          <div class="pr-detail__section-title">PR 描述</div>
-          <pre class="pr-detail__desc">{{
-            detailPr.description || '暂无描述'
-          }}</pre>
-        </div>
-
-        <div class="pr-detail__section">
-          <div class="pr-detail__section-title">流水线与最近动作</div>
-          <div class="pr-detail__kv">
-            <div class="pr-detail__k">PR 发布流水线</div>
-            <div class="pr-detail__v">
-              <span :title="detailPr.pipelineId || ''">{{
-                detailPipelineName || shortId(detailPr.pipelineId)
-              }}</span>
-              <el-button
-                type="text"
-                size="mini"
-                :disabled="!detailPr.pipelineHistoryId"
-                @click="openHistory(detailPr)"
-                >查看执行详情</el-button
-              >
-            </div>
-            <div class="pr-detail__k">最近动作</div>
-            <div class="pr-detail__v">
-              {{ lastActionText(detailPr.lastAction) }}
-              <span v-if="detailPr.lastOperator">
-                · {{ detailPr.lastOperator }}</span
-              >
-              <span v-if="detailPr.lastActionTime">
-                · {{ formatTime(detailPr.lastActionTime) }}</span
-              >
-            </div>
-            <div class="pr-detail__k">动作说明</div>
-            <div class="pr-detail__v">{{ detailPr.lastMessage || '-' }}</div>
-            <div class="pr-detail__k">最近同步</div>
-            <div class="pr-detail__v">
-              {{ formatTime(detailPr.lastSyncTime) || '-' }}
-            </div>
-            <div class="pr-detail__k">创建信息</div>
-            <div class="pr-detail__v">
-              {{ detailPr.createUser || '-' }}
-              <span v-if="detailPr.createTime">
-                · {{ formatTime(detailPr.createTime) }}</span
-              >
-            </div>
-          </div>
-        </div>
-
-        <div class="pr-detail__actions">
-          <el-button
-            size="mini"
-            plain
-            icon="el-icon-refresh"
-            :loading="actionKey === 'sync:' + detailPr.prId"
-            :disabled="!!actionKey"
-            @click="onSync(detailPr)"
-            >同步状态</el-button
+        <!-- 次要信息统一收拢到底部，可折叠展开 -->
+        <div
+          class="pr-detail__section pr-extra"
+          :class="{ 'is-open': extraExpanded }"
+        >
+          <button
+            type="button"
+            class="pr-extra__toggle"
+            :aria-expanded="extraExpanded ? 'true' : 'false'"
+            @click="extraExpanded = !extraExpanded"
           >
-          <el-button
-            v-if="detailPr.state === 'OPEN'"
-            size="mini"
-            type="danger"
-            plain
-            icon="el-icon-close"
-            :loading="actionKey === 'close:' + detailPr.prId"
-            :disabled="!!actionKey"
-            @click="onClose(detailPr)"
-            >驳回（关闭 PR）</el-button
-          >
-          <el-button
-            v-if="detailPr.pipelineHistoryId"
-            size="mini"
-            plain
-            icon="el-icon-data-line"
-            @click="openHistory(detailPr)"
-            >查看执行详情</el-button
-          >
+            <span class="pr-extra__title">更多信息</span>
+            <span class="pr-extra__summary"
+              >合并后动作 · PR 描述 · 流水线动作</span
+            >
+            <i
+              class="pr-extra__arrow"
+              :class="extraExpanded ? 'el-icon-arrow-up' : 'el-icon-arrow-down'"
+            ></i>
+          </button>
+          <div v-show="extraExpanded" class="pr-extra__body">
+            <div class="pr-extra__block">
+              <div class="pr-extra__block-title">合并后动作</div>
+              <div class="pr-detail__kv pr-extra__kv">
+                <div class="pr-detail__k">创建 tag</div>
+                <div class="pr-detail__v">
+                  {{ detailPr.createTag ? '是' : '否' }}
+                  <span v-if="detailPr.tagName" class="mono">
+                    · {{ detailPr.tagName }}</span
+                  >
+                </div>
+                <div class="pr-detail__k">删除源分支</div>
+                <div class="pr-detail__v">
+                  {{ detailPr.deleteSourceBranch ? '是' : '否' }}
+                </div>
+              </div>
+            </div>
+            <div class="pr-extra__block">
+              <div class="pr-extra__block-title">PR 描述</div>
+              <pre class="pr-detail__desc">{{
+                detailPr.description || '暂无描述'
+              }}</pre>
+            </div>
+            <div class="pr-extra__block">
+              <div class="pr-extra__block-title">流水线动作</div>
+              <div class="pr-detail__kv pr-extra__kv">
+                <div class="pr-detail__k">PR 发布流水线</div>
+                <div class="pr-detail__v">
+                  <span :title="detailPr.pipelineId || ''">{{
+                    detailPipelineName || shortId(detailPr.pipelineId)
+                  }}</span>
+                </div>
+                <div class="pr-detail__k">最近动作</div>
+                <div class="pr-detail__v">
+                  {{ lastActionText(detailPr.lastAction) }}
+                  <span v-if="detailPr.lastOperator">
+                    · {{ detailPr.lastOperator }}</span
+                  >
+                  <span v-if="detailPr.lastActionTime">
+                    · {{ formatTime(detailPr.lastActionTime) }}</span
+                  >
+                </div>
+                <div class="pr-detail__k">动作说明</div>
+                <div class="pr-detail__v">
+                  {{ detailPr.lastMessage || '-' }}
+                </div>
+                <div class="pr-detail__k">最近同步</div>
+                <div class="pr-detail__v">
+                  {{ formatTime(detailPr.lastSyncTime) || '-' }}
+                </div>
+                <div class="pr-detail__k">创建信息</div>
+                <div class="pr-detail__v">
+                  {{ detailPr.createUser || '-' }}
+                  <span v-if="detailPr.createTime">
+                    · {{ formatTime(detailPr.createTime) }}</span
+                  >
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </el-drawer>
@@ -610,6 +654,7 @@ export default {
       detailPipelineTimer: null,
       detailActionTypes: {},
       detailActionTypePending: {},
+      extraExpanded: false,
     }
   },
   computed: {
@@ -677,6 +722,16 @@ export default {
         .map((item) => item.trim())
         .filter(Boolean)
       return list.join('、')
+    },
+    crProgressPercent() {
+      let pr = this.detailPr || {}
+      let required = Number(pr.requiredCrCount) || 1
+      let approved = Number(pr.approvedCount) || 0
+      if (required <= 0) {
+        return 0
+      }
+      let percent = Math.round((approved / required) * 100)
+      return Math.max(0, Math.min(100, percent))
     },
     mergedAlertText() {
       let pr = this.detailPr || {}
@@ -890,6 +945,7 @@ export default {
       this.detailPipelineName = ''
       this.detailHistoryStatus = undefined
       this.detailPipelineLoading = false
+      this.extraExpanded = false
       this.detailVisible = true
       this.loadDetailPipeline(true)
     },
@@ -906,6 +962,7 @@ export default {
       this.detailSelectedNodeId = ''
       this.detailPipelineName = ''
       this.detailHistoryStatus = undefined
+      this.extraExpanded = false
     },
     refreshDetailPipeline() {
       if (!this.detailPr) {
@@ -1635,15 +1692,175 @@ export default {
   white-space: pre-wrap;
   word-break: break-word;
 }
-.pr-detail__actions {
+/* 顶部：分支详情 */
+.pr-detail__branch {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--wd-border);
+}
+.pr-branch-pair {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+.pr-branch-pair__label {
+  flex: none;
+  font-size: 11px;
+  color: var(--wd-text-3);
+}
+.pr-branch-pair__name {
+  max-width: 190px;
+  overflow: hidden;
+  padding: 1px 7px;
+  border-radius: var(--wd-radius-xs);
+  font-size: 12px;
+  color: var(--wd-purple);
+  background: var(--wd-purple-soft);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pr-branch-pair__arrow {
+  font-size: 12px;
+  color: var(--wd-text-3);
+}
+.pr-branch-commits {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-left: auto;
+}
+.pr-commit {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+}
+.pr-commit__label {
+  font-size: 11px;
+  color: var(--wd-text-3);
+}
+.pr-commit__sha {
+  color: var(--wd-text-2);
+}
+/* CR 审核进度 */
+.pr-cr__head {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 14px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--wd-border);
+  background: var(--wd-surface-2);
 }
-.pr-detail__actions ::v-deep .el-button {
+.pr-cr__title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--wd-text-1);
+}
+.pr-cr__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pr-cr__actions ::v-deep .el-button {
   margin-left: 0;
+}
+.pr-cr__bar {
+  height: 6px;
+  margin: 12px 14px 2px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--wd-surface-3);
+}
+.pr-cr__bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--wd-purple);
+  transition: width 0.25s ease;
+}
+.pr-cr__bar-fill.is-success {
+  background: var(--wd-success);
+}
+.pr-cr__bar-fill.is-warning {
+  background: var(--wd-warning);
+}
+.pr-cr__bar-fill.is-danger {
+  background: var(--wd-danger);
+}
+.pr-cr__bar-fill.is-info {
+  background: var(--wd-info);
+}
+.pr-cr__hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0 14px 10px;
+  padding: 8px 10px;
+  border-radius: var(--wd-radius-sm);
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--wd-text-3);
+  background: var(--wd-overlay);
+}
+.pr-cr__hint i {
+  margin-top: 2px;
+}
+/* 底部可折叠：更多信息 */
+.pr-extra__toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 14px;
+  border: 0;
+  background: var(--wd-surface-2);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.pr-extra__toggle:hover {
+  background: var(--wd-surface-3);
+}
+.pr-extra__title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--wd-text-1);
+}
+.pr-extra__summary {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 11px;
+  color: var(--wd-text-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pr-extra__arrow {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--wd-text-3);
+}
+.pr-extra__body {
+  padding: 2px 0 6px;
+}
+.pr-extra__block + .pr-extra__block {
+  border-top: 1px dashed var(--wd-border);
+}
+.pr-extra__block-title {
+  padding: 10px 14px 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--wd-text-2);
+}
+.pr-extra__kv {
+  padding-top: 0;
 }
 /* PR 发布流水线区块 */
 .pr-flow__head {
@@ -1674,6 +1891,10 @@ export default {
   gap: 4px;
   font-size: 12px;
   color: var(--wd-purple);
+}
+.pr-flow__detail-wrap {
+  display: inline-flex;
+  align-items: center;
 }
 .pr-flow__body {
   padding: 12px 14px;
