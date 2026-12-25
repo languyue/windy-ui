@@ -32,7 +32,8 @@
     <div class="access-body">
       <group v-if="activeTab === 'group'" />
       <role v-else-if="activeTab === 'role'" />
-      <resource v-else />
+      <resource v-else-if="activeTab === 'resource'" />
+      <api-token v-else />
     </div>
 
     <!-- 忘记密码找回申请 -->
@@ -163,6 +164,7 @@ import pageHeader from '../../components/page-header.vue'
 import group from './group.vue'
 import role from './role.vue'
 import resource from './resource.vue'
+import apiToken from './api-token.vue'
 import userApi from '../../http/User'
 export default {
   components: {
@@ -170,6 +172,7 @@ export default {
     group,
     resource,
     role,
+    apiToken,
   },
   data() {
     return {
@@ -198,6 +201,12 @@ export default {
           label: '资源管理',
           desc: '菜单与接口资源',
           icon: 'el-icon-menu',
+        },
+        {
+          name: 'token',
+          label: 'API 令牌',
+          desc: '全员令牌治理',
+          icon: 'el-icon-key',
         },
       ],
     }

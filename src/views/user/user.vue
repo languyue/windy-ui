@@ -293,7 +293,7 @@
             <div>
               <h3 class="content-card__title">API Token</h3>
               <p class="content-card__desc">
-                API Token 用于以你的身份调用 Windy 接口，明文只在创建时展示一次
+                API Token 用于以你的身份调用 Windy 接口，明文只在创建时展示一次；正在使用中的令牌需先吊销后再删除
               </p>
             </div>
             <el-button
@@ -393,6 +393,14 @@
                       @click="revokeToken(scope.row)"
                       >吊销</el-button
                     >
+                    <el-button
+                      v-else
+                      type="text"
+                      size="mini"
+                      class="token-revoke"
+                      @click="deleteToken(scope.row)"
+                      >删除</el-button
+                    >
                   </template>
                 </el-table-column>
                 <template slot="empty">
@@ -473,8 +481,39 @@
             <el-radio :label="1">跟随我的权限</el-radio>
           </el-radio-group>
         </el-form-item>
+        <el-form-item label="允许方法">
+          <el-checkbox-group
+            v-model="tokenForm.scopeOperates"
+            class="token-operates"
+          >
+            <el-checkbox
+              v-for="method in operateOptions"
+              :key="method"
+              :label="method"
+              border
+              size="mini"
+              >{{ method }}</el-checkbox
+            >
+          </el-checkbox-group>
+          <span class="token-tip token-tip--block">
+            不勾选表示不限制 HTTP 方法；勾选后仅放行所选方法，HEAD 视为 GET 的等价读取
+          </span>
+        </el-form-item>
         <el-form-item :label="isResourceScope ? '指定资源' : '我的资源'">
           <div class="res-picker">
+            <div v-if="isResourceScope" class="token-template">
+              <span class="token-template__label">快捷模板</span>
+              <button
+                v-for="template in tokenTemplates"
+                :key="template.key"
+                type="button"
+                class="token-template__item"
+                :title="template.desc"
+                @click="applyTokenTemplate(template)"
+              >
+                {{ template.label }}
+              </button>
+            </div>
             <div class="res-picker__toolbar">
               <el-input
                 v-model="resourceKeyword"
@@ -488,7 +527,7 @@
                 已选 <b>{{ selectedResourceIds.length }}</b> 项
               </span>
               <span v-else class="res-picker__summary">
-                共 <b>{{ resources.length }}</b> 项，全部可访问
+                共 <b>{{ usableResources.length }}</b> 项，全部可访问
               </span>
               <button
                 v-if="isResourceScope && selectedResourceIds.length"
@@ -651,7 +690,7 @@
               </div>
             </template>
             <p v-if="isResourceScope" class="token-tip token-tip--block">
-              仅可选择当前账号已有权限的资源；系统内置接口由代码权限点自动同步，手动配置资源由管理员在资源管理中维护
+              仅可选择当前账号已有权限的接口资源，菜单与通配资源不参与 API Token 授权；系统内置权限点由代码自动同步，手动配置资源由管理员在资源管理中维护
             </p>
             <p v-else class="token-tip token-tip--block">
               跟随我的权限：令牌可访问你当前拥有的全部资源，如需缩小范围请切换为「指定资源」
@@ -778,6 +817,7 @@ export default {
       resourceLoading: false,
       userResourcesLoaded: false,
       resourceKeyword: '',
+      operateOptions: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'],
       showTokenDialog: false,
       tokenForm: {},
       showTokenResult: false,
@@ -792,16 +832,52 @@ export default {
       return this.userForm.userName.substring(0, 1)
     },
     builtInResources() {
-      return this.resources
+      return this.usableResources
         .filter((resource) => this.isBuiltInResource(resource))
         .slice()
         .sort((a, b) => this.compareResource(a, b))
     },
     customResources() {
-      return this.resources
+      return this.usableResources
         .filter((resource) => !this.isBuiltInResource(resource))
         .slice()
         .sort((a, b) => this.compareResource(a, b))
+    },
+    usableResources() {
+      return this.resources.filter((resource) => this.isApiGrantable(resource))
+    },
+    tokenTemplates() {
+      return [
+        {
+          key: 'readonly',
+          label: '只读查询',
+          desc: '勾选所有只读权限点与只读接口，仅允许 GET/HEAD',
+          operates: ['GET', 'HEAD'],
+          match: (resource) =>
+            /:read$/.test(resource.content || '') ||
+            String(resource.operate || '').toUpperCase() === 'GET',
+        },
+        {
+          key: 'pipeline',
+          label: '流水线执行',
+          desc: '勾选流水线管理与执行所需权限点，允许读取、创建与更新',
+          operates: ['GET', 'HEAD', 'POST', 'PUT'],
+          match: (resource) =>
+            /^pipeline:/.test(resource.content || '') ||
+            resource.content === 'service:read' ||
+            resource.content === 'env:read',
+        },
+        {
+          key: 'env',
+          label: '环境管理',
+          desc: '勾选环境与变量维护权限点及只读依赖，允许读取、创建、更新与删除',
+          operates: ['GET', 'HEAD', 'POST', 'PUT', 'DELETE'],
+          match: (resource) =>
+            /^env:/.test(resource.content || '') ||
+            resource.content === 'service:read' ||
+            resource.content === 'pipeline:read',
+        },
+      ]
     },
     filteredBuiltInResources() {
       return this.filterResources(this.builtInResources)
@@ -885,6 +961,7 @@ export default {
         tokenName: '',
         scopeType: 2,
         resourceIds: [],
+        scopeOperates: [],
         expireDays,
         expireDate: this.addDays(this.startOfToday(), expireDays),
       }
@@ -912,7 +989,7 @@ export default {
           scopeType: this.tokenForm.scopeType,
           resourceIds:
             this.tokenForm.scopeType == 2 ? this.tokenForm.resourceIds : [],
-          scopeOperates: [],
+          scopeOperates: (this.tokenForm.scopeOperates || []).slice(),
           expireDays: this.tokenForm.expireDays,
         })
         .then((res) => {
@@ -942,6 +1019,22 @@ export default {
         })
       })
     },
+    deleteToken(token) {
+      if (token.status == 1) {
+        this.$notify.warning('正在使用中的 Token 不能直接删除，请先吊销')
+        return
+      }
+      this.$confirm('删除后记录无法恢复，是否继续？', '删除 API Token 记录', {
+        type: 'warning',
+      })
+        .then(() => {
+          tokenApi.deleteToken(token.tokenId).then(() => {
+            this.$notify.success('已删除')
+            this.loadTokens()
+          })
+        })
+        .catch(() => {})
+    },
     tokenScopeNames(token) {
       return (token.resourceIds || []).map((resourceId) => {
         const resource = this.resources.find(
@@ -957,6 +1050,17 @@ export default {
     isBuiltInResource(resource) {
       // 系统内置接口权限点资源由 PermissionPointResourceSyncer 同步生成，resourceId 固定以 perm: 开头
       return (resource.resourceId || '').indexOf('perm:') === 0
+    },
+    isApiGrantable(resource) {
+      if (!resource) {
+        return false
+      }
+      // 菜单资源不参与接口鉴权；通配资源会把整站接口一次放权，均不允许指定给 API Token
+      if (Number(resource.resourceType) === 2) {
+        return false
+      }
+      const content = resource.content || ''
+      return content !== '/**' && content !== '/*'
     },
     compareResource(a, b) {
       const aType = a.resourceType || 0
@@ -1025,6 +1129,19 @@ export default {
     },
     clearResourceSelection() {
       this.tokenForm.resourceIds = []
+    },
+    applyTokenTemplate(template) {
+      if (!this.tokenForm || !template) {
+        return
+      }
+      this.tokenForm.scopeType = 2
+      this.tokenForm.resourceIds = this.usableResources
+        .filter((resource) => template.match(resource))
+        .map((resource) => resource.resourceId)
+      this.tokenForm.scopeOperates = template.operates.slice()
+      if (!this.tokenForm.resourceIds.length) {
+        this.$notify.warning('当前账号没有匹配该模板的资源')
+      }
     },
     startOfToday() {
       const now = new Date()
@@ -1200,23 +1317,16 @@ export default {
         this.isEdit = false
         return
       }
-      // 修改用户资料属于敏感操作，需要二次确认登录密码
-      this.$prompt('修改用户资料属于敏感操作，请输入当前登录密码确认', '二次确认', {
-        inputType: 'password',
-        inputPlaceholder: '当前登录密码',
-        confirmButtonText: '确认修改',
-        cancelButtonText: '取消',
-        closeOnClickModal: false,
-      })
-        .then(({ value }) => {
-          return userApi.updateUser(this.userForm, value).then((res) => {
-            if (res.data) {
-              this.$notify.success('修改成功')
-              this.isEdit = false
-            } else {
-              this.userForm.nickName = this.oldName
-            }
-          })
+      // 修改昵称无需二次确认登录密码
+      userApi
+        .updateUser(this.userForm)
+        .then((res) => {
+          if (res.data) {
+            this.$notify.success('修改成功')
+            this.isEdit = false
+          } else {
+            this.userForm.nickName = this.oldName
+          }
         })
         .catch(() => {
           this.userForm.nickName = this.oldName
@@ -1813,6 +1923,59 @@ export default {
 }
 
 /* --------------------------------------------------- 指定资源平铺选择 */
+.token-template {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.token-template__label {
+  font-size: 12px;
+  color: var(--wd-text-3);
+}
+
+.token-template__item {
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid var(--wd-border);
+  border-radius: 12px;
+  background: var(--wd-overlay);
+  color: var(--wd-text-2);
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 22px;
+  cursor: pointer;
+  transition: border-color 0.16s ease, color 0.16s ease, background 0.16s ease;
+
+  &:hover {
+    border-color: var(--wd-brand-ring);
+    background: var(--wd-brand-soft);
+    color: var(--wd-brand-hover);
+  }
+}
+
+.token-operates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+
+  .el-checkbox {
+    margin-right: 0;
+  }
+
+  .el-checkbox.is-bordered.el-checkbox--mini {
+    height: 26px;
+    padding: 0 10px;
+    line-height: 24px;
+  }
+
+  .el-checkbox__label {
+    font-family: var(--wd-font-mono);
+    font-size: 12px;
+  }
+}
+
 .res-picker {
   display: flex;
   flex-direction: column;
