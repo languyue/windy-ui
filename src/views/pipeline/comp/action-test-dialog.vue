@@ -29,7 +29,7 @@
         type="info"
         :closable="false"
         show-icon
-        title="测试由 Windy 服务端加载调用环境变量并真实发起请求；若配置了状态查询轮询，会按持续轮询条件判断是否继续查询，直到条件不成立或轮询超时，并展示查询请求与响应，敏感凭据在结果中统一脱敏。"
+        title="测试由 Windy 服务端加载调用环境变量并真实发起请求；若配置了状态查询轮询，会按持续轮询条件判断是否继续查询：命中保持 RUNNING 继续轮询，未命中结束轮询（开启等待数据就绪时，判定字段缺失或为 null 也继续轮询），超过超时时间判定超时，并展示查询请求与响应，敏感凭据在结果中统一脱敏。"
       ></el-alert>
       <el-alert
         v-else
@@ -96,13 +96,17 @@
                 <div class="poll-summary__meta">
                   <span>持续轮询条件：<code>{{ pollConditionText }}</code></span>
                   <span>复用鉴权：{{ pollReuseAuth ? '是' : '否' }}</span>
+                  <span>等待数据就绪：{{ pollWaitForReady ? '是' : '否' }}</span>
                   <span>
                     间隔 {{ pollIntervalSec }}s · 超时 {{ pollTimeoutSec }}s ·
                     {{ pollBackoffLabel }}
                   </span>
                 </div>
                 <div class="poll-summary__hint">
-                  触发请求通过后，测试会按持续轮询条件循环查询：条件成立继续保持 RUNNING 并等待下一次查询，条件不成立时结束轮询，超过超时时间则判定轮询超时
+                  触发请求通过后，测试会按持续轮询条件循环查询：条件命中（成立）继续保持 RUNNING 并等待下一次查询，未命中时结束轮询，超过超时时间则判定轮询超时
+                </div>
+                <div v-if="pollWaitForReady" class="poll-summary__hint">
+                  已开启等待数据就绪：查询响应为 2xx 但判定字段缺失或为 null 时视为未就绪，继续轮询直到取到值或超时
                 </div>
               </div>
               <span v-else>未配置状态查询轮询</span>
@@ -205,39 +209,305 @@
                 <div v-if="steps.length" class="io-block process-block">
                   <div class="io-head">
                     <span class="io-title">执行步骤</span>
-                    <span class="io-count">共 {{ steps.length }} 步</span>
+                    <span class="io-count">共 {{ processStepTotal }} 步</span>
                   </div>
                   <div class="step-list">
-              <div
-                v-for="(step, index) in steps"
-                :key="index"
-                class="step-item"
-                :class="step.success === false ? 'is-fail' : 'is-pass'"
-              >
-                <span class="step-dot">
-                  <i
-                    :class="
-                      step.success === false ? 'el-icon-close' : 'el-icon-check'
-                    "
-                  ></i>
-                </span>
-                <div class="step-main">
-                  <div class="step-head">
-                    <span class="step-name">{{ step.name }}</span>
-                    <span
-                      v-if="
-                        step.durationMs !== null &&
-                        step.durationMs !== undefined
-                      "
-                      class="step-duration"
-                      >{{ step.durationMs }} ms</span
+                    <div
+                      v-for="view in stepViews"
+                      :key="'step-' + view.index"
+                      class="step-item"
+                      :class="[
+                        view.step.success === false ? 'is-fail' : 'is-pass',
+                        { 'is-foldable': view.extract },
+                      ]"
                     >
-                  </div>
-                  <div v-if="step.detail" class="step-detail">
-                    {{ step.detail }}
-                  </div>
-                </div>
-              </div>
+                      <span class="step-dot">
+                        <i
+                          :class="
+                            view.step.success === false
+                              ? 'el-icon-close'
+                              : 'el-icon-check'
+                          "
+                        ></i>
+                      </span>
+                      <div class="step-main">
+                        <div
+                          class="step-head"
+                          :class="{ 'is-toggle': view.extract }"
+                          @click="onStepHeadClick(view)"
+                        >
+                          <span class="step-name">{{ view.step.name }}</span>
+                          <span class="step-head-right">
+                            <span
+                              v-if="
+                                view.step.durationMs !== null &&
+                                view.step.durationMs !== undefined
+                              "
+                              class="step-duration"
+                              >{{ view.step.durationMs }} ms</span
+                            >
+                            <span v-if="view.extract" class="step-fold-toggle">
+                              <i
+                                class="step-fold-arrow"
+                                :class="
+                                  isExtractExpanded(view.index)
+                                    ? 'el-icon-arrow-up'
+                                    : 'el-icon-arrow-down'
+                                "
+                              ></i>
+                              {{ extractFoldLabel(view) }}
+                            </span>
+                          </span>
+                        </div>
+                        <div v-if="view.step.detail" class="step-detail">
+                          {{ view.step.detail }}
+                        </div>
+                        <div
+                          v-if="view.extract && isExtractExpanded(view.index)"
+                          class="step-fold-body"
+                        >
+                          <div class="fold-note">
+                            <i class="el-icon-info"></i>
+                            <span v-if="view.extractInfo.hasResponse">
+                              按「响应提取」配置逐条解析提取对象与值：统一从{{ view.extractInfo.responseMeta }}解析；路径规则与后端一致（如
+                              <code>data.taskId</code>、
+                              <code>data.items[0].id</code>），仅非 null
+                              值会写入上下文变量，响应中敏感凭据已脱敏。
+                            </span>
+                            <span v-else>
+                              未获取到触发器响应，无法推算提取结果
+                            </span>
+                          </div>
+                          <template v-if="view.extractInfo.items.length">
+                            <div
+                              v-for="(item, i) in view.extractInfo.items"
+                              :key="i"
+                              class="extract-item"
+                              :class="item.found ? 'is-found' : 'is-miss'"
+                            >
+                              <div class="extract-line">
+                                <span class="extract-name">{{ item.name }}</span>
+                                <span class="extract-arrow">←</span>
+                                <code class="extract-path">{{ item.path }}</code>
+                                <span
+                                  class="extract-state"
+                                  :class="item.found ? 'is-ok' : 'is-miss'"
+                                >
+                                  <i
+                                    :class="
+                                      item.found
+                                        ? 'el-icon-check'
+                                        : 'el-icon-close'
+                                    "
+                                  ></i>
+                                  {{ item.found ? '已提取' : '未提取到' }}
+                                </span>
+                              </div>
+                              <div class="extract-value">
+                                <span class="extract-value__label">提取值</span>
+                                <code
+                                  v-if="item.found"
+                                  class="extract-value__text"
+                                  >{{ item.valueText }}</code
+                                >
+                                <span
+                                  v-else-if="!view.extractInfo.hasResponse"
+                                  class="extract-value__empty"
+                                >
+                                  未获取到触发器响应，无法推算提取值
+                                </span>
+                                <span
+                                  v-else-if="!view.extractInfo.sourceParsed"
+                                  class="extract-value__empty"
+                                >
+                                  触发器响应不是合法 JSON
+                                  对象（可能已截断），无法按路径解析
+                                </span>
+                                <span v-else class="extract-value__empty">
+                                  路径不存在或值为 null，未写入上下文变量
+                                </span>
+                              </div>
+                              <div v-if="item.desc" class="extract-desc">
+                                {{ item.desc }}
+                              </div>
+                            </div>
+                          </template>
+                          <div v-else class="fold-empty">
+                            未配置响应提取规则，无法展示提取对象与值
+                          </div>
+                          <div
+                            v-if="view.extractInfo.responses.length"
+                            class="fold-resp"
+                          >
+                            <div
+                              v-for="(resp, r) in view.extractInfo.responses"
+                              :key="r"
+                              class="fold-resp__item"
+                            >
+                              <div class="fold-resp__head">
+                                <span class="fold-resp__title"
+                                  >{{ resp.label }}完整响应</span
+                                >
+                                <span
+                                  class="status-chip"
+                                  :class="resp.ok ? 'is-ok' : 'is-bad'"
+                                >
+                                  HTTP {{ resp.status }} {{ resp.statusText }}
+                                </span>
+                                <el-button
+                                  type="text"
+                                  size="mini"
+                                  class="io-copy"
+                                  @click="copyText(resp.copyText)"
+                                  >复制</el-button
+                                >
+                              </div>
+                              <pre class="code-block fold-resp__body">{{
+                                resp.bodyText
+                              }}</pre>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div
+                      v-if="hasAssertStep"
+                      class="step-item step-assert"
+                      :class="assertStepClass"
+                    >
+                      <span class="step-dot">
+                        <i :class="assertStepIcon"></i>
+                      </span>
+                      <div class="step-main">
+                        <div
+                          class="step-head is-toggle"
+                          @click="assertionsExpanded = !assertionsExpanded"
+                        >
+                          <span class="step-name">结果断言</span>
+                          <span class="step-head-right">
+                            <span class="assert-chip" :class="assertChipClass">{{
+                              assertChipText
+                            }}</span>
+                            <span class="step-fold-toggle">
+                              <i
+                                class="step-fold-arrow"
+                                :class="
+                                  assertionsExpanded
+                                    ? 'el-icon-arrow-up'
+                                    : 'el-icon-arrow-down'
+                                "
+                              ></i>
+                              {{ assertionsExpanded ? '收起判断逻辑' : '展开判断逻辑' }}
+                            </span>
+                          </span>
+                        </div>
+                        <div class="step-detail">{{ assertSummaryDetail }}</div>
+                        <div v-if="assertionsExpanded" class="step-fold-body">
+                          <div class="fold-note">
+                            <i class="el-icon-info"></i>
+                            <span v-if="assertResponseInfo.hasResponse">
+                              按「结果断言」配置对{{ assertResponseInfo.meta }}推算判断结果；连接测试以接口响应状态与轮询终态判定通过，运行时需全部断言满足才判定节点成功。
+                            </span>
+                            <span v-else>
+                              本次测试未返回响应数据，无法按断言规则推算判断结果；运行时需全部断言满足才判定节点成功。
+                            </span>
+                          </div>
+                          <template v-if="assertionViews.length">
+                            <div
+                              v-for="(item, i) in assertionViews"
+                              :key="i"
+                              class="assert-mini"
+                              :class="
+                                item.passed === null
+                                  ? 'is-neutral'
+                                  : item.passed
+                                  ? 'is-pass'
+                                  : 'is-fail'
+                              "
+                            >
+                              <div class="assert-mini__head">
+                                <span class="assert-mini__icon">
+                                  <i
+                                    :class="
+                                      item.passed === null
+                                        ? 'el-icon-minus'
+                                        : item.passed
+                                        ? 'el-icon-check'
+                                        : 'el-icon-close'
+                                    "
+                                  ></i>
+                                </span>
+                                <span class="assert-mini__key">{{ item.key }}</span>
+                                <span
+                                  v-if="item.description"
+                                  class="assert-mini__desc"
+                                  >{{ item.description }}</span
+                                >
+                                <span class="assert-mini__op">{{
+                                  item.operatorLabel
+                                }}</span>
+                              </div>
+                              <div class="assert-mini__logic">
+                                <span class="assert-mini__label">判断逻辑</span>
+                                <span>{{ item.logic }}</span>
+                              </div>
+                              <div class="assert-mini__values">
+                                <span
+                                  >实际值：<code>{{ item.actualText }}</code></span
+                                >
+                                <span v-if="item.showExpected"
+                                  >期望值：<code>{{ item.expected }}</code></span
+                                >
+                                <span class="assert-mini__verdict">{{
+                                  item.verdictText
+                                }}</span>
+                              </div>
+                              <div
+                                v-if="item.passed === false && item.message"
+                                class="assert-mini__msg"
+                              >
+                                {{ item.message }}
+                              </div>
+                            </div>
+                          </template>
+                          <div v-else class="fold-empty">
+                            未配置结果断言，连接测试仅校验 HTTP 状态与轮询终态
+                          </div>
+                          <div
+                            v-if="assertResponseInfo.hasResponse"
+                            class="fold-resp"
+                          >
+                            <div class="fold-resp__item">
+                              <div class="fold-resp__head">
+                                <span class="fold-resp__title"
+                                  >{{ assertResponseInfo.label }}完整响应</span
+                                >
+                                <span
+                                  class="status-chip"
+                                  :class="
+                                    assertResponseInfo.ok ? 'is-ok' : 'is-bad'
+                                  "
+                                >
+                                  HTTP {{ assertResponseInfo.status }}
+                                  {{ assertResponseInfo.statusText }}
+                                </span>
+                                <el-button
+                                  type="text"
+                                  size="mini"
+                                  class="io-copy"
+                                  @click="copyText(assertResponseInfo.copyText)"
+                                  >复制</el-button
+                                >
+                              </div>
+                              <pre class="code-block fold-resp__body">{{
+                                assertResponseInfo.bodyText
+                              }}</pre>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
                   </div>
                 </div>
                 <div v-else class="empty-text process-empty">暂无过程步骤</div>
@@ -290,6 +560,18 @@
                           >
                           <span
                             >实际：<code>{{ displayValue(item.actual) }}</code></span
+                          >
+                        </div>
+                        <div class="assert-logic">
+                          <span class="assert-logic__label">判断逻辑</span>
+                          <span
+                            >{{ assertionLogicText(item.operator, item.expected) }}
+                            →
+                            {{
+                              item.passed
+                                ? '满足条件，判定通过'
+                                : '不满足条件，判定失败'
+                            }}</span
                           >
                         </div>
                         <div
@@ -467,6 +749,7 @@
               <div class="poll-condition">
                 <span>持续轮询条件：<code>{{ pollResultConditionText }}</code></span>
                 <span>本次查询值：<code>{{ pollActualValueText }}</code></span>
+                <span v-if="pollDataNotReady">数据就绪：<code>未就绪</code></span>
                 <span v-if="pollAttempts">轮询次数：<code>{{ pollAttempts }}</code></span>
                 <span v-if="pollDecisionLabel" class="poll-decision" :class="pollDecisionClass">
                   轮询判定：<code>{{ pollDecisionLabel }}</code>
@@ -498,7 +781,7 @@
     <div slot="footer" class="test-footer">
       <span class="footer-hint">
         <span v-if="serverMode"
-          >由服务端加载调用环境变量并真实发起请求；若配置了状态查询轮询，会按持续轮询条件循环查询直到条件不成立或超时，敏感凭据在结果中统一脱敏</span
+          >由服务端加载调用环境变量并真实发起请求；若配置了状态查询轮询，会按持续轮询条件循环查询（命中继续、未命中结束，开启等待数据就绪时字段缺失或为 null 也继续轮询）直到结束或超时，敏感凭据在结果中统一脱敏</span
         >
         <span v-else-if="formConfig.queryUrl"
           >已配置状态查询（{{ queryMethod }}）：真实运行会按查询配置轮询地址，本次测试仅校验触发请求与当前响应</span
@@ -527,6 +810,9 @@ import {
   normalizeHttpConfig,
   runActionTest,
   isNotBlank,
+  evaluateAssertions,
+  assertionOperatorLabel,
+  extractJsonPath,
 } from '../../../lib/action-test'
 import ActionApi from '../../../http/PipelineAction'
 
@@ -559,6 +845,53 @@ function emptyServerResult(message) {
     responseDetail: null,
     steps: [],
     poll: null,
+  }
+}
+
+/**
+ * 与后端 ActionTestService.parseResponseMap 保持一致：
+ * 空响应返回空对象，非 JSON 对象时包装为 { raw: body }
+ */
+function parseResponseMap(body) {
+  if (body === null || body === undefined) {
+    return {}
+  }
+  if (typeof body === 'string') {
+    const text = body.trim()
+    if (!text) {
+      return {}
+    }
+    try {
+      const parsed = JSON.parse(text)
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+        ? parsed
+        : { raw: body }
+    } catch (e) {
+      return { raw: body }
+    }
+  }
+  if (typeof body === 'object' && !Array.isArray(body)) {
+    return body
+  }
+  return { raw: body }
+}
+
+function isJsonObjectBody(body) {
+  if (body === null || body === undefined) {
+    return false
+  }
+  if (typeof body === 'object') {
+    return !Array.isArray(body)
+  }
+  const text = String(body).trim()
+  if (!text) {
+    return false
+  }
+  try {
+    const parsed = JSON.parse(text)
+    return !!parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+  } catch (e) {
+    return false
   }
 }
 
@@ -603,6 +936,8 @@ export default {
       loading: false,
       result: null,
       activeResultTab: 'process',
+      expandedExtractSteps: [],
+      assertionsExpanded: false,
     }
   },
   computed: {
@@ -720,6 +1055,17 @@ export default {
     pollBackoffLabel() {
       return this.pollBackoff === 'exponential' ? '指数退避' : '固定间隔'
     },
+    pollWaitForReady() {
+      return !!(this.pollConfig && this.pollConfig.waitForReady)
+    },
+    pollDataNotReady() {
+      const info = this.pollTestInfo
+      return !!(
+        info &&
+        info.waitForReady &&
+        (info.actualValue === null || info.actualValue === undefined)
+      )
+    },
     pollTestInfo() {
       return (this.result && this.result.poll) || null
     },
@@ -735,6 +1081,12 @@ export default {
         CONTINUE: '继续轮询',
         STOP: '结束轮询',
         TIMEOUT: '轮询超时',
+      }
+      if (this.pollDataNotReady && this.pollDecision === 'CONTINUE') {
+        return '继续轮询（等待数据就绪）'
+      }
+      if (this.pollDataNotReady && this.pollDecision === 'TIMEOUT') {
+        return '轮询超时（数据未就绪）'
       }
       return labels[this.pollDecision] || ''
     },
@@ -868,12 +1220,179 @@ export default {
       const result = this.result
       return (result && Array.isArray(result.steps) && result.steps) || []
     },
+    extractRules() {
+      const list = (this.definition && this.definition.extracts) || []
+      return list
+        .filter((item) => item && isNotBlank(item.name) && isNotBlank(item.path))
+        .map((item) => ({
+          name: String(item.name).trim(),
+          path: String(item.path).trim(),
+          source: item.source === 'poll' ? 'poll' : 'trigger',
+          desc: item.desc || '',
+        }))
+    },
+    stepViews() {
+      return this.steps.map((step, index) => {
+        const extract = this.isExtractStep(step)
+        return {
+          step,
+          index,
+          extract,
+          extractInfo: extract ? this.buildExtractStepInfo() : null,
+        }
+      })
+    },
+    hasAssertStep() {
+      return this.resultMode === 'server' && this.steps.length > 0
+    },
+    processStepTotal() {
+      return this.steps.length + (this.hasAssertStep ? 1 : 0)
+    },
+    assertionRules() {
+      const list = (this.definition && this.definition.assertions) || []
+      return list
+        .filter((item) => item && isNotBlank(item.compareKey))
+        .map((item) => ({
+          compareKey: String(item.compareKey).trim(),
+          description: item.description || '',
+          valueType: item.valueType || 'String',
+          operator: item.operator || 'equal',
+          value:
+            item.value === undefined || item.value === null
+              ? ''
+              : String(item.value),
+          showCompare: item.showCompare !== false,
+        }))
+    },
+    assertResponseInfo() {
+      const pollResponse = this.pollResponseDisplay
+      const response = pollResponse || this.displayResponse
+      if (!response) {
+        return {
+          hasResponse: false,
+          source: '',
+          label: '测试响应',
+          meta: '测试响应（无响应数据）',
+          map: null,
+          status: null,
+          statusText: '',
+          ok: false,
+          bodyText: '',
+          copyText: '',
+        }
+      }
+      const source = pollResponse ? 'poll' : 'trigger'
+      const label = source === 'poll' ? '查询响应（最后一次轮询）' : '触发器响应'
+      const statusText = response.statusText ? ' ' + response.statusText : ''
+      return {
+        hasResponse: true,
+        source,
+        label,
+        meta: label + '（HTTP ' + response.status + statusText + '）',
+        map: parseResponseMap(response.body),
+        status: response.status,
+        statusText: response.statusText || '',
+        ok: response.ok,
+        bodyText: this.responseBodyTextOf(response),
+        copyText: this.responseCopyTextOf(response),
+      }
+    },
+    assertionViews() {
+      const rules = this.assertionRules
+      if (!rules.length) {
+        return []
+      }
+      const info = this.assertResponseInfo
+      if (!info.hasResponse) {
+        return rules.map((rule) => {
+          const operator = String(rule.operator || 'equal')
+            .trim()
+            .toLowerCase()
+          return {
+            key: rule.compareKey,
+            description: rule.description,
+            operator,
+            operatorLabel: assertionOperatorLabel(
+              rule.operator,
+              rule.valueType
+            ),
+            expected: rule.value,
+            showExpected: operator !== 'not_null',
+            actualText: '无响应数据',
+            logic: this.assertionLogicText(operator, rule.value),
+            passed: null,
+            verdictText: '无响应数据，无法推算判定结果',
+            message: '',
+          }
+        })
+      }
+      return evaluateAssertions(rules, info.map || {}).map((item) => ({
+        key: item.key,
+        description: item.description,
+        operator: item.operator,
+        operatorLabel: item.operatorLabel,
+        expected: item.expected,
+        showExpected: item.operator !== 'not_null',
+        actualText: this.displayValue(item.actual),
+        logic: this.assertionLogicText(item.operator, item.expected),
+        passed: item.passed,
+        verdictText: item.passed ? '满足条件，判定通过' : '不满足条件，判定失败',
+        message: item.message || '',
+      }))
+    },
+    assertFailedCount() {
+      return this.assertionViews.filter((item) => item.passed === false).length
+    },
+    assertChipText() {
+      if (!this.assertionRules.length) {
+        return '未配置断言'
+      }
+      if (!this.assertResponseInfo.hasResponse) {
+        return '无响应数据'
+      }
+      if (this.assertFailedCount === 0) {
+        return '全部通过 · 判定成功'
+      }
+      return this.assertFailedCount + ' 条未通过 · 判定失败'
+    },
+    assertChipClass() {
+      if (!this.assertionRules.length || !this.assertResponseInfo.hasResponse) {
+        return 'is-neutral'
+      }
+      return this.assertFailedCount === 0 ? 'is-pass' : 'is-fail'
+    },
+    assertStepClass() {
+      return this.assertChipClass
+    },
+    assertStepIcon() {
+      const chipClass = this.assertChipClass
+      if (chipClass === 'is-pass') {
+        return 'el-icon-check'
+      }
+      if (chipClass === 'is-fail') {
+        return 'el-icon-close'
+      }
+      return 'el-icon-minus'
+    },
+    assertSummaryDetail() {
+      if (!this.assertionRules.length) {
+        return '未配置结果断言：连接测试仅校验 HTTP 状态与轮询终态'
+      }
+      if (!this.assertResponseInfo.hasResponse) {
+        return '本次测试未返回响应数据，无法按断言规则推算判断结果'
+      }
+      const total = this.assertionRules.length
+      if (this.assertFailedCount === 0) {
+        return `共 ${total} 条断言，全部满足条件；运行时全部断言通过才判定节点成功`
+      }
+      return `共 ${total} 条断言，${this.assertFailedCount} 条不满足条件；运行时全部断言通过才判定节点成功`
+    },
     processTabLabel() {
       return this.resultMode === 'server' ? '测试过程' : '结果与断言'
     },
     processTabCount() {
       return this.resultMode === 'server'
-        ? this.steps.length
+        ? this.processStepTotal
         : this.assertions.length
     },
     detailTabLabel() {
@@ -960,6 +1479,8 @@ export default {
     init() {
       this.loading = false
       this.activeResultTab = 'process'
+      this.expandedExtractSteps = []
+      this.assertionsExpanded = false
       if (this.serverMode) {
         this.resultMode = 'server'
         this.formConfig = normalizeHttpConfig(null)
@@ -994,6 +1515,8 @@ export default {
     onEnvChange(envId) {
       this.result = null
       this.activeResultTab = 'process'
+      this.expandedExtractSteps = []
+      this.assertionsExpanded = false
       this.$emit('env-change', envId)
     },
     inputDefault(item) {
@@ -1018,6 +1541,122 @@ export default {
     },
     is2xx(status) {
       return typeof status === 'number' && status >= 200 && status < 300
+    },
+    isExtractStep(step) {
+      const name = (step && step.name) || ''
+      return name.includes('响应提取') || name.includes('提取变量')
+    },
+    buildExtractStepInfo() {
+      const response = this.displayResponse
+      let responseMeta = '触发器响应（无响应数据）'
+      let responseMap = null
+      let sourceParsed = false
+      if (response) {
+        const statusText = response.statusText ? ' ' + response.statusText : ''
+        responseMeta =
+          '触发器响应（HTTP ' + response.status + statusText + '）'
+        responseMap = parseResponseMap(response.body)
+        sourceParsed = isJsonObjectBody(response.body)
+      }
+      const items = this.extractRules.map((rule) => {
+        const value = responseMap
+          ? extractJsonPath(responseMap, rule.path)
+          : null
+        const found = value !== null && value !== undefined
+        return {
+          name: rule.name,
+          path: rule.path,
+          desc: rule.desc,
+          found,
+          valueText: found ? this.displayValue(value) : '',
+        }
+      })
+      const responses = response
+        ? [this.buildFoldResponse('trigger', '触发器响应', response)]
+        : []
+      return {
+        items,
+        responses,
+        hasResponse: !!response,
+        sourceParsed,
+        responseMeta,
+      }
+    },
+    buildFoldResponse(source, label, response) {
+      return {
+        source,
+        label,
+        status: response.status,
+        statusText: response.statusText || '',
+        ok: response.ok,
+        bodyText: this.responseBodyTextOf(response),
+        copyText: this.responseCopyTextOf(response),
+      }
+    },
+    isExtractExpanded(index) {
+      return this.expandedExtractSteps.indexOf(index) >= 0
+    },
+    toggleExtractStep(index) {
+      const pos = this.expandedExtractSteps.indexOf(index)
+      if (pos >= 0) {
+        this.expandedExtractSteps.splice(pos, 1)
+        return
+      }
+      this.expandedExtractSteps.push(index)
+    },
+    extractFoldLabel(view) {
+      if (this.isExtractExpanded(view.index)) {
+        return '收起提取明细'
+      }
+      const count =
+        view.extractInfo && view.extractInfo.items
+          ? view.extractInfo.items.length
+          : 0
+      return count ? `展开提取明细（${count} 条）` : '展开提取明细'
+    },
+    onStepHeadClick(view) {
+      if (view && view.extract) {
+        this.toggleExtractStep(view.index)
+      }
+    },
+    assertionLogicText(operator, expected) {
+      const op = String(operator || '')
+        .trim()
+        .toLowerCase()
+      switch (op) {
+        case 'equal':
+          return '响应字段值等于「' + expected + '」'
+        case 'not_equal':
+          return '响应字段值不等于「' + expected + '」'
+        case 'not_null':
+          return '响应字段值不为空（非 null 且非空白字符串）'
+        case '=':
+          return '响应字段值按数字比较等于 ' + expected
+        case '>':
+          return '响应字段值按数字比较大于 ' + expected
+        case '>=':
+          return '响应字段值按数字比较大于等于 ' + expected
+        case '<':
+          return '响应字段值按数字比较小于 ' + expected
+        case '<=':
+          return '响应字段值按数字比较小于等于 ' + expected
+        case 'enum_match':
+          return '响应字段值属于枚举「' + expected + '」中的任一项（逗号分隔）'
+        case 'array_item_match':
+          return (
+            '响应字段为数组，且存在元素匹配「' +
+            expected +
+            '」（{属性}值 形式按元素属性比对）'
+          )
+        case 'none_item_match':
+          return '响应字段为数组，且不存在匹配「' + expected + '」的元素'
+        case 'json_equal':
+          return '响应字段为 JSON 对象，且包含期望 JSON 的全部字段值'
+        case 'json_list_equal':
+          return '响应字段为 JSON 数组，且前 N 项依次包含期望 JSON 数组的字段值'
+        default:
+          return '按操作符「' + operator + '」判定'
+      }
     },
     handleClose() {
       if (this.loading) {
@@ -1063,6 +1702,8 @@ export default {
         return
       }
       this.activeResultTab = 'process'
+      this.expandedExtractSteps = []
+      this.assertionsExpanded = false
       if (this.serverMode) {
         this.runServerTest()
         return
@@ -1966,6 +2607,337 @@ export default {
   line-height: 1.55;
   color: var(--wd-text-2);
   word-break: break-all;
+}
+.step-head-right {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.step-head.is-toggle {
+  cursor: pointer;
+  user-select: none;
+}
+.step-head.is-toggle:hover .step-name {
+  color: var(--wd-brand-hover);
+}
+.step-fold-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 20px;
+  padding: 0 7px;
+  border: 1px solid var(--wd-brand-ring);
+  border-radius: 999px;
+  background: var(--wd-brand-soft);
+  font-size: 10.5px;
+  color: var(--wd-brand-hover);
+  white-space: nowrap;
+  transition: background 0.15s, border-color 0.15s;
+}
+.step-head.is-toggle:hover .step-fold-toggle {
+  border-color: var(--wd-brand-hover);
+}
+.step-fold-arrow {
+  font-size: 11px;
+  font-weight: 700;
+}
+.step-fold-body {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 1px dashed var(--wd-border-strong);
+  border-radius: var(--wd-radius-xs);
+  background: var(--wd-surface-2);
+}
+.fold-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--wd-text-2);
+}
+.fold-note > i {
+  flex: none;
+  margin-top: 2px;
+  color: var(--wd-brand-hover);
+}
+.fold-note code {
+  padding: 0 3px;
+  border-radius: 3px;
+  background: var(--wd-surface-3);
+  font-family: var(--wd-font-mono);
+  font-size: 10.5px;
+  color: var(--wd-text-1);
+}
+.fold-empty {
+  padding-top: 4px;
+  font-size: 11px;
+  color: var(--wd-text-3);
+}
+.extract-item {
+  margin-top: 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--wd-border);
+  border-left-width: 2px;
+  border-radius: var(--wd-radius-xs);
+  background: var(--wd-surface);
+}
+.extract-item.is-found {
+  border-left-color: var(--wd-success);
+}
+.extract-item.is-miss {
+  border-left-color: var(--wd-warning);
+}
+.extract-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.extract-name {
+  font-family: var(--wd-font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--wd-text-1);
+}
+.extract-arrow {
+  font-size: 11px;
+  color: var(--wd-text-3);
+}
+.extract-path {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--wd-brand-soft);
+  font-family: var(--wd-font-mono);
+  font-size: 11px;
+  color: var(--wd-brand-hover);
+  word-break: break-all;
+}
+.extract-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: auto;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+.extract-state.is-ok {
+  color: var(--wd-success);
+  background: var(--wd-success-soft);
+}
+.extract-state.is-miss {
+  color: var(--wd-warning);
+  background: var(--wd-warning-soft);
+}
+.extract-value {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--wd-text-2);
+}
+.extract-value__label {
+  flex: none;
+  color: var(--wd-text-3);
+}
+.extract-value__text {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--wd-surface-2);
+  font-family: var(--wd-font-mono);
+  font-size: 11px;
+  color: var(--wd-text-1);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.extract-value__empty {
+  color: var(--wd-text-3);
+}
+.extract-desc {
+  margin-top: 3px;
+  font-size: 10.5px;
+  color: var(--wd-text-3);
+}
+.fold-resp {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--wd-border);
+}
+.fold-resp__item + .fold-resp__item {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--wd-border);
+}
+.fold-resp__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.fold-resp__title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--wd-text-1);
+}
+.fold-resp__body {
+  max-height: 280px;
+}
+.step-item.is-neutral {
+  border-left-color: var(--wd-info);
+}
+.step-item.is-neutral .step-dot {
+  background: var(--wd-info);
+}
+.assert-chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 19px;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.assert-chip.is-pass {
+  color: var(--wd-success);
+  background: var(--wd-success-soft);
+  border-color: var(--wd-success-border);
+}
+.assert-chip.is-fail {
+  color: var(--wd-danger);
+  background: var(--wd-danger-soft);
+  border-color: var(--wd-danger-border);
+}
+.assert-chip.is-neutral {
+  color: var(--wd-info);
+  background: var(--wd-info-soft);
+  border-color: var(--wd-info-border);
+}
+.assert-mini {
+  margin-top: 6px;
+  padding: 7px 9px;
+  border: 1px solid var(--wd-border);
+  border-left-width: 2px;
+  border-radius: var(--wd-radius-xs);
+  background: var(--wd-surface);
+}
+.assert-mini.is-pass {
+  border-left-color: var(--wd-success);
+}
+.assert-mini.is-fail {
+  border-left-color: var(--wd-danger);
+}
+.assert-mini.is-neutral {
+  border-left-color: var(--wd-info);
+}
+.assert-mini__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.assert-mini__icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  font-size: 9px;
+  color: #fff;
+  background: var(--wd-info);
+}
+.assert-mini.is-pass .assert-mini__icon {
+  background: var(--wd-success-solid);
+}
+.assert-mini.is-fail .assert-mini__icon {
+  background: var(--wd-danger-solid);
+}
+.assert-mini__key {
+  font-family: var(--wd-font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--wd-text-1);
+}
+.assert-mini__desc {
+  font-size: 11px;
+  color: var(--wd-text-3);
+}
+.assert-mini__op {
+  display: inline-flex;
+  align-items: center;
+  height: 17px;
+  margin-left: auto;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--wd-surface-3);
+  font-size: 10.5px;
+  color: var(--wd-text-2);
+}
+.assert-mini__logic {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--wd-text-2);
+}
+.assert-mini__label {
+  flex: none;
+  color: var(--wd-text-3);
+}
+.assert-mini__values {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--wd-text-2);
+}
+.assert-mini__values code {
+  font-family: var(--wd-font-mono);
+  color: var(--wd-text-1);
+  word-break: break-all;
+}
+.assert-mini__verdict {
+  font-weight: 600;
+}
+.assert-mini.is-pass .assert-mini__verdict {
+  color: var(--wd-success);
+}
+.assert-mini.is-fail .assert-mini__verdict {
+  color: var(--wd-danger);
+}
+.assert-mini.is-neutral .assert-mini__verdict {
+  color: var(--wd-info);
+}
+.assert-mini__msg {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--wd-danger);
+}
+.assert-logic {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--wd-text-2);
+}
+.assert-logic__label {
+  flex: none;
+  color: var(--wd-text-3);
 }
 ::v-deep .action-test-dialog {
   max-width: 94vw;

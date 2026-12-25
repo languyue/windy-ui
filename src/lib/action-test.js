@@ -452,11 +452,77 @@ export function applyScriptRequest(base, override) {
   return next
 }
 
-function normalizeAssertOperator(operator) {
+/**
+ * 响应字段路径提取：对应后端 ResponseValueExtractor，
+ * 支持 a.b.c / a[0].b / a.0.b 与 $ 前缀
+ */
+export function extractJsonPath(source, path) {
+  if (
+    source === null ||
+    source === undefined ||
+    path === null ||
+    path === undefined
+  ) {
+    return null
+  }
+  let normalized = String(path).trim()
+  if (!normalized) {
+    return null
+  }
+  if (normalized.charAt(0) === '$') {
+    normalized = normalized.slice(1)
+  }
+  normalized = normalized.replace(/\[/g, '.').replace(/\]/g, '')
+  while (normalized.charAt(0) === '.') {
+    normalized = normalized.slice(1)
+  }
+  if (!normalized) {
+    return source
+  }
+  let current = source
+  const segments = normalized.split('.')
+  for (let i = 0; i < segments.length; i++) {
+    const segment = segments[i]
+    if (!segment) {
+      continue
+    }
+    if (current === null || current === undefined) {
+      return null
+    }
+    if (Array.isArray(current)) {
+      if (!/^-?\d+$/.test(segment)) {
+        return null
+      }
+      const index = Number(segment)
+      current = index >= 0 && index < current.length ? current[index] : null
+      continue
+    }
+    if (typeof current === 'object') {
+      current = hasOwn(current, segment) ? current[segment] : null
+      continue
+    }
+    return null
+  }
+  return current
+}
+
+function isNumericValueType(valueType) {
+  const type = String(valueType || '')
+    .trim()
+    .toLowerCase()
+  return ['integer', 'int', 'long', 'number', 'float', 'double'].includes(
+    type
+  )
+}
+
+function normalizeAssertOperator(operator, valueType) {
   const value = String(operator || 'equal')
     .trim()
     .toLowerCase()
-  if (value === 'eq' || value === '==' || value === 'equals') {
+  if (value === 'eq' || value === '==') {
+    return isNumericValueType(valueType) ? '=' : 'equal'
+  }
+  if (value === 'equals') {
     return 'equal'
   }
   if (
@@ -467,6 +533,18 @@ function normalizeAssertOperator(operator) {
     value === 'notequal'
   ) {
     return 'not_equal'
+  }
+  if (value === 'gt') {
+    return '>'
+  }
+  if (value === 'gte') {
+    return '>='
+  }
+  if (value === 'lt') {
+    return '<'
+  }
+  if (value === 'lte') {
+    return '<='
   }
   return value
 }
@@ -481,6 +559,112 @@ function parseNumberValue(value) {
   }
   const num = Number(text)
   return isNaN(num) ? null : num
+}
+
+function parseArrayValue(value) {
+  if (Array.isArray(value)) {
+    return value
+  }
+  if (typeof value === 'string' && value.trim()) {
+    try {
+      const parsed = JSON.parse(value)
+      if (Array.isArray(parsed)) {
+        return parsed
+      }
+    } catch (e) {
+      return null
+    }
+  }
+  return null
+}
+
+function normalizeOgnlPath(prop) {
+  const text = String(prop || '').trim()
+  if (!text) {
+    return ''
+  }
+  return text.replace(/\[\s*['"]([^'"]+)['"]\s*\]/g, '.$1').replace(/^\.+/, '')
+}
+
+function parseArrayExpect(value) {
+  const text = String(value === null || value === undefined ? '' : value)
+  const match = /\{(.*?)\}(.*)/.exec(text)
+  if (!match) {
+    return { propertyKey: '', expectValue: text }
+  }
+  return { propertyKey: match[1], expectValue: match[2] }
+}
+
+function arrayItemMatches(item, entry) {
+  const key = normalizeOgnlPath(entry.propertyKey)
+  if (!key) {
+    return String(item) === entry.expectValue
+  }
+  return String(extractJsonPath(item, key)) === entry.expectValue
+}
+
+function parseJsonLoose(value) {
+  if (value !== null && typeof value === 'object') {
+    return value
+  }
+  const text = String(value === null || value === undefined ? '' : value).trim()
+  if (!text) {
+    return null
+  }
+  try {
+    return JSON.parse(text)
+  } catch (e) {
+    return null
+  }
+}
+
+function flattenJsonLeaves(value, prefix, result) {
+  if (Array.isArray(value)) {
+    value.forEach((item, index) => {
+      const path = prefix ? prefix + '.' + index : String(index)
+      if (item !== null && typeof item === 'object') {
+        flattenJsonLeaves(item, path, result)
+      } else {
+        result[path] = item
+      }
+    })
+    return
+  }
+  if (value !== null && typeof value === 'object') {
+    Object.keys(value).forEach((key) => {
+      const path = prefix ? prefix + '.' + key : key
+      const child = value[key]
+      if (child !== null && typeof child === 'object') {
+        flattenJsonLeaves(child, path, result)
+      } else {
+        result[path] = child
+      }
+    })
+    return
+  }
+  result[prefix] = value
+}
+
+function compareJsonSubset(actual, expected) {
+  if (
+    actual === null ||
+    actual === undefined ||
+    typeof actual !== 'object' ||
+    Array.isArray(actual) ||
+    expected === null ||
+    expected === undefined ||
+    typeof expected !== 'object' ||
+    Array.isArray(expected)
+  ) {
+    return false
+  }
+  const actualLeaves = {}
+  const expectLeaves = {}
+  flattenJsonLeaves(actual, '', actualLeaves)
+  flattenJsonLeaves(expected, '', expectLeaves)
+  return Object.keys(expectLeaves).every(
+    (key) => hasOwn(actualLeaves, key) && actualLeaves[key] === expectLeaves[key]
+  )
 }
 
 function compareValues(actual, expected, operator) {
@@ -556,25 +740,116 @@ function compareValues(actual, expected, operator) {
       message: ok ? '' : `响应值 ${a} 不满足 ${operator} ${e}`,
     }
   }
+  if (operator === 'enum_match') {
+    if (String(expected).trim() === '') {
+      return { passed: false, message: '期望值不能为空' }
+    }
+    const ok = String(expected).split(',').includes(String(actual))
+    return {
+      passed: ok,
+      message: ok
+        ? ''
+        : `响应值 ${String(actual)} 不在枚举值 [${expected}] 中`,
+    }
+  }
+  if (operator === 'array_item_match' || operator === 'none_item_match') {
+    const list = parseArrayValue(actual)
+    if (!list || !list.length) {
+      // 与后端 ArrayMatchCompare / NoneMatchCompare 保持一致：
+      // 数组为空或无法解析时，array_item_match 失败，none_item_match 通过
+      if (operator === 'array_item_match') {
+        return {
+          passed: false,
+          message: list ? '响应数组为空' : '响应值不是数组',
+        }
+      }
+      return { passed: true, message: '' }
+    }
+    const entry = parseArrayExpect(expected)
+    const matched = list.some((item) => arrayItemMatches(item, entry))
+    if (operator === 'array_item_match') {
+      return {
+        passed: matched,
+        message: matched ? '' : `响应数组中未找到匹配项 ${expected}`,
+      }
+    }
+    return {
+      passed: !matched,
+      message: matched ? `响应数组中存在匹配项 ${expected}` : '',
+    }
+  }
+  if (operator === 'json_equal') {
+    const actualJson = parseJsonLoose(actual)
+    const expectJson = parseJsonLoose(expected)
+    if (!compareJsonSubset(actualJson, expectJson)) {
+      return { passed: false, message: '响应 JSON 与期望 JSON 不一致' }
+    }
+    return { passed: true, message: '' }
+  }
+  if (operator === 'json_list_equal') {
+    const actualList = parseJsonLoose(actual)
+    const expectList = parseJsonLoose(expected)
+    if (!Array.isArray(actualList) || !Array.isArray(expectList)) {
+      return { passed: false, message: '响应值或期望值不是合法 JSON 数组' }
+    }
+    if (expectList.length > actualList.length) {
+      return { passed: false, message: '响应 JSON 数组长度小于期望数组' }
+    }
+    for (let i = 0; i < expectList.length; i++) {
+      const expectItem = expectList[i]
+      const actualItem = actualList[i]
+      const isObjectItem =
+        expectItem !== null &&
+        typeof expectItem === 'object' &&
+        !Array.isArray(expectItem)
+      const matched = isObjectItem
+        ? compareJsonSubset(actualItem, expectItem)
+        : String(actualItem) === String(expectItem)
+      if (!matched) {
+        return {
+          passed: false,
+          message: `响应 JSON 数组第 ${i + 1} 项与期望不一致`,
+        }
+      }
+    }
+    return { passed: true, message: '' }
+  }
   return { passed: false, message: `不支持的操作符 [${operator}]` }
 }
 
-export function assertionOperatorLabel(operator) {
-  const normalized = normalizeAssertOperator(operator)
+const EXTRA_ASSERT_OPERATOR_LABELS = {
+  array_item_match: '数组内容匹配',
+  none_item_match: '数组内容不存在',
+  enum_match: '枚举匹配（逗号分隔）',
+  json_equal: 'JSON 对象比对',
+  json_list_equal: 'JSON 数组比对',
+}
+
+export function assertionOperatorLabel(operator, valueType) {
+  const normalized = normalizeAssertOperator(operator, valueType)
   const item = ASSERT_OPERATORS.find((e) => e.value === normalized)
-  return item ? item.label : normalized
+  if (item) {
+    return item.label
+  }
+  return EXTRA_ASSERT_OPERATOR_LABELS[normalized] || normalized
 }
 
 export function evaluateAssertions(assertions, data) {
   const input = isPlainObject(data) ? data : {}
   return (assertions || []).map((assertion) => {
     const key = assertion.compareKey
-    const actual = hasOwn(input, key) ? input[key] : null
+    let actual = extractJsonPath(input, key)
+    if ((actual === null || actual === undefined) && hasOwn(input, key)) {
+      actual = input[key]
+    }
     const expected =
       assertion.value === undefined || assertion.value === null
         ? ''
         : String(assertion.value)
-    const operator = normalizeAssertOperator(assertion.operator)
+    const operator = normalizeAssertOperator(
+      assertion.operator,
+      assertion.valueType
+    )
     const compared = compareValues(actual, expected, operator)
     return {
       key,

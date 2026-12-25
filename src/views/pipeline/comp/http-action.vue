@@ -1,12 +1,12 @@
 <template>
   <div class="http-config">
-    <!-- 请求配置 -->
+    <!-- 触发器 -->
     <section class="config-section section-request">
       <header class="section-head">
         <div class="section-title-wrap">
           <span class="section-icon"><i class="el-icon-connection"></i></span>
           <div>
-            <div class="section-title">请求配置</div>
+            <div class="section-title">触发器</div>
             <div class="section-desc">
               先按 UI 配置与参数位置组装请求；仅复杂请求才需要脚本在其之上增强或直接产出结果
             </div>
@@ -465,8 +465,8 @@
           </div>
         </div>
         <div class="field-hint">
-          查询请求头取此处默认值（静态），每次轮询查询都会携带；主请求中位置为
-          Header 的参数也会作为基础请求头带入，此处同名 Header 会覆盖主请求的值
+          查询请求头取此处默认值（静态），每次轮询查询都会携带；触发器中位置为
+          Header 的参数也会作为基础请求头带入，此处同名 Header 会覆盖触发器的值
         </div>
         <div class="sub-title-row">
           <span class="sub-title">持续轮询条件（可选）</span>

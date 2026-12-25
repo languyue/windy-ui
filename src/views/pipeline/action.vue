@@ -160,7 +160,7 @@
                 >
               </template>
             </el-table-column>
-            <el-table-column label="请求配置" min-width="240">
+            <el-table-column label="触发器" min-width="240">
               <template slot-scope="scope">
                 <div v-if="scope.row.executeType == 'HTTP'" class="http-cell">
                   <span class="method-chip">{{ methodOf(scope.row) }}</span>

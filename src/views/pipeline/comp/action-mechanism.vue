@@ -14,7 +14,7 @@
         <i class="amg-arrow el-icon-right"></i>
         <div class="amg-node">
           <span class="amg-no">2</span>
-          <div class="amg-node__title">组装主请求 · 鉴权注入</div>
+          <div class="amg-node__title">组装触发器 · 鉴权注入</div>
           <div class="amg-node__sub">
             按 method / url / headers / body 组装；鉴权由服务端注入，凭据脱敏
           </div>
@@ -31,7 +31,7 @@
         <i class="amg-arrow el-icon-right"></i>
         <div class="amg-node is-brand">
           <span class="amg-no">4</span>
-          <div class="amg-node__title">发送主请求</div>
+          <div class="amg-node__title">发送触发器</div>
           <div class="amg-node__sub">
             POST / PUT / PATCH 自动在 Body 附带 <code>recordId</code>
           </div>
@@ -67,7 +67,7 @@
             <span class="amg-no">5</span>
             <div class="amg-node__title">轮询状态查询</div>
             <div class="amg-node__sub">
-              主请求响应先提取变量（如 <code>${taskId}</code>）注入查询请求；按间隔轮询（默认每 5 秒），持续轮询条件：
+              触发器响应先提取变量（如 <code>${taskId}</code>）注入查询请求；按间隔轮询（默认每 5 秒），持续轮询条件：
               <code>{{ pollCondition }}</code>
             </div>
           </div>
@@ -123,7 +123,7 @@
       <div class="amg-rule">
         <span class="amg-rule__k">响应提取（规划）</span>
         <span class="amg-rule__v">
-          主请求响应返回后按 OGNL 提取变量写入上下文，状态查询地址 / Header / Body 用
+          触发器响应返回后按 OGNL 提取变量写入上下文，状态查询地址 / Header / Body 用
           <code>${变量名}</code> 引用；查询终态响应也可提取给下游，当前后端尚未实现
         </span>
       </div>
@@ -291,11 +291,11 @@ export default {
           ],
         },
         {
-          title: '组装主请求与鉴权',
+          title: '组装触发器与鉴权',
           lines: [
             [
               {
-                t: '按请求配置组装 method / url / headers / body；Bearer / API Key / Basic / OAuth2 / AK-SK 由服务端注入对应 Header 或签名，凭据只保存变量引用。',
+                t: '按触发器配置组装 method / url / headers / body；Bearer / API Key / Basic / OAuth2 / AK-SK 由服务端注入对应 Header 或签名，凭据只保存变量引用。',
               },
             ],
             [
@@ -335,7 +335,7 @@ export default {
           lines: [
             [
               {
-                t: '未配置状态查询地址：主请求响应按需提取变量后直接作为节点输出。配置了状态查询地址：主请求只负责触发，先从主请求响应提取变量（如 taskId）注入查询请求，再由服务端轮询线程按间隔查询（默认每 5 秒，可在高级配置中调整）。',
+                t: '未配置状态查询地址：触发器响应按需提取变量后直接作为节点输出。配置了状态查询地址：触发器只负责触发，先从触发器响应提取变量（如 taskId） 注入查询请求，再由服务端轮询线程按间隔查询（默认每 5 秒，可在高级配置中调整）。',
               },
             ],
             [
@@ -364,7 +364,7 @@ export default {
             ],
             [
               {
-                t: '主请求或状态查询返回非 2xx、响应无法解析为 JSON 时直接判定 FAIL；断言失败明细会写入节点执行消息。',
+                t: '触发器或状态查询返回非 2xx、响应无法解析为 JSON 时直接判定 FAIL；断言失败明细会写入节点执行消息。',
               },
             ],
           ],
@@ -379,12 +379,12 @@ export default {
             ],
             [
               {
-                t: '请求配置、状态查询与轮询条件、鉴权、环境引用、执行脚本属于 Action 定义（definition.request），不作为节点参数；节点覆盖值保存在 bindings.inputs / bindings.assertions。',
+                t: '触发器、状态查询与轮询条件、鉴权、环境引用、执行脚本属于 Action 定义（definition.request），不作为节点参数；节点覆盖值保存在 bindings.inputs / bindings.assertions。',
               },
             ],
             [
               {
-                t: '响应提取（规划）：对齐用例节点「变量」的 OGNL 取值规则，从主请求响应或查询响应提取值写入上下文供下游引用，当前流水线后端尚未支持。',
+                t: '响应提取（规划）：对齐用例节点「变量」的 OGNL 取值规则，从触发器响应或查询响应提取值写入上下文供下游引用，当前流水线后端尚未支持。',
               },
             ],
           ],
@@ -404,7 +404,7 @@ export default {
           desc: '节点「断言」页签渲染：key / label / operator / valueType / defaultValue / showCompare；覆盖值存 bindings.assertions',
         },
         {
-          name: '请求配置',
+          name: '触发器',
           location: 'definition.request',
           editable: '固定',
           desc: 'method / url / bodyType / headers；URL 与 Body 支持 ${key} 入参占位',

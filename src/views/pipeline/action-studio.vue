@@ -146,6 +146,9 @@
               <el-button size="mini" icon="el-icon-plus" @click="openNewEnv"
                 >新建环境</el-button
               >
+              <el-button size="mini" icon="el-icon-key" @click="openEnvCredential"
+                >查看凭据</el-button
+              >
               <el-button size="mini" icon="el-icon-view" @click="maskVisible = true"
                 >脱敏说明</el-button
               >
@@ -223,13 +226,13 @@
           </div>
         </section>
 
-        <!-- 请求配置 -->
+        <!-- 触发器 -->
         <section id="sec-request" class="cfg-card accent-brand">
           <header class="card-head">
             <div class="head-main">
               <span class="head-icon"><i class="el-icon-connection"></i></span>
               <div>
-                <div class="card-title">请求配置</div>
+                <div class="card-title">触发器</div>
                 <div class="card-desc">
                   按鉴权方式自动注入凭据，再按 Path / Query / Header / Body 位置组装请求，并从响应中提取上下文变量
                 </div>
@@ -262,6 +265,11 @@
               Path 参数用 <code>${参数名}</code> 占位并自动识别；所有变量统一使用
               <code>${变量名}</code>（环境变量如 <code>${baseUrl}</code> / <code>${API_TOKEN}</code>），
               与编排参数或响应提取重名时保存前校验报错
+            </div>
+            <div v-if="urlSingleBraceWarning" class="hint-line is-warn">
+              <i class="el-icon-warning-outline"></i>
+              检测到疑似变量占位符 <code>{{ urlSingleBraceWarning }}</code>：变量引用需写成
+              <code>${变量名}</code>（当前写法不会被替换）。保存不受影响，但连接测试会直接报错。
             </div>
             <div v-if="pathChips.length" class="chip-row">
               <span class="chip-label">已识别</span>
@@ -659,7 +667,7 @@
                 <span class="sub-title">响应提取</span>
                 <span class="sub-count">{{ form.extracts.length }} 条</span>
                 <span class="sub-hint"
-                  >从 JSON 响应按字段路径（如 <code>data.taskId</code> / <code>data.items[0].id</code>）提取；<code>主请求响应</code> 在主请求返回后立即提取，可注入状态查询的地址 / Header / Body；<code>查询响应</code> 在轮询结束后提取写入上下文给下游</span
+                  >从 JSON 响应按字段路径（如 <code>data.taskId</code> / <code>data.items[0].id</code>）提取；<code>触发器响应</code> 在触发器返回后立即提取，可注入状态查询的地址 / Header / Body；<code>查询响应</code> 在轮询结束后提取写入上下文给下游</span
                 >
               </div>
               <div class="kv-table">
@@ -678,7 +686,7 @@
                   <el-input v-model="row.name" size="mini" placeholder="taskId"></el-input>
                   <el-input v-model="row.path" size="mini" placeholder="data.taskId"></el-input>
                   <el-select v-model="row.source" size="mini">
-                    <el-option label="主请求响应" value="trigger" />
+                    <el-option label="触发器响应" value="trigger" />
                     <el-option label="查询响应" value="poll" />
                   </el-select>
                   <el-input v-model="row.desc" size="mini" placeholder="说明"></el-input>
@@ -699,7 +707,7 @@
                 >新增提取规则</el-button
               >
               <div class="hint-line">
-                运行时顺序：主请求响应 → 提取「主请求响应」变量 → 查询请求用 <code>${taskId}</code> 引用（同时解析环境变量）→ 轮询结束后提取「查询响应」变量写入流水线上下文 → 断言与下游引用
+                运行时顺序：触发器响应 → 提取「触发器响应」变量 → 查询请求用 <code>${taskId}</code> 引用（同时解析环境变量）→ 轮询结束后提取「查询响应」变量写入流水线上下文 → 断言与下游引用
               </div>
             </div>
           </div>
@@ -741,9 +749,14 @@
                 <template slot="prepend">查询地址</template>
               </el-input>
             </div>
+            <div v-if="pollUrlSingleBraceWarning" class="hint-line is-warn">
+              <i class="el-icon-warning-outline"></i>
+              检测到疑似变量占位符 <code>{{ pollUrlSingleBraceWarning }}</code>：变量引用需写成
+              <code>${变量名}</code>（当前写法不会被替换）。保存不受影响，但连接测试会直接报错。
+            </div>
             <div class="switch-line">
               <el-switch v-model="form.poll.reuseAuth"></el-switch>
-              <span>查询请求复用主请求鉴权与请求头（环境变量自动替换）</span>
+              <span>查询请求复用触发器鉴权与请求头（环境变量自动替换）</span>
             </div>
             <div class="sub-row">
               <span class="sub-title">轮询判定</span>
@@ -786,6 +799,12 @@
                 ></el-input>
               </div>
             </div>
+            <div class="switch-line poll-ready-line">
+              <el-switch v-model="form.poll.waitForReady"></el-switch>
+              <span
+                >等待数据就绪（查询响应 2xx 但结果字段不存在或为 null 时视为未就绪，继续轮询直到取到值或超时）</span
+              >
+            </div>
             <div class="switch-line poll-adv-line">
               <el-switch v-model="form.poll.advanced"></el-switch>
               <span>高级配置（间隔 / 超时 / 退避策略）</span>
@@ -822,7 +841,7 @@
               </div>
             </div>
             <div class="hint-line">
-              条件成立时节点保持运行中（RUNNING）继续轮询；条件不成立时结束轮询，再按 HTTP 状态与下方断言判定终态；超时判定 TIMEOUT
+              条件命中（成立）时节点保持运行中（RUNNING）继续轮询；未命中时结束轮询，再按 HTTP 状态与下方断言判定终态；超时判定 TIMEOUT
             </div>
           </div>
         </section>
@@ -972,11 +991,11 @@
             <span class="chip chip-cyan"><i class="el-icon-lock"></i> 已脱敏</span>
           </div>
 
-          <!-- 1. 主请求 -->
+          <!-- 1. 触发器 -->
           <div class="flow-step">
             <div class="flow-step__head">
               <span class="step-no">1</span>
-              <span class="step-name">主请求</span>
+              <span class="step-name">触发器</span>
               <span v-if="form.scriptEnabled" class="step-chip">脚本 · trigger</span>
             </div>
             <div class="preview-line">
@@ -992,53 +1011,52 @@
             </div>
             <div v-if="!bodyIgnored" class="preview-section-title">Body{{ bodyLabel }}</div>
             <pre v-if="!bodyIgnored" class="preview-code preview-body">{{ previewBody }}</pre>
-            <div v-if="!form.pollEnabled" class="flow-meta">
-              <i class="el-icon-info"></i>
-              {{
-                hasTriggerExtracts
-                  ? '未开启轮询：主请求响应先提取变量，再进入断言校验'
-                  : '未开启轮询：主请求响应直接进入断言校验'
-              }}
-            </div>
-          </div>
-
-          <!-- 响应提取（主请求响应） -->
-          <div v-if="hasTriggerExtracts" class="flow-step">
-            <div class="flow-step__head">
-              <span class="step-no">2</span>
-              <span class="step-name">响应提取（主请求响应）</span>
-              <span class="step-chip">写入上下文</span>
-            </div>
-            <div class="flow-list">
+            <div class="preview-section-title">响应提取</div>
+            <div v-if="form.extracts.length" class="flow-list">
               <div
-                v-for="(item, idx) in triggerExtracts"
+                v-for="(item, idx) in form.extracts"
                 :key="'pte' + idx"
                 class="flow-item"
               >
                 <code class="flow-var">${{ '{' }}{{ item.name || '未命名' }}{{ '}' }}</code>
                 <span class="flow-arrow">←</span>
                 <code class="flow-path">{{ item.path || '未配置响应参数' }}</code>
-                <span class="flow-src">来自主请求响应</span>
+                <span class="flow-src"
+                  >{{ item.source === 'poll' ? '来自查询响应' : '来自触发器响应' }}</span
+                >
               </div>
             </div>
-            <div class="flow-meta">
+            <div v-else class="flow-empty">未配置响应提取</div>
+            <div v-if="form.extracts.length" class="flow-meta">
               <i class="el-icon-info"></i>
               提取值可在状态查询地址 / Header / Body 中用 <code>${变量名}</code> 引用
+            </div>
+            <div v-if="!form.pollEnabled" class="flow-meta">
+              <i class="el-icon-info"></i>
+              {{
+                hasTriggerExtracts
+                  ? '未开启轮询：触发器响应先提取变量，再进入断言校验'
+                  : '未开启轮询：触发器响应直接进入断言校验'
+              }}
             </div>
           </div>
 
           <!-- 状态查询 -->
           <div v-if="form.pollEnabled" class="flow-step">
             <div class="flow-step__head">
-              <span class="step-no">{{ pollStepNo }}</span>
+              <span class="step-no">2</span>
               <span class="step-name">状态查询</span>
-              <span class="step-chip">{{ form.poll.reuseAuth ? '复用主请求鉴权与请求头' : '不复用鉴权' }}</span>
+              <span class="step-chip">{{ form.poll.reuseAuth ? '复用触发器鉴权与请求头' : '不复用鉴权' }}</span>
             </div>
             <pre class="preview-code preview-body curl-code">{{ pollCurl }}</pre>
             <div class="flow-cond">
               <span class="flow-cond-label">持续轮询条件</span>
               <code class="flow-cond-expr">{{ pollCondition }}</code>
-              <span class="flow-cond-note">成立保持 RUNNING，不成立结束轮询</span>
+              <span class="flow-cond-note">命中保持 RUNNING，未命中结束轮询</span>
+            </div>
+            <div v-if="form.poll.waitForReady" class="flow-meta">
+              <i class="el-icon-info"></i>
+              已开启等待数据就绪：判定字段不存在或为 null 时继续轮询，直到取到值或超时
             </div>
             <div class="flow-meta">
               <i class="el-icon-timer"></i>
@@ -1046,32 +1064,13 @@
             </div>
           </div>
 
-          <!-- 响应提取与断言 -->
+          <!-- 结果断言 -->
           <div class="flow-step">
             <div class="flow-step__head">
-              <span class="step-no">{{ finalStepNo }}</span>
-              <span class="step-name">响应提取与断言</span>
+              <span class="step-no">{{ form.pollEnabled ? 3 : 2 }}</span>
+              <span class="step-name">结果断言</span>
               <span class="step-chip">断言全部通过即成功</span>
             </div>
-            <template v-if="hasPollExtracts">
-              <div class="flow-sub-title">写入上下文变量（查询响应）</div>
-              <div class="flow-list">
-                <div
-                  v-for="(item, idx) in pollExtracts"
-                  :key="'ppe' + idx"
-                  class="flow-item"
-                >
-                  <code class="flow-var">${{ '{' }}{{ item.name || '未命名' }}{{ '}' }}</code>
-                  <span class="flow-arrow">←</span>
-                  <code class="flow-path">{{ item.path || '未配置响应参数' }}</code>
-                  <span class="flow-src">来自查询响应</span>
-                </div>
-              </div>
-            </template>
-            <div v-if="!hasTriggerExtracts && !hasPollExtracts" class="flow-empty">
-              未配置响应提取
-            </div>
-            <div class="flow-sub-title">断言校验（CompareParameter）</div>
             <div v-if="form.assertions.length" class="flow-list">
               <div v-for="(item, idx) in form.assertions" :key="'pa' + idx" class="flow-item">
                 <code class="flow-path">{{ item.compareKey || '未配置字段 Key' }}</code>
@@ -1178,6 +1177,140 @@
       </div>
     </el-drawer>
 
+    <!-- 查看环境凭据 -->
+    <el-drawer
+      :visible.sync="envCredentialVisible"
+      size="640px"
+      :wrapper-closable="true"
+      :append-to-body="true"
+      title="调用环境凭据"
+    >
+      <div class="env-drawer__body">
+        <template v-if="environments.length">
+          <div class="env-drawer__bar">
+            <span class="env-drawer__label">查看环境</span>
+            <el-select
+              v-model="envCredentialEnvId"
+              size="mini"
+              class="env-drawer__select"
+              placeholder="请选择调用环境"
+            >
+              <el-option
+                v-for="env in environments"
+                :key="env.envId"
+                :label="env.envName"
+                :value="env.envId"
+              >
+                <span class="env-opt">
+                  <i
+                    class="env-dot"
+                    :class="isEnvAvailable(env) ? 'is-ok' : 'is-warn'"
+                  ></i>
+                  {{ env.envName }}
+                </span>
+              </el-option>
+            </el-select>
+            <span class="env-drawer__hint">
+              <i class="el-icon-lock"></i> 敏感凭据仅展示掩码
+            </span>
+          </div>
+
+          <div v-if="credentialEnv.envId" class="env-drawer__meta">
+            <div class="env-meta__item">
+              <span class="meta-label">环境名称</span>
+              <span class="meta-value">{{ credentialEnv.envName || '—' }}</span>
+            </div>
+            <div class="env-meta__item">
+              <span class="meta-label">基准地址</span>
+              <code class="meta-value">{{ credentialEnv.baseUrl || '—' }}</code>
+            </div>
+            <div class="env-meta__item">
+              <span class="meta-label">环境状态</span>
+              <span class="meta-value">
+                <i
+                  class="env-dot"
+                  :class="isEnvAvailable(credentialEnv) ? 'is-ok' : 'is-warn'"
+                ></i>
+                {{ envStatusText(credentialEnv) }}
+              </span>
+            </div>
+            <div class="env-meta__item">
+              <span class="meta-label">变量与凭据</span>
+              <span class="meta-value"
+                >{{ credentialVars.length }} 个（敏感
+                {{ credentialSecretCount }} 个）</span
+              >
+            </div>
+          </div>
+
+          <div class="sub-row">
+            <span class="sub-title">变量与凭据</span>
+            <span class="sub-count">{{ credentialVars.length }} 个</span>
+            <span class="sub-hint"
+              >在 URL / Header / 鉴权字段中输入
+              <code>${KEY}</code> 引用；点击卡片右上角可编辑凭据</span
+            >
+          </div>
+          <div v-if="credentialVars.length" class="var-grid">
+            <div
+              v-for="v in credentialVars"
+              :key="v.variableId || v.key"
+              class="var-card"
+            >
+              <div class="var-card__head">
+                <code class="var-key">{{ v.key }}</code>
+                <span class="var-card__tools">
+                  <span v-if="v.secret" class="secret-chip"
+                    ><i class="el-icon-lock"></i> Secret</span
+                  >
+                  <i
+                    class="el-icon-edit var-edit"
+                    title="编辑变量"
+                    @click="openEditVar(v)"
+                  ></i>
+                </span>
+              </div>
+              <div class="var-card__value" :class="{ 'is-secret': v.secret }">
+                {{ v.secret ? v.mask || '******' : v.value || '—' }}
+              </div>
+              <div class="var-card__foot">
+                <span class="var-desc">{{ v.desc || v.description || '' }}</span>
+                <el-button type="text" size="mini" @click="copyVarRef(v)"
+                  >复制引用</el-button
+                >
+              </div>
+            </div>
+          </div>
+          <div v-else class="env-drawer__empty">
+            <i class="el-icon-key"></i>
+            <span>该环境暂未配置变量与凭据</span>
+          </div>
+
+          <div class="dialog-hint env-drawer__note">
+            <i class="el-icon-info"></i>
+            <span
+              >凭据不落 Action 定义：敏感变量服务端加密存储、接口只回传掩码，Action
+              内仅保存 <code>${KEY}</code> 引用</span
+            >
+            <el-button type="text" size="mini" @click="maskVisible = true"
+              >查看脱敏说明</el-button
+            >
+          </div>
+        </template>
+        <div v-else class="env-drawer__empty is-block">
+          <i class="el-icon-cloudy"></i>
+          <span>暂无调用环境</span>
+          <el-button
+            size="mini"
+            type="primary"
+            icon="el-icon-plus"
+            @click="openNewEnvFromDrawer"
+            >新建环境</el-button
+          >
+        </div>
+      </div>
+    </el-drawer>
+
     <!-- 新建调用环境 -->
     <el-dialog
       title="新建调用环境"
@@ -1259,6 +1392,57 @@
       <span slot="footer">
         <el-button size="mini" @click="varDialogVisible = false">取消</el-button>
         <el-button size="mini" type="primary" :loading="varSaving" @click="confirmAddVar">添加</el-button>
+      </span>
+    </el-dialog>
+
+    <!-- 编辑环境变量 -->
+    <el-dialog
+      title="编辑环境变量"
+      :visible.sync="editVarVisible"
+      width="460px"
+      append-to-body
+    >
+      <el-form
+        :model="editVarForm"
+        label-width="88px"
+        size="mini"
+        @submit.native.prevent
+      >
+        <el-form-item label="变量名" required>
+          <el-input
+            v-model="editVarForm.key"
+            placeholder="如 API_TOKEN（字母开头，仅含字母、数字、下划线）"
+          ></el-input>
+        </el-form-item>
+        <el-form-item label="变量值">
+          <el-input
+            v-model="editVarForm.value"
+            :show-password="editVarForm.secret"
+            :placeholder="editVarValuePlaceholder"
+          ></el-input>
+        </el-form-item>
+        <el-form-item label="敏感凭据">
+          <el-switch v-model="editVarForm.secret"></el-switch>
+          <span class="dialog-inline-hint"
+            >开启后加密存储，界面与日志始终掩码展示</span
+          >
+        </el-form-item>
+        <el-form-item label="说明">
+          <el-input v-model="editVarForm.desc" placeholder="用途说明"></el-input>
+        </el-form-item>
+      </el-form>
+      <div v-if="editVarTarget && editVarTarget.secret" class="dialog-hint">
+        当前为敏感凭据，明文不回传前端；留空表示保留原值，只有输入新值才会覆盖
+      </div>
+      <span slot="footer">
+        <el-button size="mini" @click="editVarVisible = false">取消</el-button>
+        <el-button
+          size="mini"
+          type="primary"
+          :loading="editVarSaving"
+          @click="confirmEditVar"
+          >保存</el-button
+        >
       </span>
     </el-dialog>
 
@@ -1384,7 +1568,7 @@
               <span class="info-value">
                 {{ form.pollEnabled ? '启用状态查询（' + pollCondition + '）' : '单次请求' }}
                 · 响应提取 {{ form.extracts.length }} 条 · 结果断言 {{ form.assertions.length }} 条
-                · 连接测试通过（HTTP {{ testStatusText }}，{{ testDurationText }} ms）
+                · {{ saveTestSummary }}
               </span>
             </div>
           </div>
@@ -1399,7 +1583,7 @@
             >
           </div>
           <div class="save-preview__desc">
-            下面参数会出现在流水线节点的「参数」页签，节点可覆盖，未覆盖时回退 Action 默认值；请求配置、响应提取、断言与脚本属于 Action 固定配置。
+            下面参数会出现在流水线节点的「参数」页签，节点可覆盖，未覆盖时回退 Action 默认值；触发器、响应提取、断言与脚本属于 Action 固定配置。
           </div>
           <div class="kv-table">
             <div class="kv-row kv-head preview-input-cols">
@@ -1434,7 +1618,7 @@
                   >{{ row.origin === 'auto' ? '自动' : '手动' }}</span
                 >
                 <span class="preview-input__source-text">{{
-                  row.origin === 'auto' ? row.sourceText || '请求配置' : '手动补充'
+                  row.origin === 'auto' ? row.sourceText || '触发器' : '手动补充'
                 }}</span>
               </span>
             </div>
@@ -1589,6 +1773,7 @@ function createForm() {
       valueType: 'String',
       operator: 'equal',
       value: '',
+      waitForReady: false,
       intervalSec: 5,
       timeoutSec: 3600,
       backoff: 'fixed',
@@ -1633,14 +1818,21 @@ export default {
       mechanismVisible: false,
       maskVisible: false,
       savePreviewVisible: false,
+      envCredentialVisible: false,
+      envCredentialEnvId: '',
       envDialogVisible: false,
       envForm: { envName: '', baseUrl: '', remark: '' },
       varDialogVisible: false,
       varForm: { key: '', value: '', secret: false, desc: '' },
+      editVarVisible: false,
+      editVarSaving: false,
+      editVarEnvId: '',
+      editVarTarget: null,
+      editVarForm: { key: '', value: '', secret: false, desc: '' },
       sections: [
         { id: 'sec-basic', label: '基础信息', icon: 'el-icon-s-order' },
         { id: 'sec-env', label: '环境与凭据', icon: 'el-icon-cloudy' },
-        { id: 'sec-request', label: '请求配置', icon: 'el-icon-connection' },
+        { id: 'sec-request', label: '触发器', icon: 'el-icon-connection' },
         { id: 'sec-poll', label: '查询与轮询', icon: 'el-icon-refresh' },
         { id: 'sec-response', label: '结果断言', icon: 'el-icon-finished' },
         { id: 'sec-script', label: '执行脚本', icon: 'el-icon-magic-stick' },
@@ -1661,6 +1853,24 @@ export default {
         return false
       }
       return result.status >= 200 && result.status < 300
+    },
+    saveTestSummary() {
+      const result = this.testResult
+      if (!result) {
+        return '未进行连接测试'
+      }
+      if (this.isTestPassed) {
+        return (
+          '连接测试通过（HTTP ' + this.testStatusText + '，' + this.testDurationText + ' ms）'
+        )
+      }
+      return '最近一次连接测试未通过'
+    },
+    urlSingleBraceWarning() {
+      return this.singleBracePlaceholders(this.form.url)
+    },
+    pollUrlSingleBraceWarning() {
+      return this.singleBracePlaceholders(this.form.poll && this.form.poll.url)
     },
     testStatusText() {
       const result = this.testResult
@@ -1690,6 +1900,26 @@ export default {
     },
     secretCount() {
       return this.envVars.filter((v) => v.secret).length
+    },
+    credentialEnv() {
+      return (
+        this.environments.find((env) => env.envId === this.envCredentialEnvId) ||
+        this.environments.find((env) => env.envId === this.form.envId) ||
+        this.environments[0] ||
+        {}
+      )
+    },
+    credentialVars() {
+      return (this.credentialEnv && this.credentialEnv.variables) || []
+    },
+    credentialSecretCount() {
+      return this.credentialVars.filter((v) => v.secret).length
+    },
+    editVarValuePlaceholder() {
+      if (this.editVarForm.secret && this.editVarTarget && this.editVarTarget.secret) {
+        return '敏感凭据已掩码，留空表示保留原值'
+      }
+      return '普通值或凭据明文'
     },
     variableConflicts() {
       const groups = {}
@@ -1831,20 +2061,8 @@ export default {
     triggerExtracts() {
       return (this.form.extracts || []).filter((item) => item.source !== 'poll')
     },
-    pollExtracts() {
-      return (this.form.extracts || []).filter((item) => item.source === 'poll')
-    },
     hasTriggerExtracts() {
       return this.triggerExtracts.length > 0
-    },
-    hasPollExtracts() {
-      return this.pollExtracts.length > 0
-    },
-    pollStepNo() {
-      return this.hasTriggerExtracts ? 3 : 2
-    },
-    finalStepNo() {
-      return 2 + (this.hasTriggerExtracts ? 1 : 0) + (this.form.pollEnabled ? 1 : 0)
     },
     pollIntervalLabel() {
       const sec = this.form.poll.advanced ? this.form.poll.intervalSec : 5
@@ -1876,7 +2094,7 @@ export default {
         const match = /^\$\{([A-Za-z][A-Za-z0-9_]*)\}$/.exec(v.trim())
         if (!match) return false
         const item = this.envVars.find((e) => e.key === match[1])
-        return !!item && !!item.secret
+        return !!item
       }
       if (this.form.authType === 'bearer') {
         return isRef(auth.tokenRef)
@@ -1962,6 +2180,21 @@ export default {
       this.clearTestResult()
       this.syncInputs(false)
     },
+    singleBracePlaceholders(text) {
+      if (!text) {
+        return ''
+      }
+      // 先剔除合法的 ${var}，再找漏写 $ 的 {var}
+      const rest = String(text).replace(/\$\{[A-Za-z_][A-Za-z0-9_.]*\}/g, '')
+      const matches = rest.match(/\{[A-Za-z_][A-Za-z0-9_.]*\}/g) || []
+      const unique = []
+      matches.forEach((item) => {
+        if (unique.indexOf(item) === -1) {
+          unique.push(item)
+        }
+      })
+      return unique.join(', ')
+    },
     pickEnvId(preferred) {
       const target = (preferred || '').trim()
       if (target && this.environments.some((env) => env.envId === target)) {
@@ -1983,18 +2216,6 @@ export default {
       if (!(this.form.envId || '').trim()) {
         if (this.$message) {
           this.$message.warning('请先选择或新建调用环境')
-        }
-        return
-      }
-      if (!this.testResult) {
-        if (this.$message) {
-          this.$message.warning('请先完成连接测试，测试通过后再保存 Action')
-        }
-        return
-      }
-      if (!this.isTestPassed) {
-        if (this.$message) {
-          this.$message.warning('连接测试未通过，请调整配置并重新测试后再保存')
         }
         return
       }
@@ -2255,6 +2476,7 @@ export default {
           valueType: poll.valueType || 'String',
           operator: poll.operator || 'equal',
           value: poll.value === undefined || poll.value === null ? '' : String(poll.value),
+          waitForReady: !!poll.waitForReady,
           intervalSec: poll.intervalSec || 5,
           timeoutSec: poll.timeoutSec || 3600,
           backoff: poll.backoff || 'fixed',
@@ -2376,6 +2598,7 @@ export default {
           valueType: loop.valueType || 'String',
           operator: loop.operator || 'equal',
           value: loop.value === undefined || loop.value === null ? '' : String(loop.value),
+          waitForReady: false,
           intervalSec: 5,
           timeoutSec: 3600,
           backoff: 'fixed',
@@ -2584,6 +2807,7 @@ export default {
             valueType: poll.valueType || 'String',
             operator: poll.operator || 'equal',
             value: cleanText(poll.value),
+            waitForReady: !!poll.waitForReady,
             intervalSec: Number(poll.intervalSec) || 5,
             timeoutSec: Number(poll.timeoutSec) || 3600,
             backoff: poll.backoff || 'fixed',
@@ -2801,17 +3025,6 @@ export default {
       }
       return value + ' 秒'
     },
-    addInput() {
-      this.form.inputs.push({
-        key: '',
-        label: '',
-        valueType: 'string',
-        defaultValue: '',
-        required: false,
-        editable: true,
-        origin: 'manual',
-      })
-    },
     tabCount(tab) {
       if (tab === 'path') {
         return this.form.pathParams.length
@@ -2837,6 +3050,17 @@ export default {
     openNewEnv() {
       this.envForm = { envName: '', baseUrl: '', remark: '' }
       this.envDialogVisible = true
+    },
+    openEnvCredential() {
+      this.envCredentialEnvId =
+        this.form.envId ||
+        (this.environments[0] && this.environments[0].envId) ||
+        ''
+      this.envCredentialVisible = true
+    },
+    openNewEnvFromDrawer() {
+      this.envCredentialVisible = false
+      this.openNewEnv()
     },
     confirmNewEnv() {
       if (this.envSaving) {
@@ -2943,6 +3167,93 @@ export default {
         .catch(() => {})
         .finally(() => {
           this.varSaving = false
+        })
+    },
+    openEditVar(v) {
+      const envId = (this.credentialEnv && this.credentialEnv.envId) || ''
+      if (!envId || !v || !v.variableId) {
+        if (this.$message) {
+          this.$message.warning('当前变量缺少可编辑信息')
+        }
+        return
+      }
+      this.editVarEnvId = envId
+      this.editVarTarget = v
+      this.editVarForm = {
+        key: v.key || '',
+        value: v.secret ? '' : v.value || '',
+        secret: !!v.secret,
+        desc: v.desc || v.description || '',
+      }
+      this.editVarVisible = true
+    },
+    confirmEditVar() {
+      if (this.editVarSaving) {
+        return
+      }
+      const envId = this.editVarEnvId
+      const target = this.editVarTarget
+      if (!envId || !target || !target.variableId) {
+        return
+      }
+      const key = (this.editVarForm.key || '').trim()
+      if (!key) {
+        if (this.$message) {
+          this.$message.warning('请填写变量名')
+        }
+        return
+      }
+      if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(key)) {
+        if (this.$message) {
+          this.$message.warning('变量名需以字母开头，仅含字母、数字、下划线')
+        }
+        return
+      }
+      const env = this.environments.find((item) => item.envId === envId)
+      const vars = (env && env.variables) || []
+      if (vars.some((item) => item.variableId !== target.variableId && item.key === key)) {
+        if (this.$message) {
+          this.$message.warning('当前环境已存在同名变量')
+        }
+        return
+      }
+      const value =
+        this.editVarForm.value === undefined || this.editVarForm.value === null
+          ? ''
+          : this.editVarForm.value
+      if (!target.secret && this.editVarForm.secret && !value) {
+        if (this.$message) {
+          this.$message.warning('请填写敏感凭据值')
+        }
+        return
+      }
+      this.editVarSaving = true
+      ActionApi.updateActionEnvVar(envId, target.variableId, {
+        key,
+        value,
+        secret: !!this.editVarForm.secret,
+        desc: (this.editVarForm.desc || '').trim(),
+      })
+        .then((res) => {
+          if (!res || res.data === false) {
+            if (this.$message) {
+              this.$message.error('变量更新失败')
+            }
+            return
+          }
+          this.editVarVisible = false
+          if (envId === (this.form.envId || '').trim()) {
+            this.clearTestResult()
+          }
+          return this.loadEnvironments().then(() => {
+            if (this.$message) {
+              this.$message.success('变量已更新')
+            }
+          })
+        })
+        .catch(() => {})
+        .finally(() => {
+          this.editVarSaving = false
         })
     },
     removeVar(v) {
@@ -3533,6 +3844,13 @@ export default {
   line-height: 1.6;
   color: var(--wd-text-3);
 }
+.hint-line.is-warn {
+  color: var(--wd-warning-solid);
+}
+.hint-line.is-warn code {
+  color: var(--wd-warning-solid);
+  background: var(--wd-warning-soft);
+}
 .hint-line code,
 .sub-hint code,
 .nav-tree__hint code {
@@ -3607,6 +3925,14 @@ code.meta-value {
 .var-del:hover {
   color: var(--wd-danger);
 }
+.var-edit {
+  font-size: 11px;
+  color: var(--wd-text-3);
+  cursor: pointer;
+}
+.var-edit:hover {
+  color: var(--wd-brand-hover);
+}
 .var-key {
   font-family: var(--wd-font-mono);
   font-size: 11.5px;
@@ -3646,6 +3972,69 @@ code.meta-value {
 .var-desc {
   font-size: 10.5px;
   color: var(--wd-text-3);
+}
+
+/* 环境凭据查看抽屉 */
+.env-drawer__body {
+  padding: 4px 20px 24px;
+}
+.env-drawer__bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.env-drawer__label {
+  flex: none;
+  font-size: 11px;
+  color: var(--wd-text-3);
+}
+.env-drawer__select {
+  width: 220px;
+}
+.env-drawer__hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--wd-text-3);
+}
+.env-drawer__meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.env-drawer__empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 26px 0;
+  border: 1px dashed var(--wd-border);
+  border-radius: var(--wd-radius-sm);
+  background: var(--wd-surface-2);
+  font-size: 11.5px;
+  color: var(--wd-text-3);
+}
+.env-drawer__empty.is-block {
+  flex-direction: column;
+  gap: 10px;
+  padding: 40px 0;
+}
+.env-drawer__empty > i {
+  font-size: 18px;
+  color: var(--wd-text-3);
+}
+.env-drawer__note {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 14px;
+}
+.env-drawer__note .el-button {
+  padding: 0;
 }
 
 /* 请求行 */
@@ -3852,7 +4241,7 @@ code.meta-value {
   height: 15px;
   padding: 0 4px;
   border-radius: 3px;
-  font-size: 9px;
+  font-size: 10px;
   line-height: 1;
 }
 .origin-tag.is-auto {
@@ -4422,6 +4811,11 @@ code.meta-value {
   grid-template-columns: minmax(140px, 1.2fr) 60px minmax(110px, 1fr) 44px 70px minmax(120px, 1.05fr);
   min-width: 620px;
   align-items: start;
+  font-size: 12px;
+  line-height: 1.55;
+}
+.preview-input-cols.kv-head {
+  font-size: 11px;
 }
 .preview-input__name {
   display: flex;
