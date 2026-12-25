@@ -261,6 +261,43 @@ function handleAuthInvalid(error) {
   return Promise.reject(error)
 }
 
+const SYSTEM_GIT_NOT_CONFIGURED_CODE = 'Service.000022'
+let gitConfigGuideShowing = false
+
+// 系统未配置 Git 信息：弹窗引导前往「系统配置 - Git 配置」完善配置，
+// 并发请求同时失败时只弹一次；已在系统配置页时仅提示不跳转
+function guideToSystemGitConfig(resData) {
+  const message =
+    (resData && resData.message) ||
+    '系统未配置Git信息，请前往系统配置中完善Git配置'
+  const currentPath = (window.location.hash.replace(/^#/, '') || '/').split(
+    '?'
+  )[0]
+  if (currentPath == '/system') {
+    Notification.error({
+      message: `[${SYSTEM_GIT_NOT_CONFIGURED_CODE}] ${message}`,
+    })
+    return
+  }
+  if (gitConfigGuideShowing) {
+    return
+  }
+  gitConfigGuideShowing = true
+  MessageBox.confirm(message, 'Git 配置未完成', {
+    confirmButtonText: '前往系统配置',
+    cancelButtonText: '暂不前往',
+    type: 'warning',
+    closeOnClickModal: false,
+  })
+    .then(() => {
+      window.location.hash = '#/system'
+    })
+    .catch(() => {})
+    .then(() => {
+      gitConfigGuideShowing = false
+    })
+}
+
 axios.interceptors.response.use(
   (res) => {
     return res
@@ -304,6 +341,11 @@ axios.interceptors.response.use(
       if (window.location.hash.indexOf('/password-reset') == -1) {
         window.location.replace(window.location.origin + '/#/password-reset')
       }
+      return Promise.reject(error)
+    }
+    // 系统未配置 Git 信息：引导用户前往系统配置完善 Git 配置
+    if (bizCode == SYSTEM_GIT_NOT_CONFIGURED_CODE) {
+      guideToSystemGitConfig(resData)
       return Promise.reject(error)
     }
     if (bizCode) {
