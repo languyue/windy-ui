@@ -349,8 +349,9 @@ export default {
         this.form = {
           envName: data.envName || '',
           envCode: data.envCode || '',
-          envLevel: data.envLevel || 9,
-          envType: data.envType || 2,
+          envLevel: Number(data.envLevel) || 9,
+          // radio 按 label 严格相等判选中，接口若返回字符串会导致选中项丢失
+          envType: Number(data.envType) || 2,
           params: nextParams,
           registryList: (data.registryList || []).map((reg) => {
             const item = Object.assign(defaultRegistry(), reg)

@@ -504,7 +504,7 @@ export default {
           fallbackMode:
             data.fallbackMode === undefined || data.fallbackMode === null
               ? 1
-              : data.fallbackMode,
+              : Number(data.fallbackMode),
           expireAt: data.expireAt || '',
           entryUrl: data.entryUrl || '',
           remark: data.remark || '',
@@ -581,15 +581,6 @@ export default {
       ) {
         this.form.ownerId = this.originalOwnerId || ''
       }
-    },
-    onClearUser(user) {
-      if (!user) {
-        return
-      }
-      this.memberUsers = this.memberUsers.filter(
-        (item) => item.userId != user.userId
-      )
-      this.onMembersChange(this.memberUsers)
     },
     submit() {
       this.$refs.form.validate((valid) => {
