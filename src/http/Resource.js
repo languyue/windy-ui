@@ -13,19 +13,6 @@ export default {
         })
     })
   },
-  getResources(page, size) {
-    return new Promise((resolve, reject) => {
-      let url = `/v1/devops/resources?page=${page}&size=${size}`
-      http
-        .get(url)
-        .then((res) => {
-          resolve(res)
-        })
-        .catch((e) => {
-          reject(e)
-        })
-    })
-  },
   getAllResources() {
     return new Promise((resolve, reject) => {
       let url = `/v1/devops/resource/all`

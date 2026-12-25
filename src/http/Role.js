@@ -1,18 +1,5 @@
 import http from '../lib/http'
 export default {
-  getRoles() {
-    return new Promise((resolve, reject) => {
-      let url = `/v1/devops/roles`
-      http
-        .get(url)
-        .then((res) => {
-          resolve(res)
-        })
-        .catch((e) => {
-          reject(e)
-        })
-    })
-  },
   getAllRoles() {
     return new Promise((resolve, reject) => {
       let url = `/v1/devops/role/all`
@@ -78,9 +65,12 @@ export default {
         })
     })
   },
-  getGropRoles(groupId) {
+  getGropRoles(groupId, page, size) {
     return new Promise((resolve, reject) => {
       let url = `/v1/devops/groups/${groupId}/roles`
+      if (page && size) {
+        url = `${url}?page=${page}&size=${size}`
+      }
       http
         .get(url)
         .then((res) => {

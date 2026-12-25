@@ -88,6 +88,15 @@
             </p>
           </div>
           <div class="org-head__stats">
+            <el-button
+              class="org-head__refresh"
+              size="mini"
+              icon="el-icon-refresh"
+              title="刷新组织架构、成员、角色与资源"
+              :loading="orgRefreshing"
+              @click="refreshOrg"
+              >刷新</el-button
+            >
             <div class="org-stat">
               <b class="org-stat__value">{{ groupUserTotal }}</b>
               <span class="org-stat__label">成员</span>
@@ -111,6 +120,14 @@
               <div class="org-tab__bar">
                 <span class="org-tab__hint">该组织下的成员账号</span>
                 <div class="org-tab__actions">
+                  <el-input
+                    v-model="userKeyword"
+                    class="org-tab__search"
+                    size="mini"
+                    clearable
+                    prefix-icon="el-icon-search"
+                    placeholder="搜索用户名、昵称或用户ID"
+                  />
                   <el-button
                     type="primary"
                     size="mini"
@@ -122,7 +139,7 @@
               </div>
               <el-table
                 class="access-table"
-                :data="userTable"
+                :data="pagedGroupUsers"
                 size="mini"
                 :height="$tableHeight"
               >
@@ -130,14 +147,14 @@
                   <template slot-scope="scope">
                     <div class="access-cell">
                       <span class="access-cell__avatar">{{
-                        initialOf(scope.row.userName)
+                        initialOf(userDisplayName(scope.row))
                       }}</span>
                       <div class="access-cell__main">
                         <span class="access-cell__name">{{
-                          scope.row.userName
+                          userDisplayName(scope.row)
                         }}</span>
                         <span class="access-cell__id">{{
-                          scope.row.userId
+                          userSubLabel(scope.row)
                         }}</span>
                       </div>
                     </div>
@@ -209,9 +226,15 @@
                     <span class="access-empty__icon"
                       ><i class="el-icon-user"></i
                     ></span>
-                    <p class="access-empty__title">暂无成员</p>
+                    <p class="access-empty__title">
+                      {{ userKeyword ? '没有匹配的成员' : '暂无成员' }}
+                    </p>
                     <p class="access-empty__desc">
-                      点击右上角「添加用户」为该组织创建成员
+                      {{
+                        userKeyword
+                          ? '请尝试其他用户名、昵称或用户ID'
+                          : '点击右上角「添加用户」为该组织创建成员'
+                      }}
                     </p>
                   </div>
                 </template>
@@ -225,7 +248,7 @@
                   :page-sizes="[10, 20, 50]"
                   :page-size="groupUserSize"
                   layout="total, sizes, prev, pager, next, jumper"
-                  :total="groupUserTotal"
+                  :total="filteredGroupUsers.length"
                 />
               </div>
             </div>
@@ -237,17 +260,27 @@
             <div v-loading="roleLoading" class="org-tab">
               <div class="org-tab__bar">
                 <span class="org-tab__hint">已绑定到该组织的角色</span>
-                <el-button
-                  type="primary"
-                  size="mini"
-                  icon="el-icon-plus"
-                  @click="groupBind"
-                  >绑定角色</el-button
-                >
+                <div class="org-tab__actions">
+                  <el-input
+                    v-model="groupRoleKeyword"
+                    class="org-tab__search"
+                    size="mini"
+                    clearable
+                    prefix-icon="el-icon-search"
+                    placeholder="搜索角色名称、描述或ID"
+                  />
+                  <el-button
+                    type="primary"
+                    size="mini"
+                    icon="el-icon-plus"
+                    @click="groupBind"
+                    >绑定角色</el-button
+                  >
+                </div>
               </div>
               <el-table
                 class="access-table"
-                :data="groupRoles"
+                :data="filteredGroupRoles"
                 size="mini"
                 :height="$tableHeight"
               >
@@ -288,9 +321,15 @@
                     <span class="access-empty__icon"
                       ><i class="el-icon-s-check"></i
                     ></span>
-                    <p class="access-empty__title">暂未绑定角色</p>
+                    <p class="access-empty__title">
+                      {{ groupRoleKeyword ? '没有匹配的角色' : '暂未绑定角色' }}
+                    </p>
                     <p class="access-empty__desc">
-                      点击右上角「绑定角色」为该组织分配权限
+                      {{
+                        groupRoleKeyword
+                          ? '请尝试其他角色名称、描述或ID'
+                          : '点击右上角「绑定角色」为该组织分配权限'
+                      }}
                     </p>
                   </div>
                 </template>
@@ -306,6 +345,23 @@
                 <span class="org-tab__hint"
                   >按角色查看已绑定的菜单与接口资源</span
                 >
+                <div class="org-tab__actions">
+                  <el-input
+                    v-model="groupResKeyword"
+                    class="org-tab__search"
+                    size="mini"
+                    clearable
+                    prefix-icon="el-icon-search"
+                    placeholder="搜索角色或资源名称、权限标识"
+                  />
+                  <el-button
+                    size="mini"
+                    icon="el-icon-refresh"
+                    :loading="resRefreshLoading"
+                    @click="refreshGroupResources"
+                    >刷新资源</el-button
+                  >
+                </div>
               </div>
               <div v-if="!groupRoles.length" class="access-empty org-res-empty">
                 <span class="access-empty__icon"
@@ -316,9 +372,21 @@
                   请先在「角色管理」中为该组织绑定角色
                 </p>
               </div>
+              <div
+                v-else-if="!filteredResRoles.length"
+                class="access-empty org-res-empty"
+              >
+                <span class="access-empty__icon"
+                  ><i class="el-icon-search"></i
+                ></span>
+                <p class="access-empty__title">没有匹配的资源</p>
+                <p class="access-empty__desc">
+                  请尝试其他角色名称、资源名称或权限标识
+                </p>
+              </div>
               <div v-else class="org-res-list">
                 <div
-                  v-for="role in groupRoles"
+                  v-for="role in filteredResRoles"
                   :key="role.roleId"
                   class="org-res"
                   :class="{ 'is-open': expandedRoleId === role.roleId }"
@@ -336,7 +404,7 @@
                       role.description || '暂无描述'
                     }}</span>
                     <span v-if="role.resources" class="org-res__count"
-                      >{{ role.resources.length }} 项</span
+                      >{{ displayedRoleResources(role).length }} 项</span
                     >
                     <i
                       class="org-res__caret"
@@ -352,20 +420,27 @@
                     class="org-res__body"
                   >
                     <div
-                      v-if="resourceLoadingId === role.roleId"
+                      v-if="
+                        resourceLoadingId === role.roleId ||
+                        (resKeywordActive && !role.resources)
+                      "
                       class="org-res__loading"
                     >
                       <i class="el-icon-loading"></i> 加载资源中...
                     </div>
                     <div
-                      v-else-if="!role.resources || !role.resources.length"
+                      v-else-if="!displayedRoleResources(role).length"
                       class="org-res__loading"
                     >
-                      该角色暂未绑定任何资源
+                      {{
+                        resKeywordActive
+                          ? '没有匹配的资源'
+                          : '该角色暂未绑定任何资源'
+                      }}
                     </div>
                     <div v-else class="org-res__grid">
                       <div
-                        v-for="(api, idx) in role.resources"
+                        v-for="(api, idx) in displayedRoleResources(role)"
                         :key="api.resourceId || idx"
                         class="org-res-item"
                       >
@@ -720,7 +795,8 @@ export default {
       groupForm: {},
       groupSaving: false,
       editGroup: false,
-      userTable: [],
+      allUsers: [],
+      userKeyword: '',
       userLoading: false,
       showUserDialog: false,
       userForm: {},
@@ -730,7 +806,11 @@ export default {
       chooseGroup: null,
       chooseName: 'user',
       groupRoles: [],
+      groupRoleKeyword: '',
+      groupResKeyword: '',
       roleLoading: false,
+      orgRefreshing: false,
+      resRefreshLoading: false,
       showBindDialog: false,
       bindForm: {},
       bindSaving: false,
@@ -765,10 +845,95 @@ export default {
       }
       return count(this.treeList)
     },
+    filteredGroupUsers() {
+      const keyword = (this.userKeyword || '').trim().toLowerCase()
+      if (!keyword) {
+        return this.allUsers
+      }
+      return this.allUsers.filter((user) => {
+        const text = [user.userName, user.nickName, user.userId]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase()
+        return text.includes(keyword)
+      })
+    },
+    pagedGroupUsers() {
+      const start = (this.groupUserPage - 1) * this.groupUserSize
+      return this.filteredGroupUsers.slice(start, start + this.groupUserSize)
+    },
+    filteredGroupRoles() {
+      const keyword = (this.groupRoleKeyword || '').trim().toLowerCase()
+      if (!keyword) {
+        return this.groupRoles
+      }
+      return this.groupRoles.filter((role) => {
+        const text = [role.roleName, role.roleId, role.description]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase()
+        return text.includes(keyword)
+      })
+    },
+    resKeywordActive() {
+      return !!(this.groupResKeyword || '').trim()
+    },
+    filteredResRoles() {
+      const keyword = (this.groupResKeyword || '').trim().toLowerCase()
+      if (!keyword) {
+        return this.groupRoles
+      }
+      return this.groupRoles.filter((role) => {
+        if (this.roleMatchesKeyword(role, keyword)) {
+          return true
+        }
+        return (role.resources || []).some((resource) =>
+          this.resourceMatchesKeyword(resource, keyword)
+        )
+      })
+    },
+  },
+  watch: {
+    userKeyword() {
+      this.groupUserPage = 1
+    },
+    groupResKeyword(value) {
+      if ((value || '').trim()) {
+        this.loadAllRoleResources()
+      }
+    },
   },
   methods: {
     initialOf(name) {
       return name ? String(name).charAt(0).toUpperCase() : '?'
+    },
+    userDisplayName(row) {
+      if (!row) {
+        return '-'
+      }
+      return row.nickName || row.userName || row.userId || '-'
+    },
+    userSubLabel(row) {
+      if (!row) {
+        return ''
+      }
+      const parts = []
+      if (row.nickName && row.userName) {
+        parts.push(row.userName)
+      }
+      if (row.userId) {
+        parts.push(row.userId)
+      }
+      return parts.join(' · ')
+    },
+    ensureUserPage() {
+      const maxPage = Math.max(
+        1,
+        Math.ceil(this.filteredGroupUsers.length / this.groupUserSize)
+      )
+      if (this.groupUserPage > maxPage) {
+        this.groupUserPage = maxPage
+      }
     },
     resetPassword() {
       const target = this.userForm
@@ -803,11 +968,9 @@ export default {
     handleUserSizeChange(size) {
       this.groupUserSize = size
       this.groupUserPage = 1
-      this.getGroupUsers()
     },
     handleUserPageChange(page) {
       this.groupUserPage = page
-      this.getGroupUsers()
     },
     handleCommand(command, data) {
       if (command === 'delete') {
@@ -825,8 +988,11 @@ export default {
                   this.chooseGroup.groupId === data.groupId
                 ) {
                   this.chooseGroup = null
-                  this.userTable = []
+                  this.allUsers = []
+                  this.userKeyword = ''
                   this.groupRoles = []
+                  this.groupRoleKeyword = ''
+                  this.groupResKeyword = ''
                   this.groupUserTotal = 0
                   this.expandedRoleId = ''
                 }
@@ -925,6 +1091,10 @@ export default {
       this.chooseGroup = data
       this.expandedRoleId = ''
       this.resourceLoadingId = ''
+      this.userKeyword = ''
+      this.groupRoleKeyword = ''
+      this.groupResKeyword = ''
+      this.allUsers = []
       this.groupUserPage = 1
       this.groupRoles = []
       this.roleIds = []
@@ -1058,14 +1228,63 @@ export default {
     },
     getGroups() {
       this.treeLoading = true
-      groupApi
+      return groupApi
         .getGroups()
         .then((res) => {
           this.treeList = res.data || []
+          if (this.chooseGroup) {
+            const fresh = this.findGroupNode(
+              this.treeList,
+              this.chooseGroup.groupId
+            )
+            if (fresh) {
+              this.chooseGroup = fresh
+            } else {
+              this.chooseGroup = null
+              this.allUsers = []
+              this.groupRoles = []
+              this.groupUserTotal = 0
+              this.expandedRoleId = ''
+            }
+          }
           this.treeLoading = false
         })
         .catch(() => {
           this.treeLoading = false
+        })
+    },
+    findGroupNode(nodes, groupId) {
+      for (const node of nodes || []) {
+        if (node.groupId === groupId) {
+          return node
+        }
+        const hit = this.findGroupNode(node.children, groupId)
+        if (hit) {
+          return hit
+        }
+      }
+      return null
+    },
+    refreshOrg() {
+      if (this.orgRefreshing) {
+        return
+      }
+      this.orgRefreshing = true
+      const tasks = [this.getGroups()]
+      if (this.chooseGroup) {
+        const groupId = this.chooseGroup.groupId
+        this.groupUserPage = 1
+        this.expandedRoleId = ''
+        this.resourceLoadingId = ''
+        tasks.push(this.getGroupUsers())
+        tasks.push(this.getUserOrGroupRoles(groupId, 2))
+      }
+      Promise.all(tasks)
+        .then(() => {
+          this.orgRefreshing = false
+        })
+        .catch(() => {
+          this.orgRefreshing = false
         })
     },
     clickTab(tab) {
@@ -1080,18 +1299,39 @@ export default {
     },
     // userType: 2=组织（需要刷新组织角色列表），1=用户（只取已绑定角色用于回显）
     getUserOrGroupRoles(id, userType = 2) {
+      if (!id) {
+        return Promise.resolve()
+      }
       if (userType === 2) {
         this.roleLoading = true
       }
-      roleApi
-        .getGropRoles(id)
-        .then((res) => {
+      const size = 200
+      const fetchPage = (page, acc) =>
+        roleApi.getGropRoles(id, page, size).then((res) => {
           const list = (res.data && res.data.data) || []
+          const total = (res.data && res.data.total) || 0
+          const merged = acc.concat(list)
+          if (list.length && merged.length < total) {
+            return fetchPage(page + 1, merged)
+          }
+          return merged
+        })
+      return fetchPage(1, [])
+        .then((list) => {
+          if (
+            userType === 2 &&
+            (!this.chooseGroup || this.chooseGroup.groupId !== id)
+          ) {
+            return
+          }
           this.roleIds = list.map((e) => e.roleId)
           if (userType === 2) {
             this.groupRoles = list
           }
           this.roleLoading = false
+          if (userType === 2 && this.resKeywordActive) {
+            return this.loadAllRoleResources()
+          }
         })
         .catch(() => {
           this.roleLoading = false
@@ -1107,18 +1347,109 @@ export default {
         return
       }
       this.resourceLoadingId = role.roleId
-      resourceApi
+      this.loadRoleResources(role).then(() => {
+        if (this.resourceLoadingId === role.roleId) {
+          this.resourceLoadingId = ''
+        }
+      })
+    },
+    roleMatchesKeyword(role, keyword) {
+      const text = [role.roleName, role.roleId, role.description]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase()
+      return text.includes(keyword)
+    },
+    resourceMatchesKeyword(resource, keyword) {
+      const text = [
+        resource.resourceName,
+        resource.resourceId,
+        resource.content,
+        resource.operate,
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase()
+      return text.includes(keyword)
+    },
+    displayedRoleResources(role) {
+      const resources = role.resources || []
+      const keyword = (this.groupResKeyword || '').trim().toLowerCase()
+      if (!keyword || this.roleMatchesKeyword(role, keyword)) {
+        return resources
+      }
+      return resources.filter((resource) =>
+        this.resourceMatchesKeyword(resource, keyword)
+      )
+    },
+    loadRoleResources(role) {
+      if (!role || role.resources) {
+        return Promise.resolve()
+      }
+      return resourceApi
         .getRoleResources(role.roleId)
         .then((res) => {
           this.$set(role, 'resources', res.data || [])
-          if (this.resourceLoadingId === role.roleId) {
-            this.resourceLoadingId = ''
-          }
         })
         .catch(() => {
-          if (this.resourceLoadingId === role.roleId) {
-            this.resourceLoadingId = ''
+          this.$set(role, 'resources', [])
+        })
+    },
+    loadAllRoleResources() {
+      const roles = this.groupRoles
+      const pending = roles.filter((role) => !role.resources)
+      if (!pending.length) {
+        return Promise.resolve()
+      }
+      return Promise.all(
+        pending.map((role) =>
+          resourceApi
+            .getRoleResources(role.roleId)
+            .then((res) => res.data || [])
+            .catch(() => [])
+        )
+      ).then((lists) => {
+        pending.forEach((role, index) => {
+          this.$set(role, 'resources', lists[index])
+        })
+        // 重新赋值以触发按资源内容过滤的列表重新计算
+        if (this.groupRoles === roles) {
+          this.groupRoles = roles.slice()
+        }
+      })
+    },
+    refreshGroupResources() {
+      if (!this.chooseGroup || this.resRefreshLoading) {
+        return
+      }
+      this.resRefreshLoading = true
+      const expandedId = this.expandedRoleId
+      this.expandedRoleId = ''
+      this.resourceLoadingId = ''
+      this.getUserOrGroupRoles(this.chooseGroup.groupId, 2)
+        .then(() => {
+          if (this.resKeywordActive || !expandedId) {
+            return
           }
+          const role = this.groupRoles.find(
+            (item) => item.roleId === expandedId
+          )
+          if (!role) {
+            return
+          }
+          this.expandedRoleId = expandedId
+          this.resourceLoadingId = expandedId
+          return this.loadRoleResources(role).then(() => {
+            if (this.resourceLoadingId === expandedId) {
+              this.resourceLoadingId = ''
+            }
+          })
+        })
+        .then(() => {
+          this.resRefreshLoading = false
+        })
+        .catch(() => {
+          this.resRefreshLoading = false
         })
     },
     askReauthPassword(title, message) {
@@ -1288,16 +1619,30 @@ export default {
       this.$notify.success('已复制临时密码')
     },
     getGroupUsers() {
+      if (!this.chooseGroup) {
+        return Promise.resolve()
+      }
+      const groupId = this.chooseGroup.groupId
+      const size = 200
       this.userLoading = true
-      groupApi
-        .getGroupUsers(
-          this.chooseGroup.groupId,
-          this.groupUserPage,
-          this.groupUserSize
-        )
-        .then((res) => {
-          this.userTable = (res.data && res.data.data) || []
-          this.groupUserTotal = (res.data && res.data.total) || 0
+      const fetchPage = (page, acc) =>
+        groupApi.getGroupUsers(groupId, page, size).then((res) => {
+          const list = (res.data && res.data.data) || []
+          const total = (res.data && res.data.total) || 0
+          const merged = acc.concat(list)
+          if (list.length && merged.length < total) {
+            return fetchPage(page + 1, merged)
+          }
+          return { list: merged, total }
+        })
+      return fetchPage(1, [])
+        .then((result) => {
+          if (!this.chooseGroup || this.chooseGroup.groupId !== groupId) {
+            return
+          }
+          this.allUsers = result.list
+          this.groupUserTotal = result.total || result.list.length
+          this.ensureUserPage()
           this.userLoading = false
         })
         .catch(() => {
@@ -1534,6 +1879,10 @@ export default {
   gap: var(--wd-s3);
 }
 
+.org-head__refresh {
+  flex-shrink: 0;
+}
+
 .org-stat {
   display: flex;
   flex-direction: column;
@@ -1596,6 +1945,10 @@ export default {
 .org-tab__hint {
   font-size: 12.5px;
   color: var(--wd-text-3);
+}
+
+.org-tab__search {
+  width: 220px;
 }
 
 .org-tab__pager {

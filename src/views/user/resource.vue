@@ -7,19 +7,36 @@
           接口权限点由后端代码注解自动同步，仅支持查看与角色绑定；菜单权限可在此维护
         </p>
       </div>
-      <el-button
-        type="primary"
-        size="mini"
-        icon="el-icon-plus"
-        @click="addResource"
-        >新增资源</el-button
-      >
+      <div class="resource-toolbar">
+        <el-input
+          v-model="resourceKeyword"
+          class="resource-toolbar__search"
+          size="mini"
+          clearable
+          prefix-icon="el-icon-search"
+          placeholder="搜索资源名称、内容或操作类型"
+        />
+        <el-button
+          size="mini"
+          icon="el-icon-refresh"
+          :loading="loading"
+          @click="getResourceList"
+          >刷新</el-button
+        >
+        <el-button
+          type="primary"
+          size="mini"
+          icon="el-icon-plus"
+          @click="addResource"
+          >新增资源</el-button
+        >
+      </div>
     </div>
 
     <div class="access-panel__body resource-body">
       <el-table
         class="access-table"
-        :data="resourceTable"
+        :data="pagedResources"
         size="mini"
         :height="$tableHeight"
         v-loading="loading"
@@ -114,9 +131,15 @@
             <span class="access-empty__icon"
               ><i class="el-icon-menu"></i
             ></span>
-            <p class="access-empty__title">暂无资源</p>
+            <p class="access-empty__title">
+              {{ resourceKeyword ? '没有匹配的资源' : '暂无资源' }}
+            </p>
             <p class="access-empty__desc">
-              点击右上角「新增资源」创建菜单权限
+              {{
+                resourceKeyword
+                  ? '请尝试其他资源名称、内容或操作类型'
+                  : '点击右上角「新增资源」创建菜单权限'
+              }}
             </p>
           </div>
         </template>
@@ -217,11 +240,11 @@ export default {
       callback()
     }
     return {
-      resourceTable: [],
+      allResources: [],
+      resourceKeyword: '',
       loading: false,
       resourcePage: 1,
       resourceSize: 10,
-      resourceTotal: 0,
       showResourceDialog: false,
       resourceForm: {},
       resourceSaving: false,
@@ -231,7 +254,52 @@ export default {
       },
     }
   },
+  computed: {
+    filteredResources() {
+      const keyword = (this.resourceKeyword || '').trim().toLowerCase()
+      if (!keyword) {
+        return this.allResources
+      }
+      return this.allResources.filter((resource) => {
+        const text = [
+          resource.resourceName,
+          resource.resourceId,
+          resource.content,
+          resource.operate,
+          resource.resourceType == 2 ? '菜单权限' : '接口权限',
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase()
+        return text.includes(keyword)
+      })
+    },
+    pagedResources() {
+      const start = (this.resourcePage - 1) * this.resourceSize
+      return this.filteredResources.slice(start, start + this.resourceSize)
+    },
+    resourceTotal() {
+      return this.filteredResources.length
+    },
+  },
+  watch: {
+    resourceKeyword() {
+      this.resourcePage = 1
+    },
+    resourceTotal() {
+      this.ensureResourcePage()
+    },
+  },
   methods: {
+    ensureResourcePage() {
+      const maxPage = Math.max(
+        1,
+        Math.ceil(this.filteredResources.length / this.resourceSize)
+      )
+      if (this.resourcePage > maxPage) {
+        this.resourcePage = maxPage
+      }
+    },
     methodClass(operate) {
       const op = (operate || '').toUpperCase()
       if (op === 'GET') {
@@ -333,19 +401,20 @@ export default {
     handleResourceSizeChange(size) {
       this.resourceSize = size
       this.resourcePage = 1
-      this.getResourceList()
     },
     handleResourcePageChange(page) {
       this.resourcePage = page
-      this.getResourceList()
     },
     getResourceList() {
       this.loading = true
       resourceApi
-        .getResources(this.resourcePage, this.resourceSize)
+        .getAllResources()
         .then((res) => {
-          this.resourceTable = (res.data && res.data.data) || []
-          this.resourceTotal = (res.data && res.data.total) || 0
+          const list = res.data || []
+          this.allResources = list
+            .slice()
+            .sort((a, b) => (b.createTime || 0) - (a.createTime || 0))
+          this.ensureResourcePage()
           this.loading = false
         })
         .catch(() => {
@@ -367,6 +436,21 @@ export default {
   display: flex;
   justify-content: flex-end;
   padding-top: var(--wd-s3);
+}
+
+.resource-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+
+  .el-button + .el-button {
+    margin-left: 0;
+  }
+}
+
+.resource-toolbar__search {
+  width: 220px;
 }
 
 .resource-type {

@@ -7,19 +7,36 @@
           角色是一组资源权限的集合，可绑定到用户或组织
         </p>
       </div>
-      <el-button
-        type="primary"
-        size="mini"
-        icon="el-icon-plus"
-        @click="addRole"
-        >新增角色</el-button
-      >
+      <div class="role-toolbar">
+        <el-input
+          v-model="roleKeyword"
+          class="role-toolbar__search"
+          size="mini"
+          clearable
+          prefix-icon="el-icon-search"
+          placeholder="搜索角色名称、描述或ID"
+        />
+        <el-button
+          size="mini"
+          icon="el-icon-refresh"
+          :loading="loading"
+          @click="getRoleList"
+          >刷新</el-button
+        >
+        <el-button
+          type="primary"
+          size="mini"
+          icon="el-icon-plus"
+          @click="addRole"
+          >新增角色</el-button
+        >
+      </div>
     </div>
 
     <div class="access-panel__body role-body">
       <el-table
         class="access-table"
-        :data="roleTable"
+        :data="pagedRoles"
         size="mini"
         :height="$tableHeight"
         v-loading="loading"
@@ -77,9 +94,15 @@
             <span class="access-empty__icon"
               ><i class="el-icon-s-check"></i
             ></span>
-            <p class="access-empty__title">暂无角色</p>
+            <p class="access-empty__title">
+              {{ roleKeyword ? '没有匹配的角色' : '暂无角色' }}
+            </p>
             <p class="access-empty__desc">
-              点击右上角「新增角色」创建第一个角色
+              {{
+                roleKeyword
+                  ? '请尝试其他角色名称、描述或ID'
+                  : '点击右上角「新增角色」创建第一个角色'
+              }}
             </p>
           </div>
         </template>
@@ -254,11 +277,11 @@ export default {
       callback()
     }
     return {
-      roleTable: [],
+      allRoles: [],
+      roleKeyword: '',
       loading: false,
       rolePage: 1,
       roleSize: 10,
-      roleTotal: 0,
       showRoleDialog: false,
       roleForm: {},
       roleSaving: false,
@@ -294,8 +317,45 @@ export default {
         return text.includes(keyword)
       })
     },
+    filteredRoles() {
+      const keyword = (this.roleKeyword || '').trim().toLowerCase()
+      if (!keyword) {
+        return this.allRoles
+      }
+      return this.allRoles.filter((role) => {
+        const text = [role.roleName, role.roleId, role.description]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase()
+        return text.includes(keyword)
+      })
+    },
+    pagedRoles() {
+      const start = (this.rolePage - 1) * this.roleSize
+      return this.filteredRoles.slice(start, start + this.roleSize)
+    },
+    roleTotal() {
+      return this.filteredRoles.length
+    },
+  },
+  watch: {
+    roleKeyword() {
+      this.rolePage = 1
+    },
+    roleTotal() {
+      this.ensureRolePage()
+    },
   },
   methods: {
+    ensureRolePage() {
+      const maxPage = Math.max(
+        1,
+        Math.ceil(this.filteredRoles.length / this.roleSize)
+      )
+      if (this.rolePage > maxPage) {
+        this.rolePage = maxPage
+      }
+    },
     submitBind() {
       this.bindSaving = true
       this.resourceForm.resourceIds = this.resourceIds
@@ -428,19 +488,20 @@ export default {
     handleRoleSizeChange(size) {
       this.roleSize = size
       this.rolePage = 1
-      this.getRoleList()
     },
     handleRolePageChange(page) {
       this.rolePage = page
-      this.getRoleList()
     },
     getRoleList() {
       this.loading = true
       roleApi
-        .getRoles(this.rolePage, this.roleSize)
+        .getAllRoles()
         .then((res) => {
-          this.roleTable = (res.data && res.data.data) || []
-          this.roleTotal = (res.data && res.data.total) || 0
+          const list = res.data || []
+          this.allRoles = list
+            .slice()
+            .sort((a, b) => (b.createTime || 0) - (a.createTime || 0))
+          this.ensureRolePage()
           this.loading = false
         })
         .catch(() => {
@@ -466,6 +527,21 @@ export default {
   display: flex;
   justify-content: flex-end;
   padding-top: var(--wd-s3);
+}
+
+.role-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+
+  .el-button + .el-button {
+    margin-left: 0;
+  }
+}
+
+.role-toolbar__search {
+  width: 200px;
 }
 
 .role-res-search {
