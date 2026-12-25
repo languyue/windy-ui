@@ -1225,11 +1225,31 @@
   color: var(--wd-text-2);
 }
 
+/* theme-chalk 把首项左边框写死成 #DCDFE6，与其他边不同色；须同级别选择器覆盖 */
+.el-radio-button:first-child .el-radio-button__inner {
+  border-left-color: var(--wd-border-strong);
+}
+
 .el-radio-button__orig-radio:checked + .el-radio-button__inner {
   background: var(--wd-brand);
   border-color: var(--wd-brand);
   color: #fff;
   box-shadow: -1px 0 0 0 var(--wd-brand);
+}
+
+/* theme-chalk 的禁用态写死浅色底(#FFF/#F2F6FC)，暗色主题下会露出白色块且看不出选中项 */
+.el-radio-button__orig-radio:disabled + .el-radio-button__inner {
+  background: var(--wd-surface);
+  border-color: var(--wd-border);
+  color: var(--wd-text-3);
+  box-shadow: none;
+}
+
+.el-radio-button__orig-radio:disabled:checked + .el-radio-button__inner {
+  background: var(--wd-brand-soft);
+  border-color: var(--wd-brand-ring);
+  color: var(--wd-brand-hover);
+  box-shadow: -1px 0 0 0 var(--wd-brand-ring);
 }
 
 .el-switch__core {

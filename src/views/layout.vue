@@ -150,8 +150,8 @@ export default {
   data() {
     return {
       user: {},
-      // 左侧菜单默认收起，只留图标栏
-      collapsed: true,
+      // 左侧菜单默认展开
+      collapsed: false,
       theme: getTheme(),
       themes: THEMES,
     }
