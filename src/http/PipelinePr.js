@@ -16,19 +16,6 @@ export default {
         })
     })
   },
-  getPr(prId) {
-    return new Promise((resolve, reject) => {
-      let url = `/v1/devops/pipeline/pr/${prId}`
-      http
-        .get(url)
-        .then((res) => {
-          resolve(res)
-        })
-        .catch((e) => {
-          reject(e)
-        })
-    })
-  },
   // 按服务查询 PR 列表，state 可选：OPEN / MERGED / CLOSED
   listPrs(serviceId, state) {
     return new Promise((resolve, reject) => {

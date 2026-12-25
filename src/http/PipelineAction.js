@@ -91,32 +91,6 @@ export default {
         })
     })
   },
-  updateActionEnv(envId, data) {
-    return new Promise((resolve, reject) => {
-      let url = `/v1/devops/pipeline/action-envs/${envId}`
-      http
-        .put(url, data)
-        .then((res) => {
-          resolve(res)
-        })
-        .catch((e) => {
-          reject(e)
-        })
-    })
-  },
-  deleteActionEnv(envId) {
-    return new Promise((resolve, reject) => {
-      let url = `/v1/devops/pipeline/action-envs/${envId}`
-      http
-        .delete(url)
-        .then((res) => {
-          resolve(res)
-        })
-        .catch((e) => {
-          reject(e)
-        })
-    })
-  },
   createActionEnvVar(envId, data) {
     return new Promise((resolve, reject) => {
       let url = `/v1/devops/pipeline/action-envs/${envId}/variables`

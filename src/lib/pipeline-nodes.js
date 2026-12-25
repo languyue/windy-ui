@@ -86,13 +86,6 @@ export function loadPipelineDetailNodes(pipelineId) {
 }
 
 /**
- * 读取流水线编排并展开为可配置的节点列表（附带执行器 definition）
- */
-export function loadPipelineNodes(pipelineId) {
-  return loadPipelineDetailNodes(pipelineId).then((res) => res.nodes)
-}
-
-/**
  * 把节点最新的 bindings 写回流水线 stageList（同时同步旧 configDetail 字段）
  */
 export function buildStageListWithBindings(stageList, nodes) {

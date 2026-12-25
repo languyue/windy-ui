@@ -21,19 +21,6 @@ export default {
         })
     })
   },
-  refreshToken(refreshToken) {
-    return new Promise((resolve, reject) => {
-      let url = `/v1/devops/user/token/refresh`
-      http
-        .post(url, { refreshToken: refreshToken })
-        .then((res) => {
-          resolve(res)
-        })
-        .catch((e) => {
-          reject(e)
-        })
-    })
-  },
   forgotPassword(data) {
     return new Promise((resolve, reject) => {
       let url = `/v1/devops/user/password/forgot`
@@ -143,19 +130,6 @@ export default {
       let url = `/v1/devops/users/${userId}/unlock`
       http
         .put(url, null, reauthConfig(reauthPassword))
-        .then((res) => {
-          resolve(res)
-        })
-        .catch((e) => {
-          reject(e)
-        })
-    })
-  },
-  getUser(userId) {
-    return new Promise((resolve, reject) => {
-      let url = `/v1/devops/users/${userId}`
-      http
-        .get(url)
         .then((res) => {
           resolve(res)
         })

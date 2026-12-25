@@ -52,19 +52,6 @@ Vue.filter('statusFormat', function (status) {
   return 'info'
 })
 
-Vue.filter('deployFormat', function (status) {
-  if (!status) {
-    return '-'
-  }
-  switch (status) {
-    case 1:
-      return '可用'
-    case 2:
-      return '不可用'
-  }
-  return '-'
-})
-
 Vue.filter('statusName', function (status) {
   if (!status) {
     return '无'

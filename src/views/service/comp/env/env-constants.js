@@ -3,8 +3,6 @@
  * 枚举值与 http/Environment.js 顶部契约保持一致。
  */
 
-export const SECRET_MASK = '******'
-
 export const ENV_CATEGORY = {
   UNIFIED: 1,
   PROJECT: 2,
@@ -42,12 +40,6 @@ export const ENV_STATUS_META = {
   3: { label: '停用', tagType: 'info', icon: 'el-icon-remove-outline' },
   4: { label: '创建失败', tagType: 'danger', icon: 'el-icon-warning-outline' },
   5: { label: '已归档', tagType: 'info', icon: 'el-icon-box' },
-}
-
-export const HEALTH_STATUS = {
-  UNKNOWN: 0,
-  HEALTHY: 1,
-  UNHEALTHY: 2,
 }
 
 export const HEALTH_META = {
@@ -180,10 +172,6 @@ export function envStatusLabel(status) {
 
 export function envStatusTagType(status) {
   return (ENV_STATUS_META[status] || {}).tagType || 'info'
-}
-
-export function envStatusIcon(status) {
-  return (ENV_STATUS_META[status] || {}).icon || ''
 }
 
 export function healthLabel(status) {
