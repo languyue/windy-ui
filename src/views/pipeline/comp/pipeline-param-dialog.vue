@@ -19,6 +19,7 @@
       v-else
       :nodes="nodes"
       :service-id="serviceId"
+      :stage="stage"
       editable-at="all"
       @inputs-change="onInputsChange"
       @assertions-change="onAssertionsChange"
@@ -65,6 +66,11 @@ export default {
       default: '',
     },
     pipelineName: {
+      type: String,
+      default: '',
+    },
+    // 流水线阶段（dev/pr/staging/prod），用于按阶段过滤部署环境
+    stage: {
       type: String,
       default: '',
     },

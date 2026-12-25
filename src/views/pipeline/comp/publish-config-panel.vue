@@ -72,12 +72,13 @@
       <el-table-column
         v-if="!readonly"
         label="操作"
-        :width="isDevStage ? 140 : 110"
+        :width="actionColumnWidth"
         fixed="right"
       >
         <template slot-scope="scope">
           <div class="row-actions">
             <el-button
+              v-if="isDevStage || isPrStage"
               type="text"
               size="mini"
               @click="openPipelineConfig(scope.row)"
@@ -121,6 +122,7 @@
         :service-id="serviceId"
         :pipeline-id="paramPipelineId"
         :pipeline-name="paramPipelineName"
+        :stage="stage"
         @saved="onPipelineChanged"
       />
     </template>
@@ -183,6 +185,15 @@ export default {
     isDevStage() {
       return this.stage == 'dev'
     },
+    isPrStage() {
+      return this.stage == 'pr'
+    },
+    actionColumnWidth() {
+      if (this.isDevStage) {
+        return 140
+      }
+      return this.isPrStage ? 110 : 80
+    },
     stageText() {
       return stageLabel(this.stage)
     },
@@ -213,7 +224,7 @@ export default {
       if (this.stage == 'pr') {
         return '每个服务固定一条 PR 发布流水线：创建 PR 后自动触发，需同时包含「PR审核」与「合并PR」节点；初始化后不可删除，点击「编排」可增删改查节点'
       }
-      return `每个服务在${this.stageText}阶段只能初始化一条流水线；初始化后流水线不可删除，点击「编排」可增删改查节点并配置应用维度的节点参数`
+      return `每个服务在${this.stageText}阶段只能初始化一条流水线；初始化后流水线不可删除，节点由平台模版统一维护，点击「参数配置」可维护应用维度的节点参数`
     },
     emptyText() {
       if (this.isDevStage) {

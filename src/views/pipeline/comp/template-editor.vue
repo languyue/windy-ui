@@ -96,6 +96,7 @@
       :executor-groups="executorGroups"
       :added-action-ids="libraryAddedActionIds"
       :loading="catalogLoading"
+      :allow-artifact="form.stage == 'pr'"
       @pick="onPickAction"
     />
 
@@ -103,6 +104,7 @@
       :visible.sync="nodeDrawerVisible"
       :node="editingNode"
       :service-id="serviceId"
+      :stage="form.stage"
       editable-at="stage"
       @save="onNodeSave"
     />
@@ -396,20 +398,25 @@ export default {
           return false
         }
       }
-      if (this.form.stage == 'pr') {
-        let types = []
-        this.stages.forEach((stage) => {
-          let nodes = stage.nodes || []
-          nodes.forEach((node) => {
-            types.push(String(node.executeType || '').toUpperCase())
-          })
+      let types = []
+      this.stages.forEach((stage) => {
+        let nodes = stage.nodes || []
+        nodes.forEach((node) => {
+          types.push(String(node.executeType || '').toUpperCase())
         })
+      })
+      if (this.form.stage == 'pr') {
         if (types.indexOf('PR_REVIEW') < 0 || types.indexOf('PR_MERGE') < 0) {
           this.$message.warning(
             'PR发布模版必须同时包含「PR审核」与「合并PR」节点'
           )
           return false
         }
+      } else if (types.indexOf('ARTIFACT') > -1) {
+        this.$message.warning(
+          '制品上传节点仅允许在PR发布流水线中使用，请先移除制品上传步骤'
+        )
+        return false
       }
       return true
     },

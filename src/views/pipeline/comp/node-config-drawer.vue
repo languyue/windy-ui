@@ -44,6 +44,7 @@
             :value="form.bindings.inputs"
             :editable-at="editableAt"
             :service-id="serviceId"
+            :stage="stage"
             @input="onInputsChange"
           />
         </el-tab-pane>
@@ -196,6 +197,11 @@ export default {
     editableAt: {
       type: String,
       default: 'stage',
+    },
+    // 流水线阶段（dev/pr/staging/prod），用于按阶段过滤部署环境
+    stage: {
+      type: String,
+      default: '',
     },
   },
   data() {

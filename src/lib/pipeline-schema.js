@@ -582,3 +582,17 @@ export function stageLabel(stage) {
   let item = STAGE_OPTIONS.find((e) => e.value == stage)
   return item ? item.label : stage
 }
+
+// 流水线阶段 → 可选部署环境级别（EnvVO.envLevel：1开发 2测试 3预发 4生产 9自定义）
+// PR发布属于开发环境内子阶段；存量未声明阶段的流水线按开发环境处理
+const STAGE_ENV_LEVELS = {
+  dev: [1, 2, 9],
+  pr: [1, 2, 9],
+  staging: [3],
+  prod: [4],
+}
+
+export function envLevelsForStage(stage) {
+  let key = String(stage || '').trim().toLowerCase() || 'dev'
+  return STAGE_ENV_LEVELS[key] || null
+}

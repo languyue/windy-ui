@@ -28,7 +28,7 @@
             <span class="count">{{ totalCount }}</span>
           </div>
           <div
-            v-for="type in nodeTypes"
+            v-for="type in visibleNodeTypes"
             :key="type.nodeId"
             class="type-nav-item"
             :class="{ active: activeType == type.nodeId }"
@@ -38,7 +38,7 @@
             <span class="type-nav-name">{{ type.nodeName }}</span>
             <span class="count">{{ typeCount(type.nodeId) }}</span>
           </div>
-          <div v-if="!nodeTypes.length" class="type-nav-empty">
+          <div v-if="!visibleNodeTypes.length" class="type-nav-empty">
             暂无节点类型，请先在「流水线节点」中创建
           </div>
         </div>
@@ -149,6 +149,11 @@ export default {
       type: Boolean,
       default: false,
     },
+    // 是否允许选择制品上传步骤：仅 PR 发布流水线开放
+    allowArtifact: {
+      type: Boolean,
+      default: false,
+    },
   },
   data() {
     return {
@@ -160,19 +165,22 @@ export default {
     title() {
       return this.stageName ? `添加步骤 · ${this.stageName}` : '添加步骤'
     },
+    visibleNodeTypes() {
+      return this.nodeTypes.filter((type) => this.typeCount(type.nodeId) > 0)
+    },
     totalCount() {
-      return this.nodeTypes.reduce((total, type) => {
+      return this.visibleNodeTypes.reduce((total, type) => {
         return total + this.typeCount(type.nodeId)
       }, 0)
     },
     filteredExecutors() {
       let keyword = (this.keyword || '').trim().toLowerCase()
       let list = []
-      this.nodeTypes.forEach((type) => {
+      this.visibleNodeTypes.forEach((type) => {
         if (this.activeType && type.nodeId != this.activeType) {
           return
         }
-        let actions = this.executorGroups[type.nodeId] || []
+        let actions = this.allowedActions(type.nodeId)
         actions.forEach((action) => {
           if (keyword) {
             let text = [
@@ -202,9 +210,20 @@ export default {
     },
   },
   methods: {
+    // 制品上传步骤仅在 PR 发布流水线中可选
+    allowedActions(configId) {
+      let list = this.executorGroups[configId] || []
+      if (this.allowArtifact) {
+        return list
+      }
+      return list.filter((action) => {
+        return (
+          String((action && action.executeType) || '').toUpperCase() != 'ARTIFACT'
+        )
+      })
+    },
     typeCount(configId) {
-      let list = this.executorGroups[configId]
-      return list ? list.length : 0
+      return this.allowedActions(configId).length
     },
     isAdded(action) {
       return this.addedActionIds.some((id) => id == action.actionId)

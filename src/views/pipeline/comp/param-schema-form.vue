@@ -34,6 +34,7 @@
             :key="option.value"
             :label="option.label"
             :value="option.value"
+            :disabled="!!option.disabled"
           ></el-option>
         </el-select>
         <el-switch
@@ -90,6 +91,7 @@ import {
   valueTypeLabel,
   clearBinding,
   setBinding,
+  envLevelsForStage,
 } from '../../../lib/pipeline-schema'
 
 export default {
@@ -117,6 +119,11 @@ export default {
       type: String,
       default: '',
     },
+    // 流水线阶段（dev/pr/staging/prod）：部署环境按阶段过滤可选范围
+    stage: {
+      type: String,
+      default: '',
+    },
   },
   data() {
     return {
@@ -136,6 +143,14 @@ export default {
     },
     needsEnv() {
       return this.inputs.some((e) => e.valueType == 'env')
+    },
+    // 按当前流水线阶段过滤可选环境：开发（含PR）可选开发/测试/自定义，预发/生产仅对应级别
+    stageEnvs() {
+      let allowed = envLevelsForStage(this.stage)
+      if (!allowed) {
+        return this.envs
+      }
+      return this.envs.filter((e) => allowed.indexOf(e.envLevel) > -1)
     },
   },
   watch: {
@@ -229,9 +244,16 @@ export default {
       envApi
         .getAllEnvs()
         .then((res) => {
-          this.envs = (res.data || []).map((e) => {
-            return { value: e.envId, label: e.envName }
-          })
+          this.envs = (res.data || [])
+            .filter((e) => e && e.envId)
+            .map((e) => {
+              return {
+                value: e.envId,
+                label: e.envName || e.envId,
+                // 后端未设置级别时按「自定义」处理，与 EnvironmentVO 契约一致
+                envLevel: e.envLevel == null ? 9 : Number(e.envLevel),
+              }
+            })
         })
         .catch(() => {
           this.envLoaded = false
@@ -246,9 +268,31 @@ export default {
         return this.tasks
       }
       if (item.valueType == 'env') {
-        return this.envs
+        return this.envOptionsFor(item)
       }
       return item.options || []
+    },
+    // 已绑定的环境若不属于当前阶段，保留回显并标记禁用，避免静默清空历史配置
+    envOptionsFor(item) {
+      let options = this.stageEnvs
+      let current = this.displayValue(item)
+      if (current === null || current === undefined || current === '') {
+        return options
+      }
+      if (options.some((e) => e.value == current)) {
+        return options
+      }
+      let bound = this.envs.find((e) => e.value == current)
+      if (!bound) {
+        return options
+      }
+      return options.concat([
+        {
+          value: bound.value,
+          label: `${bound.label}（非当前阶段环境）`,
+          disabled: true,
+        },
+      ])
     },
     hasOverride(item) {
       return hasOwn(this.value, item.key)
