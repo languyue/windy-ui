@@ -156,19 +156,6 @@ export default {
         })
     })
   },
-  getConfig(configId) {
-    return new Promise((resolve, reject) => {
-      let url = `/v1/devops/feature/case/config/${configId}`
-      http
-        .get(url)
-        .then((res) => {
-          resolve(res)
-        })
-        .catch((e) => {
-          reject(e)
-        })
-    })
-  },
   getCaseFeatures(caseId) {
     return new Promise((resolve, reject) => {
       let url = `/v1/devops/${caseId}/features`

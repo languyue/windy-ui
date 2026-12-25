@@ -202,7 +202,7 @@
           :autosize="{ minRows: 2, maxRows: 4 }"
         ></el-input>
       </el-form-item>
-      <el-form-item v-if="isEdit">
+      <el-form-item v-if="isEdit && showActions">
         <el-button size="mini" type="primary" @click="submit('infoForm')"
           >确定</el-button
         >
@@ -221,6 +221,10 @@ export default {
     isCreate: {
       type: Boolean,
       default: false,
+    },
+    showActions: {
+      type: Boolean,
+      default: true,
     },
   },
   watch: {
@@ -246,18 +250,39 @@ export default {
 
         if (!rowData.params || rowData.params.length == 0) {
           this.infoForm = rowData
-          this.infoForm.params = [{ position: 'Body' }]
+          this.infoForm.params = [
+            { position: 'Body', initData: { data: '' }, initValue: '' },
+          ]
           return
         }
 
         rowData.params.forEach((e) => {
-          if (this.isEmpty(e.initData)) {
-            return
+          // 兼容旧版 defaultValue 结构，统一迁移到 initData
+          if (!e.initData || typeof e.initData !== 'object') {
+            const legacy =
+              e.defaultValue && typeof e.defaultValue === 'object'
+                ? e.defaultValue
+                : {}
+            e.initData = {}
+            if (
+              legacy.defaultValue !== undefined &&
+              legacy.defaultValue !== null
+            ) {
+              e.initData.data = legacy.defaultValue
+            }
+            if (Array.isArray(legacy.range)) {
+              e.initData.range = legacy.range
+            }
           }
-          if (e.type == 2) {
-            e.range = e.initData.range
+          if (e.defaultValue !== undefined) {
+            delete e.defaultValue
           }
-          e.initValue = e.initData.data
+          if (e.initValue === undefined || e.initValue === null) {
+            e.initValue =
+              e.initData.data !== undefined && e.initData.data !== null
+                ? e.initData.data
+                : ''
+          }
         })
         this.infoForm = rowData
       },
@@ -282,12 +307,12 @@ export default {
           { required: true, message: '模版描述不能为空', trigger: 'blur' },
         ],
       },
-      options: [],
       paramTypeList: [
         { label: 'String', value: 'String' },
         { label: 'Map', value: 'Map' },
         { label: 'Array', value: 'Array' },
         { label: 'Integer', value: 'Integer' },
+        { label: 'Long', value: 'Long' },
         { label: 'Float', value: 'Float' },
         { label: 'Double', value: 'Double' },
         { label: 'Boolean', value: 'Boolean' },
@@ -343,15 +368,20 @@ export default {
       this.infoForm.params.splice(index, 1)
     },
     addItem() {
-      this.infoForm.params.push({ position: 'Body' })
+      this.infoForm.params.push({
+        position: 'Body',
+        initData: { data: '' },
+        initValue: '',
+      })
     },
     dataChange() {
       let data = JSON.parse(JSON.stringify(this.infoForm))
       data.params.forEach((e) => {
-        e.initData = {
+        const initData =
+          e.initData && typeof e.initData === 'object' ? e.initData : {}
+        e.initData = Object.assign({}, initData, {
           data: e.initValue,
-          range: e.range,
-        }
+        })
       })
 
       let header = {}
@@ -377,16 +407,20 @@ export default {
 
         let array = []
         requestParam.params.forEach((e) => {
-          e.initData = {
-            data: e.initValue ? e.initValue : '',
+          const initData =
+            e.initData && typeof e.initData === 'object' ? e.initData : {}
+          const nextInitData = Object.assign({}, initData, {
+            data:
+              e.initValue !== undefined && e.initValue !== null
+                ? e.initValue
+                : '',
+          })
+          if (e.type == 'Map' && this.isEmpty(nextInitData.data)) {
+            nextInitData.data = '{}'
           }
-          if (e.type == 2) {
-            e.initData.range = e.range
-          }
-
-          if (e.type == 1 && this.isEmpty(e.value)) {
-            e.initData.data = '{}'
-          }
+          e.initData = nextInitData
+          delete e.initValue
+          delete e.range
 
           if (e.paramKey) {
             array.push(e)
@@ -421,7 +455,9 @@ export default {
       })
     },
     closeDialog() {
-      this.infoForm = { params: [{ position: 'Body' }] }
+      this.infoForm = {
+        params: [{ position: 'Body', initData: { data: '' }, initValue: '' }],
+      }
       this.$emit('complete')
     },
   },
@@ -444,7 +480,7 @@ export default {
   cursor: pointer;
 }
 .related-div {
-  color: #c0c4cc;
+  color: var(--wd-text-3);
   span {
     margin-left: 10px;
   }

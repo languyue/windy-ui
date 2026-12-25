@@ -2,7 +2,7 @@ import http from '../lib/http'
 export default {
   getTaskList(page, size, name, serviceId) {
     return new Promise((resolve, reject) => {
-      let url = `/v1/devops/feature/tasks?page=${page}&pageSize=${size}&name=${name}&serviceId=${serviceId}`
+      let url = `/v1/devops/feature/tasks?page=${page}&size=${size}&name=${name}&serviceId=${serviceId}`
       http
         .get(url)
         .then((res) => {
@@ -52,19 +52,6 @@ export default {
         })
     })
   },
-  getTaskDetail(taskId) {
-    return new Promise((resolve, reject) => {
-      let url = `/v1/devops/feature/task/${taskId}`
-      http
-        .get(url)
-        .then((res) => {
-          resolve(res)
-        })
-        .catch((e) => {
-          reject(e)
-        })
-    })
-  },
   runTask(taskId) {
     return new Promise((resolve, reject) => {
       let url = `/v1/devops/feature/task/${taskId}`
@@ -106,7 +93,7 @@ export default {
   },
   getTaskRecords(page, size) {
     return new Promise((resolve, reject) => {
-      let url = `/v1/devops/feature/task/records?page=${page}&pageSize=${size}`
+      let url = `/v1/devops/feature/task/records?page=${page}&size=${size}`
       http
         .get(url)
         .then((res) => {
@@ -143,6 +130,19 @@ export default {
         })
     })
   },
+  batchDeleteTaskRecords(recordIds) {
+    return new Promise((resolve, reject) => {
+      let url = `/v1/devops/feature/task/records`
+      http
+        .delete(url, recordIds)
+        .then((res) => {
+          resolve(res)
+        })
+        .catch((e) => {
+          reject(e)
+        })
+    })
+  },
   getTaskHistoryTree(recordId) {
     return new Promise((resolve, reject) => {
       let url = `/v1/devops/feature/task/records/${recordId}/history/tree`
@@ -159,19 +159,6 @@ export default {
   getTaskHistories(recordId) {
     return new Promise((resolve, reject) => {
       let url = `/v1/devops/feature/task/records/${recordId}/histories`
-      http
-        .get(url)
-        .then((res) => {
-          resolve(res)
-        })
-        .catch((e) => {
-          reject(e)
-        })
-    })
-  },
-  getTaskRecordByTriggerId(triggerId) {
-    return new Promise((resolve, reject) => {
-      let url = `/v1/devops/feature/task/${triggerId}/record`
       http
         .get(url)
         .then((res) => {

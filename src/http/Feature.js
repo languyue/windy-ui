@@ -1,18 +1,5 @@
 import http from '../lib/http'
 export default {
-  getFeatures(testCaseId) {
-    return new Promise((resolve, reject) => {
-      let url = `/v1/devops/case/${testCaseId}/features?page=1&size=10`
-      http
-        .get(url)
-        .then((res) => {
-          resolve(res)
-        })
-        .catch((e) => {
-          reject(e)
-        })
-    })
-  },
   getFeatureDetail(featureId) {
     return new Promise((resolve, reject) => {
       let url = `/v1/devops/feature/${featureId}`
@@ -65,35 +52,9 @@ export default {
         })
     })
   },
-  getFeatureByUser(userId) {
-    return new Promise((resolve, reject) => {
-      let url = `/v1/devops/user/${userId}/features`
-      http
-        .get(url)
-        .then((res) => {
-          resolve(res)
-        })
-        .catch((e) => {
-          reject(e)
-        })
-    })
-  },
   getExecutePoints(featureId) {
     return new Promise((resolve, reject) => {
       let url = `/v1/devops/feature/${featureId}/execute/points`
-      http
-        .get(url)
-        .then((res) => {
-          resolve(res)
-        })
-        .catch((e) => {
-          reject(e)
-        })
-    })
-  },
-  getExecutePoint(executePointId) {
-    return new Promise((resolve, reject) => {
-      let url = `/v1/devops/feature/execute/point/${executePointId}`
       http
         .get(url)
         .then((res) => {
@@ -226,6 +187,19 @@ export default {
       let url = `/v1/devops/feature/history/${historyId}`
       http
         .delete(url)
+        .then((res) => {
+          resolve(res)
+        })
+        .catch((e) => {
+          reject(e)
+        })
+    })
+  },
+  batchDeleteHistory(historyIds) {
+    return new Promise((resolve, reject) => {
+      let url = `/v1/devops/feature/histories`
+      http
+        .delete(url, historyIds)
         .then((res) => {
           resolve(res)
         })

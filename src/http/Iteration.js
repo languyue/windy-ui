@@ -2,7 +2,7 @@ import http from '../lib/http'
 export default {
   deleteMembers(iterationId, userId) {
     return new Promise((resolve, reject) => {
-      let url = `/v1/devops//iterations/${iterationId}/members/${userId}`
+      let url = `/v1/devops/iterations/${iterationId}/members/${userId}`
       http
         .delete(url)
         .then((res) => {
@@ -15,7 +15,8 @@ export default {
   },
   addMembers(data) {
     return new Promise((resolve, reject) => {
-      let url = `/v1/devops/iterations/${data.resourceId}/members`
+      let iterationId = data.iterationId || data.resourceId
+      let url = `/v1/devops/iterations/${iterationId}/members`
       http
         .post(url, data)
         .then((res) => {
@@ -28,7 +29,7 @@ export default {
   },
   getMembers(iterationId) {
     return new Promise((resolve, reject) => {
-      let url = `/v1/devops//iterations/${iterationId}/members`
+      let url = `/v1/devops/iterations/${iterationId}/members`
       http
         .get(url)
         .then((res) => {

@@ -40,18 +40,6 @@ export default {
       paramList: [
         { name: 'maxWait', description: '审批最大等待时长(秒)', value: 604800 },
       ],
-      operators: [
-        { label: 'equals', value: 'equal' },
-        { label: '等于', value: '=' },
-        { label: '大于', value: '>' },
-        { label: '大于等于', value: '>=' },
-        { label: '小于', value: '<' },
-        { label: '小于等于', value: '<=' },
-      ],
-      typeList: [
-        { label: '数字类型', value: 'Integer' },
-        { label: '字符串类型', value: 'String' },
-      ],
     }
   },
   methods: {

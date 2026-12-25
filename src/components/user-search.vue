@@ -191,69 +191,99 @@ export default {
 }
 </script>
 <style lang="less" scoped>
+/* 选人控件：所有颜色走令牌，跟随暗色主题 */
 .user-content {
-  width: 200px;
+  width: 100%;
 }
 .show-user-div {
+  display: flex;
+  align-items: center;
+  gap: var(--wd-s2);
+  height: 32px;
+  padding: 0 10px;
+  border: 1px dashed var(--wd-border-strong);
+  border-radius: var(--wd-radius-xs);
+  color: var(--wd-text-3);
   cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease;
 
   .user-add-icon {
-    background-color: #409eff;
-    height: 25px;
-    width: 25px;
-    line-height: 25px;
-    display: inline-block;
-    border-radius: 25px;
-    text-align: center;
-    color: #fff;
-    vertical-align: middle;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: var(--wd-brand-soft);
+    color: var(--wd-brand-hover);
+    font-size: 12px;
   }
+
   span {
-    margin-left: 5px;
-    color: #c0c4cc;
-    font-size: 13px;
+    font-size: 12.5px;
+  }
+
+  &:hover {
+    border-color: var(--wd-brand);
+    color: var(--wd-brand-hover);
   }
 }
 
 .show-select-user {
-  cursor: pointer;
-  width: 120px;
-
-  border-radius: 5px;
   position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 3px 10px 3px 4px;
+  border: 1px solid var(--wd-border-strong);
+  border-radius: 999px;
+  background: var(--wd-surface-2);
+  cursor: pointer;
 
   .user-select-icon {
-    background-color: #409eff;
-    height: 25px;
-    width: 25px;
-    line-height: 25px;
-    display: inline-block;
-    border-radius: 25px;
-    text-align: center;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--wd-brand), var(--wd-brand-cyan));
     color: #fff;
+    font-size: 11px;
   }
 
   span {
-    margin-left: 5px;
-    font-size: 13px;
+    overflow: hidden;
+    font-size: 12.5px;
+    color: var(--wd-text-1);
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .close-icon {
     display: none; /* 默认不显示子元素 */
     position: absolute;
-    top: 3px;
-    right: 10px;
-    border: 2px;
-    color: #303133;
-    font-size: 18px;
+    top: -6px;
+    right: -6px;
+    color: var(--wd-text-3);
+    background: var(--wd-surface);
+    border-radius: 50%;
+    font-size: 14px;
   }
 
   &:hover {
-    background-color: #f2f6fc;
+    border-color: var(--wd-brand);
+    background: var(--wd-surface-3);
   }
 
   &:hover .close-icon {
     display: block;
+  }
+
+  .close-icon:hover {
+    color: var(--wd-danger);
   }
 }
 .list-item {
@@ -261,37 +291,43 @@ export default {
   padding: 0;
 
   .item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
     cursor: pointer;
     position: relative;
     width: 200px;
-    padding: 5px;
+    padding: 5px 8px;
+    border-radius: var(--wd-radius-xs);
 
     .user-select-icon {
-      background-color: #409eff;
-      height: 25px;
-      width: 25px;
-      line-height: 25px;
-      display: inline-block;
-      border-radius: 25px;
-      text-align: center;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--wd-brand), var(--wd-brand-cyan));
       color: #fff;
+      font-size: 11px;
     }
 
     span {
-      margin-left: 5px;
       font-size: 13px;
+      color: var(--wd-text-1);
     }
 
     .delete-icon {
       display: none;
       position: absolute;
       top: 50%;
-      right: 20px;
-      color: #f56c6c;
+      right: 12px;
+      color: var(--wd-danger);
       transform: translateY(-50%);
     }
+
     &:hover {
-      background-color: #f2f6fc;
+      background: var(--wd-surface-3);
     }
 
     &:hover .delete-icon {

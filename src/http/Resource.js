@@ -13,9 +13,9 @@ export default {
         })
     })
   },
-  getResources(page, size) {
+  getAllResources() {
     return new Promise((resolve, reject) => {
-      let url = `/v1/devops/resources?page=${page}&size=${size}`
+      let url = `/v1/devops/resource/all`
       http
         .get(url)
         .then((res) => {
@@ -26,9 +26,9 @@ export default {
         })
     })
   },
-  getAllResources() {
+  getUserResources() {
     return new Promise((resolve, reject) => {
-      let url = `/v1/devops/resource/all`
+      let url = `/v1/devops/user/resources`
       http
         .get(url)
         .then((res) => {
@@ -96,32 +96,6 @@ export default {
       let url = `/v1/devops/resources/${resourceId}`
       http
         .delete(url)
-        .then((res) => {
-          resolve(res)
-        })
-        .catch((e) => {
-          reject(e)
-        })
-    })
-  },
-  getResource(resourceId) {
-    return new Promise((resolve, reject) => {
-      let url = `/v1/devops/resources/${resourceId}`
-      http
-        .get(url)
-        .then((res) => {
-          resolve(res)
-        })
-        .catch((e) => {
-          reject(e)
-        })
-    })
-  },
-  getGropResources(groupId) {
-    return new Promise((resolve, reject) => {
-      let url = `/v1/devops/groups/${groupId}/resources`
-      http
-        .get(url)
         .then((res) => {
           resolve(res)
         })

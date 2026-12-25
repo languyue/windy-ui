@@ -92,6 +92,19 @@ export default {
         })
     })
   },
+  getServiceBranches(serviceId) {
+    return new Promise((resolve, reject) => {
+      let url = `/v1/devops/pipeline/${serviceId}/branches`
+      http
+        .get(url)
+        .then((res) => {
+          resolve(res)
+        })
+        .catch((e) => {
+          reject(e)
+        })
+    })
+  },
   createService(data) {
     return new Promise((resolve, reject) => {
       let url = `/v1/devops/services`
