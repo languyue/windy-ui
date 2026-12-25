@@ -1,7 +1,7 @@
 <template>
   <div class="page e2e-page">
     <page-header
-      title="E2E 测试"
+      title="端到端测试"
       description="管理端到端场景测试集，验证跨服务的完整业务链路"
     >
       <template #actions>
@@ -10,14 +10,55 @@
           type="primary"
           icon="el-icon-plus"
           @click="startCreate"
-          >新增 E2E 测试</el-button
+          >新增端到端测试</el-button
         >
       </template>
     </page-header>
 
+    <!-- 与服务测试集的区别说明 -->
+    <div class="diff-card">
+      <div class="diff-card__head">
+        <span class="diff-card__badge">
+          <i class="el-icon-guide"></i>
+        </span>
+        <div class="diff-card__titles">
+          <div class="diff-card__title">端到端测试集与服务测试集的区别</div>
+          <div class="diff-card__sub">
+            服务测试集围绕单个应用做功能验证；端到端测试集跨应用编排，按业务流程验证完整链路
+          </div>
+        </div>
+      </div>
+      <div class="diff-table">
+        <div class="diff-row is-head">
+          <span class="diff-cell is-dim">对比维度</span>
+          <span class="diff-cell">服务测试集</span>
+          <span class="diff-cell is-e2e">端到端测试集</span>
+        </div>
+        <div class="diff-row">
+          <span class="diff-cell is-dim">覆盖范围</span>
+          <span class="diff-cell">仅限当前应用</span>
+          <span class="diff-cell is-e2e"
+            >无应用限制，可按业务流程覆盖 Windy 域内所有应用</span
+          >
+        </div>
+        <div class="diff-row">
+          <span class="diff-cell is-dim">可引用模版</span>
+          <span class="diff-cell">默认只能引用当前服务的模版</span>
+          <span class="diff-cell is-e2e"
+            >可获取 Windy 域内所有应用的模版</span
+          >
+        </div>
+        <div class="diff-row">
+          <span class="diff-cell is-dim">验证目标</span>
+          <span class="diff-cell">只保证当前服务的功能</span>
+          <span class="diff-cell is-e2e">保证端到端的业务流程</span>
+        </div>
+      </div>
+    </div>
+
     <data-card flush class="e2e-card">
       <template #header>
-        <span class="card-title">E2E 测试集</span>
+        <span class="card-title">端到端测试集</span>
         <span class="card-count">共 {{ totalSize }} 个</span>
       </template>
       <template #actions>
@@ -47,7 +88,7 @@
                   @click="startEdit(scope.row)"
                   >{{ scope.row.testCaseName || '-' }}</a
                 >
-                <div class="cell-sub">E2E 测试集</div>
+                <div class="cell-sub">端到端测试集</div>
               </div>
             </div>
           </template>
@@ -86,7 +127,7 @@
         <template slot="empty">
           <div class="table-empty">
             <i class="el-icon-guide"></i>
-            <p class="table-empty__title">还没有 E2E 测试集</p>
+            <p class="table-empty__title">还没有端到端测试集</p>
             <p class="table-empty__desc">
               创建测试集后，可编排跨服务的端到端验证链路
             </p>
@@ -95,7 +136,7 @@
               size="mini"
               icon="el-icon-plus"
               @click="startCreate"
-              >新增 E2E 测试</el-button
+              >新增端到端测试</el-button
             >
           </div>
         </template>
@@ -112,9 +153,9 @@
       </div>
     </data-card>
 
-    <!-- 创建 E2E 测试 -->
+    <!-- 创建端到端测试 -->
     <el-dialog
-      title="新建 E2E 测试"
+      title="新建端到端测试"
       class="e2e-dialog"
       :visible.sync="showDialog"
       width="520px"
@@ -135,7 +176,7 @@
             v-model="caseForm.testCaseName"
             maxlength="60"
             show-word-limit
-            placeholder="请输入 E2E 测试名称"
+            placeholder="请输入端到端测试名称"
             @keyup.enter.native="submit('caseForm')"
           ></el-input>
         </el-form-item>
@@ -339,7 +380,7 @@ export default {
       featureForm: {},
       rule: {
         testCaseName: [
-          { required: true, message: '请输入e2e测试名称', trigger: 'blur' },
+          { required: true, message: '请输入端到端测试名称', trigger: 'blur' },
         ],
         description: [
           { required: true, message: '请输入详细描述', trigger: 'blur' },
@@ -593,6 +634,95 @@ export default {
 </script>
 
 <style lang="less" scoped>
+/* ------------------------------------------------------ 与服务测试集区别说明 */
+.diff-card {
+  border: 1px solid var(--wd-border);
+  border-radius: var(--wd-radius);
+  background: var(--wd-surface);
+  box-shadow: var(--wd-shadow);
+  overflow: hidden;
+}
+
+.diff-card__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--wd-border);
+  background: linear-gradient(90deg, var(--wd-brand-soft), transparent 72%);
+}
+
+.diff-card__badge {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--wd-radius-sm);
+  background: var(--wd-brand-soft);
+  color: var(--wd-brand-hover);
+  font-size: 16px;
+}
+
+.diff-card__titles {
+  min-width: 0;
+}
+
+.diff-card__title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--wd-text-1);
+}
+
+.diff-card__sub {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--wd-text-3);
+}
+
+.diff-table {
+  display: flex;
+  flex-direction: column;
+}
+
+.diff-row {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) minmax(0, 1.35fr);
+  gap: 0 16px;
+  padding: 8px 18px;
+  font-size: 12.5px;
+  line-height: 1.55;
+
+  & + .diff-row {
+    border-top: 1px dashed var(--wd-border);
+  }
+
+  &.is-head {
+    padding: 6px 18px;
+    background: var(--wd-surface-2);
+    font-size: 11.5px;
+    font-weight: 600;
+  }
+}
+
+.diff-cell {
+  min-width: 0;
+  color: var(--wd-text-2);
+
+  &.is-dim {
+    color: var(--wd-text-3);
+  }
+}
+
+.diff-row.is-head .diff-cell.is-e2e {
+  color: var(--wd-brand-hover);
+}
+
+.diff-row:not(.is-head) .diff-cell.is-e2e {
+  color: var(--wd-text-1);
+}
+
 .card-title {
   font-size: 14px;
   font-weight: 600;

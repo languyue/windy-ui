@@ -2,7 +2,7 @@
   <div class="page task-page">
     <page-header
       title="任务管理"
-      description="编排测试任务并追踪每一次执行记录，支持功能测试集与 E2E 测试集"
+      description="编排测试任务并追踪每一次执行记录，支持功能测试集与端到端测试集"
     >
       <template #actions>
         <el-button
@@ -71,15 +71,32 @@
             ></el-option>
           </el-select>
         </template>
-        <span v-else class="card-bar__hint">
-          <i class="el-icon-info"></i>
-          实时查看最近的执行结果与成功率
-        </span>
+        <template v-else>
+          <template v-if="selectedRecords.length">
+            <span class="card-bar__selected"
+              >已选 {{ selectedRecords.length }} 条</span
+            >
+            <el-button
+              type="danger"
+              plain
+              size="mini"
+              icon="el-icon-delete"
+              :loading="batchDeleting"
+              @click="batchDeleteRecords"
+              >批量删除</el-button
+            >
+          </template>
+          <span v-else class="card-bar__hint">
+            <i class="el-icon-info"></i>
+            实时查看最近的执行结果与成功率
+          </span>
+        </template>
       </div>
 
       <!-- 任务列表 -->
       <template v-if="activeName === 'first'">
         <el-table
+          key="taskTable"
           v-loading="taskLoading"
           :data="taskData"
           :height="$tableHeight"
@@ -198,12 +215,20 @@
       <!-- 执行记录 -->
       <template v-else>
         <el-table
+          key="recordTable"
+          ref="recordTable"
           v-loading="recordLoading"
           :data="recordData"
           :height="$tableHeight"
           size="mini"
           style="width: 100%"
+          @selection-change="handleRecordSelectionChange"
         >
+          <el-table-column
+            type="selection"
+            width="48"
+            :selectable="isRecordSelectable"
+          ></el-table-column>
           <el-table-column label="任务名称" min-width="220">
             <template slot-scope="scope">
               <div class="task-cell">
@@ -370,25 +395,29 @@
               type="button"
               class="type-btn"
               :class="{ 'is-active': caseType === 1 }"
+              :aria-pressed="caseType === 1"
               @click="chooseType(1)"
             >
-              <i class="el-icon-document-checked"></i>
+              <i class="el-icon-document-checked type-btn__icon"></i>
               <span class="type-btn__body">
                 <span class="type-btn__title">功能测试集</span>
                 <span class="type-btn__desc">按服务维度执行接口功能用例</span>
               </span>
+              <i class="el-icon-success type-btn__check"></i>
             </button>
             <button
               type="button"
               class="type-btn"
               :class="{ 'is-active': caseType === 2 }"
+              :aria-pressed="caseType === 2"
               @click="chooseType(2)"
             >
-              <i class="el-icon-guide"></i>
+              <i class="el-icon-guide type-btn__icon"></i>
               <span class="type-btn__body">
-                <span class="type-btn__title">E2E 测试集</span>
+                <span class="type-btn__title">端到端测试集</span>
                 <span class="type-btn__desc">执行跨服务的端到端场景用例</span>
               </span>
+              <i class="el-icon-success type-btn__check"></i>
             </button>
           </div>
           <div class="form-grid">
@@ -412,7 +441,7 @@
               </el-select>
             </el-form-item>
             <el-form-item
-              label="测试集"
+              :label="caseType === 2 ? '端到端测试集' : '测试集'"
               prop="testCaseId"
               :class="{ 'span-all': caseType !== 1 }"
             >
@@ -423,6 +452,8 @@
                 :placeholder="
                   caseType === 1 && !taskForm.serviceId
                     ? '请先选择所属服务'
+                    : caseType === 2
+                    ? '请选择端到端测试集'
                     : '请选择测试集'
                 "
                 @change="selectTestCase"
@@ -508,6 +539,8 @@ export default {
       taskLoading: false,
       recordLoading: false,
       runningId: '',
+      selectedRecords: [],
+      batchDeleting: false,
       submitting: false,
       configLoading: false,
       taskRule: {
@@ -581,6 +614,7 @@ export default {
           this.recordTotal = data.total || 0
           this.recordData = data.data || []
           this.recordCurrentPage = page
+          this.resetRecordSelection()
         })
         .finally(() => {
           this.recordLoading = false
@@ -661,6 +695,61 @@ export default {
                 : this.recordCurrentPage
             this.getTaskRecords(targetPage)
           })
+        })
+        .catch(() => {})
+    },
+    isRecordSelectable(row) {
+      // 运行中的任务记录不可勾选删除
+      return !!row && Number(row.status) !== 4
+    },
+    handleRecordSelectionChange(rows) {
+      this.selectedRecords = Array.isArray(rows) ? rows : []
+    },
+    resetRecordSelection() {
+      this.selectedRecords = []
+      if (this.$refs.recordTable) {
+        this.$refs.recordTable.clearSelection()
+      }
+    },
+    batchDeleteRecords() {
+      if (!this.selectedRecords.length || this.batchDeleting) {
+        return
+      }
+      const recordIds = this.selectedRecords
+        .map((item) => item && item.recordId)
+        .filter((recordId) => !!recordId)
+      if (!recordIds.length) {
+        return
+      }
+      this.$confirm(
+        `确认删除选中的 ${recordIds.length} 条执行记录？删除后不可恢复。`,
+        '批量删除',
+        {
+          confirmButtonText: '确认删除',
+          cancelButtonText: '取消',
+          type: 'warning',
+        }
+      )
+        .then(() => {
+          this.batchDeleting = true
+          return taskApi
+            .batchDeleteTaskRecords(recordIds)
+            .then((res) => {
+              if (res && res.data === false) {
+                this.$notify.error('批量删除失败')
+              } else {
+                this.$notify.success(`已删除 ${recordIds.length} 条执行记录`)
+              }
+              const targetPage =
+                this.recordData.length <= recordIds.length &&
+                this.recordCurrentPage > 1
+                  ? this.recordCurrentPage - 1
+                  : this.recordCurrentPage
+              this.getTaskRecords(targetPage)
+            })
+            .finally(() => {
+              this.batchDeleting = false
+            })
         })
         .catch(() => {})
     },
@@ -976,6 +1065,11 @@ export default {
 
 .filter-select {
   width: 180px;
+}
+
+.card-bar__selected {
+  font-size: 12px;
+  color: var(--wd-text-2);
 }
 
 .card-bar__hint {
@@ -1332,37 +1426,72 @@ export default {
 }
 
 .type-btn {
+  position: relative;
   display: flex;
   align-items: flex-start;
   gap: 10px;
   padding: 11px 12px;
   border: 1px solid var(--wd-border);
   border-radius: var(--wd-radius-sm);
-  background: var(--wd-surface-2);
+  background: var(--wd-surface);
   color: var(--wd-text-2);
   text-align: left;
   font-family: inherit;
   cursor: pointer;
-  transition: border-color 0.16s ease, background 0.16s ease;
-
-  > i {
-    margin-top: 1px;
-    font-size: 16px;
-    color: var(--wd-text-3);
-  }
+  transition: border-color 0.16s ease, background 0.16s ease,
+    box-shadow 0.16s ease;
 
   &:hover {
     border-color: var(--wd-border-strong);
+    background: var(--wd-overlay-hover);
+
+    .type-btn__title {
+      color: var(--wd-text-1);
+    }
   }
 
   &.is-active {
-    border-color: var(--wd-brand-ring);
+    border-color: var(--wd-brand);
     background: var(--wd-brand-soft);
-  }
+    box-shadow: inset 0 0 0 1px var(--wd-brand),
+      0 4px 14px -8px var(--wd-brand-glow);
 
-  &.is-active > i {
-    color: var(--wd-brand-hover);
+    .type-btn__icon {
+      color: var(--wd-brand-hover);
+    }
+
+    .type-btn__title {
+      color: var(--wd-brand-hover);
+    }
+
+    .type-btn__desc {
+      color: var(--wd-text-2);
+    }
+
+    .type-btn__check {
+      opacity: 1;
+      transform: scale(1);
+    }
   }
+}
+
+.type-btn__icon {
+  flex-shrink: 0;
+  margin-top: 1px;
+  font-size: 16px;
+  color: var(--wd-text-3);
+  transition: color 0.16s ease;
+}
+
+.type-btn__check {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  font-size: 15px;
+  color: var(--wd-brand-hover);
+  opacity: 0;
+  transform: scale(0.6);
+  transition: opacity 0.16s ease, transform 0.16s ease;
 }
 
 .type-btn__body {
@@ -1375,13 +1504,15 @@ export default {
 .type-btn__title {
   font-size: 12.5px;
   font-weight: 600;
-  color: var(--wd-text-1);
+  color: var(--wd-text-2);
+  transition: color 0.16s ease;
 }
 
 .type-btn__desc {
   font-size: 11px;
   line-height: 1.4;
   color: var(--wd-text-3);
+  transition: color 0.16s ease;
 }
 
 /* 任务配置 */

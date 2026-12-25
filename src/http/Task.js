@@ -52,19 +52,6 @@ export default {
         })
     })
   },
-  getTaskDetail(taskId) {
-    return new Promise((resolve, reject) => {
-      let url = `/v1/devops/feature/task/${taskId}`
-      http
-        .get(url)
-        .then((res) => {
-          resolve(res)
-        })
-        .catch((e) => {
-          reject(e)
-        })
-    })
-  },
   runTask(taskId) {
     return new Promise((resolve, reject) => {
       let url = `/v1/devops/feature/task/${taskId}`
@@ -106,7 +93,7 @@ export default {
   },
   getTaskRecords(page, size) {
     return new Promise((resolve, reject) => {
-      let url = `/v1/devops/feature/task/records?page=${page}&pageSize=${size}`
+      let url = `/v1/devops/feature/task/records?page=${page}&size=${size}`
       http
         .get(url)
         .then((res) => {
@@ -135,6 +122,19 @@ export default {
       let url = `/v1/devops/feature/task/record/${recordId}`
       http
         .delete(url)
+        .then((res) => {
+          resolve(res)
+        })
+        .catch((e) => {
+          reject(e)
+        })
+    })
+  },
+  batchDeleteTaskRecords(recordIds) {
+    return new Promise((resolve, reject) => {
+      let url = `/v1/devops/feature/task/records`
+      http
+        .delete(url, recordIds)
         .then((res) => {
           resolve(res)
         })
