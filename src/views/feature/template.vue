@@ -326,13 +326,19 @@
     <el-dialog
       :visible.sync="showDialog"
       class="template-dialog"
-      width="85%"
+      width="880px"
       append-to-body
       :close-on-click-modal="false"
       @close="closeDialog"
     >
       <div slot="title" class="dialog-title">
-        <span class="dialog-title__text">{{ dialogTitle }}</span>
+        <span class="dialog-title__icon">
+          <i class="el-icon-tickets"></i>
+        </span>
+        <div class="dialog-title__main">
+          <span class="dialog-title__text">{{ dialogTitle }}</span>
+          <span class="dialog-title__sub">{{ dialogSubtitle }}</span>
+        </div>
         <el-tooltip effect="dark" placement="bottom">
           <div slot="content">
             用例执行点是由模版拖拽而来，模版定义了执行点运行的基本参数。<br />执行点配置好参数值之后执行测试任务
@@ -909,6 +915,15 @@ export default {
   computed: {
     hasPreview() {
       return Array.isArray(this.previewData) && this.previewData.length > 0
+    },
+    dialogSubtitle() {
+      if (!this.isEdit) {
+        return '查看模版的基础信息、请求方式与参数列表'
+      }
+      if (this.isCreate) {
+        return '填写模版基础信息与参数，保存后可在用例画布中拖拽使用'
+      }
+      return '调整模版的基础信息、请求方式与参数列表'
     },
   },
   watch: {
@@ -1676,16 +1691,45 @@ export default {
 .dialog-title {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 10px;
+}
+
+.dialog-title__icon {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--wd-radius-sm);
+  background: var(--wd-brand-soft);
+  color: var(--wd-brand-hover);
+  font-size: 15px;
+}
+
+.dialog-title__main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
 }
 
 .dialog-title__text {
   font-size: 15px;
   font-weight: 600;
+  line-height: 1.4;
   color: var(--wd-text-1);
 }
 
+.dialog-title__sub {
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--wd-text-3);
+}
+
 .dialog-title__tip {
+  flex-shrink: 0;
   font-size: 14px;
   color: var(--wd-text-3);
   cursor: help;
