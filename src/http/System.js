@@ -39,6 +39,19 @@ export default {
         })
     })
   },
+  probeMavenConfig(data) {
+    return new Promise((resolve, reject) => {
+      let url = `/v1/devops/pipeline/system/config/maven/probe`
+      http
+        .post(url, data)
+        .then((res) => {
+          resolve(res)
+        })
+        .catch((e) => {
+          reject(e)
+        })
+    })
+  },
   updateRepository(data) {
     return new Promise((resolve, reject) => {
       let url = `/v1/devops/pipeline/system/config/repository`
@@ -68,19 +81,6 @@ export default {
   requestMavenConfig() {
     return new Promise((resolve, reject) => {
       let url = `/v1/devops/pipeline/system/config/maven`
-      http
-        .get(url)
-        .then((res) => {
-          resolve(res)
-        })
-        .catch((e) => {
-          reject(e)
-        })
-    })
-  },
-  getDefaultPipeline() {
-    return new Promise((resolve, reject) => {
-      let url = `/v1/devops/pipeline/system/config/pipe`
       http
         .get(url)
         .then((res) => {
@@ -175,6 +175,32 @@ export default {
       let url = `/v1/devops/system/build/versions`
       http
         .get(url)
+        .then((res) => {
+          resolve(res)
+        })
+        .catch((e) => {
+          reject(e)
+        })
+    })
+  },
+  getMetricThreshold() {
+    return new Promise((resolve, reject) => {
+      let url = `/v1/devops/pipeline/system/config/metric-threshold`
+      http
+        .get(url)
+        .then((res) => {
+          resolve(res)
+        })
+        .catch((e) => {
+          reject(e)
+        })
+    })
+  },
+  updateMetricThreshold(data) {
+    return new Promise((resolve, reject) => {
+      let url = `/v1/devops/pipeline/system/config/metric-threshold`
+      http
+        .put(url, data)
         .then((res) => {
           resolve(res)
         })

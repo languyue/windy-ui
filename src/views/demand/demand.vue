@@ -1,98 +1,123 @@
 <template>
   <div class="content">
-    <div class="query-line">
-      <el-form :inline="true" v-model="queryForm" size="mini">
-        <el-form-item label="需求名称">
-          <el-input
-            class="search-input"
-            v-model="queryForm.name"
-            placeholder="需求名称查询"
-            clearable
+    <div class="wd-toolbar">
+      <el-button type="primary" icon="el-icon-plus" size="small" @click="createDemand"
+        >创建</el-button
+      >
+
+      <div class="wd-query">
+        <el-input
+          v-model="queryForm.name"
+          size="small"
+          class="wd-query__search"
+          placeholder="搜索需求名称"
+          prefix-icon="el-icon-search"
+          clearable
+          @keyup.enter.native="queryDemands"
+          @clear="queryDemands"
+        />
+        <el-select
+          v-model="queryForm.status"
+          size="small"
+          class="wd-query__select"
+          clearable
+          placeholder="需求状态"
+          @change="queryDemands"
+        >
+          <el-option
+            v-for="(item, index) in statusList"
+            :key="index"
+            :label="item.statusName"
+            :value="item.value"
           />
-        </el-form-item>
-        <el-form-item label="状态">
-          <el-select
-            v-model="queryForm.status"
-            class="search-input"
-            clearable
-            placeholder="需求状态"
-          >
-            <el-option
-              v-for="(item, index) in statusList"
-              :key="index"
-              :label="item.statusName"
-              :value="item.value"
-            >
-            </el-option>
-          </el-select>
-        </el-form-item>
-        <el-form-item label="处理人">
-          <el-select
-            v-model="queryForm.acceptor"
-            clearable
-            :remote-method="querySearchAsync"
-            filterable
-            placeholder="处理人"
-          >
-            <el-option
-              v-for="item in userList"
-              :key="item.userId"
-              :label="item.nickName"
-              :value="item.userId"
-            >
-            </el-option>
-          </el-select>
-        </el-form-item>
-        <el-form-item>
-          <el-button type="primary" @click="queryDemands">查询</el-button>
-        </el-form-item>
-      </el-form>
-      <div class="demand-div">
+        </el-select>
+        <el-select
+          v-model="queryForm.acceptor"
+          size="small"
+          class="wd-query__select is-wide"
+          clearable
+          filterable
+          :remote-method="querySearchAsync"
+          placeholder="处理人"
+          @change="queryDemands"
+        >
+          <el-option
+            v-for="item in userList"
+            :key="item.userId"
+            :label="item.nickName || item.userName"
+            :value="item.userId"
+          />
+        </el-select>
+        <button type="button" class="wd-query__clear" @click="resetQuery">
+          <i class="el-icon-refresh-left" /> 清除条件
+        </button>
+      </div>
+
+      <div class="wd-toolbar__right">
         <el-dropdown @command="selectQueryCommand" size="small">
-          <span class="view-mode"
-            ><i class="el-icon-view" />查看:
-            {{ queryTypeList[commandIndex].label }}
-            <i class="el-icon-arrow-down el-icon--right"></i
-          ></span>
+          <span class="wd-view">
+            <i class="el-icon-view" />视图：{{ queryTypeList[commandIndex].label }}
+            <i class="el-icon-arrow-down" />
+          </span>
           <el-dropdown-menu slot="dropdown">
             <el-dropdown-item
               :command="index + 1"
               v-for="(item, index) in queryTypeList"
               :key="index"
             >
-              <span
-                ><i :class="item.icon" />{{ item.label }}</span
-              ></el-dropdown-item
-            >
+              <span><i :class="item.icon" />{{ item.label }}</span>
+            </el-dropdown-item>
           </el-dropdown-menu>
         </el-dropdown>
-        <el-button
-          icon="el-icon-plus"
-          type="primary"
-          @click="createDemand"
-          size="mini"
-          >创建需求</el-button
-        >
+
+        <span class="wd-count">共 {{ total }} 个</span>
       </div>
     </div>
     <div class="table-list">
-      <el-table :data="tableData" height="500" size="mini" style="width: 100%">
-        <el-table-column prop="demandName" label="需求名称"> </el-table-column>
-        <el-table-column prop="demandContent" label="需求描述">
+      <el-table
+        :data="tableData"
+        :height="$tableHeight"
+        size="mini"
+        style="width: 100%"
+      >
+        <el-table-column prop="demandName" label="标题" min-width="340">
           <template slot-scope="scope">
-            <text-view :text="scope.row.demandContent" />
+            <span class="wd-chip">STORY</span>
+            <span class="wd-row-title" @click="viewDemand(scope.row)">{{
+              scope.row.demandName
+            }}</span>
           </template>
         </el-table-column>
-        <el-table-column prop="proposerName" label="提出人" width="180">
-        </el-table-column>
-        <el-table-column prop="status" label="需求状态">
+        <el-table-column prop="status" label="状态" width="110">
           <template slot-scope="scope">
-            {{ exchangeStatusName(scope.row.status) }}
+            <span class="wd-pill" :style="statusStyle(scope.row.status)">{{
+              exchangeStatusName(scope.row.status)
+            }}</span>
           </template>
         </el-table-column>
-        <el-table-column prop="expectTime" label="期待结束时间">
+        <el-table-column prop="level" label="优先级" width="96">
           <template slot-scope="scope">
-            <i class="el-icon-date" /> {{ scope.row.expectTime | dayFormat }}
+            <span
+              v-if="scope.row.level"
+              class="wd-level"
+              :class="levelClass(scope.row.level)"
+              >{{ levelText(scope.row.level) }}</span
+            >
+            <span v-else class="text-muted">-</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="acceptorName" label="处理人" width="140">
+          <template slot-scope="scope">
+            <template v-if="scope.row.acceptorName">
+              <span class="wd-avatar">{{ scope.row.acceptorName.charAt(0) }}</span>
+              {{ scope.row.acceptorName }}
+            </template>
+            <span v-else class="text-muted">-</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="expectTime" label="预计结束" width="130">
+          <template slot-scope="scope">
+            {{ scope.row.expectTime | dayFormat }}
           </template>
         </el-table-column>
 
@@ -107,8 +132,9 @@
           </template>
         </el-table-column>
       </el-table>
-      <div class="bottm-page">
+      <div v-if="total > 10" class="bottm-page">
         <el-pagination
+          hide-on-single-page
           @size-change="handleSizeChange"
           @current-change="handlePageChange"
           :current-page.sync="currentPage"
@@ -121,143 +147,53 @@
       </div>
     </div>
     <el-dialog
-      :title="demandTitle"
       :visible.sync="showDemandDialog"
-      width="80%"
+      width="880px"
+      class="demand-dialog"
+      :close-on-click-modal="false"
     >
-      <div style="height: 100%">
-        <el-form
-          :model="demandFormModel"
-          ref="demandFormModel"
-          size="mini"
-          label-width="120px"
-          :rules="demandModelRules"
+      <div slot="title" class="demand-dialog__head">
+        <span class="demand-dialog__title">创建需求</span>
+        <span class="demand-dialog__sub"
+          >先写清背景与目标，创建后可继续补充讨论</span
         >
-          <el-row>
-            <el-col :span="12">
-              <el-form-item label="需求标题" prop="demandName">
-                <el-input
-                  type="textarea"
-                  :autosize="{ minRows: 2, maxRows: 10 }"
-                  placeholder="请输入需求标题"
-                  v-model="demandFormModel.demandName"
-                ></el-input>
-              </el-form-item>
-              <el-form-item label="需求描述" prop="demandContent">
-                <el-input
-                  type="textarea"
-                  :autosize="{ minRows: 12, maxRows: 30 }"
-                  placeholder="请输入需求的详细描述"
-                  v-model="demandFormModel.demandContent"
-                >
-                </el-input>
-              </el-form-item>
-              <!-- <el-form-item label="附件">
-            <el-upload
-              class="upload-demo"
-              action="https://jsonplaceholder.typicode.com/posts/"
-              multiple
-              :limit="3"
-              :file-list="demandFormModel.fileList"
-            >
-              <el-button size="mini" type="primary">上传附件</el-button>
-            </el-upload>
-          </el-form-item> -->
-            </el-col>
-            <el-col :span="12">
-              <el-form-item label="需求价值" prop="customerValue">
-                <el-select
-                  v-model="demandFormModel.customerValue"
-                  placeholder="请选择需求价值"
-                >
-                  <el-option
-                    v-for="(item, index) in abilityList"
-                    :key="index"
-                    :label="item"
-                    :value="item"
-                  ></el-option>
-                </el-select>
-              </el-form-item>
-              <el-form-item label="需求优先级" prop="level">
-                <el-select
-                  v-model="demandFormModel.level"
-                  placeholder="请选择需求优先级"
-                >
-                  <el-option label="P1" :value="1"></el-option>
-                  <el-option label="P2" :value="2"></el-option>
-                  <el-option label="P3" :value="3"></el-option>
-                </el-select>
-              </el-form-item>
-              <el-form-item label="接受人" prop="acceptor">
-                <userSearch
-                  :users="demandFormModel.acceptorUser"
-                  :single="true"
-                  @clearUser="clearUser"
-                  @chooseUser="selectUser"
-                ></userSearch>
-              </el-form-item>
-              <el-form-item label="期待完成时间" prop="expectTime">
-                <el-date-picker
-                  v-model="demandFormModel.expectTime"
-                  align="right"
-                  type="date"
-                  :pickerOptions="pickOption"
-                  value-format="timestamp"
-                  placeholder="选择日期"
-                >
-                </el-date-picker>
-              </el-form-item>
-              <el-form-item label="工作量(人/日)" prop="workload">
-                <el-input-number
-                  style="width: 150px"
-                  :min="1"
-                  :step="1"
-                  v-model="demandFormModel.workload"
-                  placeholder="请输入工作量"
-                ></el-input-number>
-              </el-form-item>
-              <el-form-item label="标签">
-                <el-select
-                  v-model="demandFormModel.tag"
-                  filterable
-                  allow-create
-                  default-first-option
-                  placeholder="请选择标签"
-                >
-                  <el-option
-                    v-for="(item, index) in tagList"
-                    :key="index"
-                    :label="item.statusName"
-                    :value="item.value"
-                  >
-                  </el-option>
-                </el-select>
-              </el-form-item>
-            </el-col>
-          </el-row>
-        </el-form>
-        <div slot="footer" class="dialog-footer">
-          <el-button size="mini" @click="closeDemand">取 消</el-button>
-          <el-button
-            type="primary"
-            @click="submitDemand('demandFormModel')"
-            size="mini"
-            >确 定</el-button
-          >
-        </div>
       </div>
+      <demandCreate
+        v-if="showDemandDialog"
+        :space="spaceId"
+        :iteration="iterationId"
+        @created="onDemandCreated"
+        @cancel="showDemandDialog = false"
+      />
     </el-dialog>
-    <el-dialog title="需求详情" :visible.sync="showDemandDetail" width="90%">
-      <detail :demand="demandDetail.demandId"></detail>
+    <el-dialog
+      :visible.sync="showDemandDetail"
+      width="88%"
+      top="5vh"
+      class="wd-dialog-plain"
+      :show-close="false"
+      @open="reloadDemandDetail"
+      @close="getDemandList"
+    >
+      <detail
+        v-if="showDemandDetail"
+        ref="demandDetailRef"
+        :demand="demandDetail.demandId"
+        :prev-id="prevDemandId"
+        :next-id="nextDemandId"
+        @change="onDemandSwitch"
+        @close="showDemandDetail = false"
+        @deleted="onDemandDeleted"
+      ></detail>
     </el-dialog>
   </div>
 </template>
 <script>
 import demandApi from '../../http/DemandApi'
 import userApi from '../../http/User'
+import { statusPillStyle } from '../../lib/tag'
 import detail from './detail.vue'
-import userSearch from '../../components/user-search.vue'
-import TextView from '../../components/text-view.vue'
+import demandCreate from './demand-create.vue'
 export default {
   props: {
     space: {
@@ -271,8 +207,7 @@ export default {
   },
   components: {
     detail,
-    userSearch,
-    TextView,
+    demandCreate,
   },
   watch: {
     space: {
@@ -292,48 +227,20 @@ export default {
     return {
       spaceId: '',
       tableData: [],
-      searchUser: '',
       queryForm: {
         name: '',
         status: '',
+        acceptor: '',
         type: 1,
       },
       statusList: [],
-      demandFormModel: {},
       demandId: '',
       showDemandDialog: false,
       showDemandDetail: false,
-      demandTitle: '创建需求',
-      tagList: [],
-      abilityList: [],
       currentPage: 1,
       currentSize: 10,
       total: 0,
       demandDetail: {},
-      demandModelRules: {
-        acceptor: [
-          { required: true, validator: this.validAcceptor, trigger: 'change' },
-        ],
-        demandName: [
-          { required: true, message: '请输入需求名称', trigger: 'blur' },
-          { min: 4, message: '需求名称最少10个字符', trigger: 'blur' },
-        ],
-        demandContent: [
-          { required: true, message: '请输入需求描述', trigger: 'blur' },
-        ],
-        customerValue: [
-          { required: true, message: '请选择客户价值', trigger: 'change' },
-        ],
-        level: [
-          { required: true, message: '请选择需求优先级', trigger: 'change' },
-        ],
-        workload: [
-          { required: true, message: '请输入工作量', trigger: 'blur' },
-        ],
-        expectTime: [
-          { required: true, message: '请选择期待完成日期', trigger: 'change' },
-        ],
-      },
       userList: [],
       queryTypeList: [
         { icon: 'el-icon-house', label: '所有' },
@@ -341,64 +248,57 @@ export default {
         { icon: 'el-icon-zoom-in', label: '我创建' },
       ],
       commandIndex: 0,
-      pickOption: {
-        disabledDate: (time) => {
-          return time.getTime() <= Date.now() - 86400000
-        },
-      },
     }
   },
+  computed: {
+    demandNavIds() {
+      return this.tableData.map((item) => item.demandId)
+    },
+    prevDemandId() {
+      const index = this.demandNavIds.indexOf(this.demandDetail.demandId)
+      return index > 0 ? this.demandNavIds[index - 1] : ''
+    },
+    nextDemandId() {
+      const index = this.demandNavIds.indexOf(this.demandDetail.demandId)
+      return index > -1 && index < this.demandNavIds.length - 1
+        ? this.demandNavIds[index + 1]
+        : ''
+    },
+  },
   methods: {
+    // 状态胶囊/优先级标签的颜色全部由后端 statusColor 或令牌推导
+    statusStyle(status) {
+      const meta = this.statusList.find((item) => item.value == status)
+      if (!meta || !meta.statusColor) return {}
+      return statusPillStyle(meta.statusColor)
+    },
+    levelText(level) {
+      return { 1: '高', 2: '中', 3: '低' }[level] || '-'
+    },
+    levelClass(level) {
+      return { 1: 'is-high', 2: 'is-middle', 3: 'is-low' }[level] || 'is-low'
+    },
     selectQueryCommand(command) {
       this.queryForm.type = command
       if (this.queryForm.type != '1') {
-        this.$set(this.queryForm, 'acceptor', '')
+        this.queryForm.acceptor = ''
       }
       this.commandIndex = command - 1
-      this.getDemandList()
+      this.queryDemands()
     },
     querySearchAsync(queryString) {
       this.userList = []
       userApi.queryUserByName('').then((res) => {
-        if (!queryString) {
-          this.userList = res.data
+        const keyword = (queryString || '').toLowerCase()
+        const list = res.data || []
+        if (!keyword) {
+          this.userList = list
           return
         }
-
-        this.userList = res.data.filter((item) => {
-          return (
-            item.label.toLowerCase().indexOf(queryString.toLowerCase()) > -1
-          )
+        this.userList = list.filter((item) => {
+          const label = item.nickName || item.userName || item.label || ''
+          return label.toLowerCase().indexOf(keyword) > -1
         })
-      })
-    },
-    handleSelect(item) {
-      //tem.nickName ? item.nickName : item.userName
-      this.queryForm.acceptor = item.userId
-    },
-    validAcceptor(rule, value, callback) {
-      if (
-        !this.demandFormModel.acceptor ||
-        !this.demandFormModel.acceptorName
-      ) {
-        callback(new Error('请选择需求负责人'))
-      } else {
-        callback()
-      }
-    },
-    selectUser(userList) {
-      this.demandFormModel.acceptor = userList[0].userId
-      this.demandFormModel.acceptorName = userList[0].name
-      this.demandFormModel.acceptorUser = userList
-      this.$nextTick(() => {
-        this.$refs.demandFormModel.validate() // 确保数据更新后再校验
-      })
-    },
-    clearUser() {
-      this.demandFormModel.acceptor = ''
-      this.demandFormModel.acceptorName = ''
-      this.$nextTick(() => {
-        this.$refs.demandFormModel.validate() // 确保数据更新后再校验
       })
     },
     exchangeStatusName(status) {
@@ -411,11 +311,32 @@ export default {
       return statusName
     },
     queryDemands() {
+      this.currentPage = 1
       this.getDemandList()
     },
+    resetQuery() {
+      this.queryForm.name = ''
+      this.queryForm.status = ''
+      this.queryForm.acceptor = ''
+      this.queryDemands()
+    },
     viewDemand(row) {
-      this.showDemandDetail = true
       this.demandDetail = row
+      this.showDemandDetail = true
+    },
+    // 弹窗打开后兜底：内容实例没拿到数据时重新拉一次
+    reloadDemandDetail() {
+      this.$nextTick(() => {
+        const detail = this.$refs.demandDetailRef
+        if (detail && detail.reloadIfNeeded) detail.reloadIfNeeded()
+      })
+    },
+    onDemandSwitch(id) {
+      this.demandDetail = { demandId: id }
+    },
+    onDemandDeleted() {
+      this.showDemandDetail = false
+      this.getDemandList()
     },
     deleteDemand(row) {
       demandApi.deleteDemand(row.demandId).then((res) => {
@@ -437,12 +358,11 @@ export default {
     },
     createDemand() {
       this.showDemandDialog = true
-      this.abilityList = []
-      demandApi.getCustomerValue().then(res =>{
-        res.data.forEach(e =>{
-          this.abilityList.push(e.statusName)
-        })
-      })
+    },
+    // 创建成功后由表单组件通知，父层负责关窗与刷新
+    onDemandCreated() {
+      this.showDemandDialog = false
+      this.getDemandList()
     },
     handlePageChange(page) {
       this.currentPage = page
@@ -451,31 +371,6 @@ export default {
     handleSizeChange(size) {
       this.currentSize = size
       this.getDemandList()
-    },
-    closeDemand() {
-      this.showDemandDialog = false
-      this.demandFormModel = {}
-      this.$refs.demandFormModel.resetFields()
-    },
-    submitDemand(formName) {
-      this.$refs[formName].validate((valid) => {
-        if (!valid) {
-          return false
-        }
-        this.demandFormModel.spaceId = this.spaceId
-        if (this.iterationId) {
-          this.demandFormModel.iterationId = this.iterationId
-        }
-        demandApi.createDemand(this.demandFormModel).then((res) => {
-          if (res.data) {
-            this.$notify.success('创建需求成功')
-            this.getDemandList()
-            this.closeDemand()
-          } else {
-            this.$notify.error('创建需求失败')
-          }
-        })
-      })
     },
     getDemandList() {
       if (!this.spaceId) {
@@ -502,17 +397,12 @@ export default {
         this.statusList = res.data
       })
     },
-    getDemandTags() {
-      demandApi.getDemandTags().then((res) => {
-        this.tagList = res.data
-      })
-    },
   },
   created() {
-    this.spaceId = this.$store.state.spaceId
+    // 从需求详情跳转进来时 space prop 已有值，优先用它，否则回退到全局选中的空间
+    this.spaceId = this.space || this.$store.state.spaceId
     this.iterationId = this.iteration
     this.getDemandList()
-    this.getDemandTags()
     this.getstatusList()
     this.querySearchAsync('')
   },
@@ -524,26 +414,40 @@ export default {
   position: relative;
   width: 100%;
 }
-.demand-div {
-  position: absolute;
-  right: 30px;
-  top: 0px;
-}
 .bottm-page {
   margin-top: 10px;
 }
-.query-line {
-  margin-left: 5px;
-  .search-input {
-    width: 120px;
+/* ------------------------------------------ 创建需求弹窗：左内容 / 右属性 */
+.demand-dialog {
+  ::v-deep .el-dialog {
+    max-width: calc(100vw - 32px);
+  }
+
+  ::v-deep .el-dialog__header {
+    padding: 14px 20px 10px;
+    border-bottom: 1px solid var(--wd-border);
+  }
+
+  /* 表单组件自带内边距与底部操作条，弹窗主体不再留白 */
+  ::v-deep .el-dialog__body {
+    padding: 0;
   }
 }
-.view-mode {
-  margin-right: 20px;
-  cursor: pointer;
 
-  i {
-    margin-right: 5px;
-  }
+.demand-dialog__head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.demand-dialog__title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--wd-text-1);
+}
+
+.demand-dialog__sub {
+  font-size: 11.5px;
+  color: var(--wd-text-3);
 }
 </style>

@@ -43,7 +43,7 @@ export default {
     return new Promise((resolve, reject) => {
       let url = `/v1/devops/bugs/${bugId}`
       http
-        .get(url)
+        .get(url, { timeout: 12000 })
         .then((res) => {
           resolve(res)
         })

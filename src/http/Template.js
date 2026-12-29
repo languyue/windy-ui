@@ -13,32 +13,6 @@ export default {
         })
     })
   },
-  getTemplateList() {
-    return new Promise((resolve, reject) => {
-      let url = `/v1/devops/feature/templates`
-      http
-        .get(url)
-        .then((res) => {
-          resolve(res)
-        })
-        .catch((e) => {
-          reject(e)
-        })
-    })
-  },
-  getTemplate(templateId) {
-    return new Promise((resolve, reject) => {
-      let url = `/v1/devops/feature/template/${templateId}`
-      http
-        .get(url)
-        .then((res) => {
-          resolve(res)
-        })
-        .catch((e) => {
-          reject(e)
-        })
-    })
-  },
   getTemplateByType(invokeType) {
     return new Promise((resolve, reject) => {
       let url = `/v1/devops/feature/types/${invokeType}/templates`

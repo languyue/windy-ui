@@ -1,0 +1,530 @@
+/*
+ * 设计令牌（多主题）
+ * 全站视觉取值的唯一来源。组件与页面只引用变量，不写死色值。
+ *
+ * 主题切换：<html data-theme="xxx"> 覆盖「皮肤类」令牌（背景 / 品牌色 / 光晕）。
+ * 间距、圆角、语义色等结构性令牌由所有主题共享。
+ */
+
+/* ------------------------------------------------ 共享令牌（不随主题变化） */
+:root {
+  /* 语义色：文字/图标主色 + 浅底 + 描边，亮色主题在下方统一覆盖 */
+  --wd-success: #34d399;
+  --wd-success-soft: rgba(52, 211, 153, 0.14);
+  --wd-success-border: rgba(52, 211, 153, 0.32);
+  --wd-warning: #fbbf24;
+  --wd-warning-soft: rgba(251, 191, 36, 0.12);
+  --wd-warning-soft-strong: rgba(251, 191, 36, 0.18);
+  --wd-warning-border: rgba(251, 191, 36, 0.32);
+  --wd-danger: #f87171;
+  --wd-danger-soft: rgba(248, 113, 113, 0.14);
+  --wd-danger-soft-strong: rgba(248, 113, 113, 0.2);
+  --wd-danger-border: rgba(248, 113, 113, 0.34);
+  --wd-info: #94a3b8;
+  --wd-info-soft: rgba(148, 163, 184, 0.14);
+  --wd-info-border: rgba(148, 163, 184, 0.32);
+  --wd-purple: #c4b5fd;
+  --wd-purple-soft: rgba(167, 139, 250, 0.12);
+  --wd-purple-border: rgba(167, 139, 250, 0.32);
+
+  /* 实心状态底色 + 前景文字：保证实心徽标/按钮上的文字始终可读 */
+  --wd-success-solid: #059669;
+  --wd-success-solid-hover: #047857;
+  --wd-warning-solid: #d97706;
+  --wd-warning-solid-hover: #b45309;
+  --wd-danger-solid: #dc2626;
+  --wd-danger-solid-hover: #b91c1c;
+  --wd-on-success: #ffffff;
+  --wd-on-warning: #1a1205;
+  --wd-on-danger: #ffffff;
+
+  /* 流水线阶段强调色 */
+  --wd-stage-dev: #4b9fff;
+  --wd-stage-dev-soft: rgba(75, 159, 255, 0.14);
+  --wd-stage-dev-glow: rgba(75, 159, 255, 0.35);
+  --wd-stage-staging: #f5b544;
+  --wd-stage-staging-soft: rgba(245, 181, 68, 0.14);
+  --wd-stage-staging-glow: rgba(245, 181, 68, 0.35);
+  --wd-stage-prod: #ff6b6b;
+  --wd-stage-prod-soft: rgba(255, 107, 107, 0.15);
+  --wd-stage-prod-glow: rgba(255, 107, 107, 0.38);
+
+  /* 明暗通用叠加：暗色主题以白色提亮，亮色主题反向覆盖为深色 */
+  --wd-overlay: rgba(255, 255, 255, 0.02);
+  --wd-overlay-hover: rgba(255, 255, 255, 0.045);
+  --wd-inset-ring: rgba(255, 255, 255, 0.07);
+  --wd-grid-line: rgba(255, 255, 255, 0.03);
+  --wd-glass-border: rgba(255, 255, 255, 0.08);
+  --wd-nav-active-text: #fff;
+  --wd-selection-text: #fff;
+
+  /* 圆角 */
+  --wd-radius: 14px;
+  --wd-radius-sm: 8px;
+  --wd-radius-xs: 6px;
+
+  /* 间距梯度（4px 栅格） */
+  --wd-s1: 4px;
+  --wd-s2: 8px;
+  --wd-s3: 12px;
+  --wd-s4: 16px;
+  --wd-s5: 24px;
+  --wd-s6: 32px;
+
+  /* 阴影 */
+  --wd-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 16px 32px -20px rgba(0, 0, 0, 0.9);
+  --wd-shadow-pop: 0 12px 32px -8px rgba(0, 0, 0, 0.75);
+
+  /* 布局骨架 */
+  --wd-aside-width: 232px;
+  --wd-aside-width-collapsed: 68px;
+  --wd-topbar-height: 56px;
+
+  /* 等宽字体：ID / 版本号 / 代码 */
+  --wd-font-mono: 'SFMono-Regular', 'JetBrains Mono', Consolas,
+    'Liberation Mono', Menlo, monospace;
+}
+
+/* ---------------------------------------------------------------- 主题皮肤 */
+/*
+ * 变量约定：
+ *   --wd-bg-*        背景层级，明度越高越"浮起"
+ *   --wd-brand-*     品牌色及其派生（hover / 深端 / 辅助 / 半透明底 / 光晕 / 描边环）
+ *   --wd-glow-1|2|3  页面级极光光晕
+ *   --wd-aside-bg    侧边栏渐变
+ *   --wd-topbar-bg   顶栏玻璃底
+ *   --wd-nav-*       导航激活态
+ */
+
+/* 深海蓝：经典科技蓝，默认主题 */
+:root,
+html[data-theme='deep-blue'] {
+  --wd-bg-root: #060a12;
+  --wd-bg: #0a101c;
+  --wd-surface: #101a2b;
+  --wd-surface-2: #16233a;
+  --wd-surface-3: #1c2c48;
+  --wd-mask: rgba(10, 16, 28, 0.72);
+  --wd-glass: rgba(17, 26, 44, 0.72);
+
+  --wd-border: #1c2942;
+  --wd-border-strong: #2a3d61;
+
+  --wd-brand: #3b82f6;
+  --wd-brand-hover: #60a5fa;
+  --wd-brand-deep: #2563eb;
+  --wd-brand-cyan: #22d3ee;
+  --wd-brand-cyan-soft: rgba(34, 211, 238, 0.1);
+  --wd-brand-cyan-ring: rgba(34, 211, 238, 0.26);
+  --wd-brand-soft: rgba(59, 130, 246, 0.14);
+  --wd-brand-glow: rgba(59, 130, 246, 0.35);
+  --wd-brand-ring: rgba(59, 130, 246, 0.45);
+
+  --wd-text-1: #e6edf9;
+  --wd-text-2: #9fb0cc;
+  --wd-text-3: #6b7f9e;
+
+  --wd-aside-bg: linear-gradient(180deg, #0b1322, #080e19);
+  --wd-topbar-bg: rgba(10, 16, 28, 0.72);
+  --wd-glow-1: rgba(59, 130, 246, 0.16);
+  --wd-glow-2: rgba(34, 211, 238, 0.1);
+  --wd-glow-3: rgba(99, 102, 241, 0.1);
+  --wd-nav-active: linear-gradient(
+    90deg,
+    rgba(59, 130, 246, 0.24),
+    rgba(34, 211, 238, 0.08)
+  );
+  --wd-nav-ring: rgba(59, 130, 246, 0.28);
+  --wd-selection: rgba(59, 130, 246, 0.45);
+}
+
+/* 曜石金：黑金质感，沉稳高端 */
+html[data-theme='obsidian'] {
+  --wd-bg-root: #070605;
+  --wd-bg: #0d0b08;
+  --wd-surface: #151109;
+  --wd-surface-2: #1d1710;
+  --wd-surface-3: #292116;
+  --wd-mask: rgba(13, 11, 8, 0.74);
+  --wd-glass: rgba(23, 19, 13, 0.72);
+
+  --wd-border: #2b2316;
+  --wd-border-strong: #443722;
+
+  --wd-brand: #d4a24e;
+  --wd-brand-hover: #e9c072;
+  --wd-brand-deep: #a87b2e;
+  --wd-brand-cyan: #f0d9a5;
+  --wd-brand-cyan-soft: rgba(240, 217, 165, 0.08);
+  --wd-brand-cyan-ring: rgba(240, 217, 165, 0.22);
+  --wd-brand-soft: rgba(212, 162, 78, 0.14);
+  --wd-brand-glow: rgba(212, 162, 78, 0.32);
+  --wd-brand-ring: rgba(212, 162, 78, 0.45);
+
+  --wd-text-1: #f4eddd;
+  --wd-text-2: #c3b391;
+  --wd-text-3: #8a7b5d;
+
+  --wd-aside-bg: linear-gradient(180deg, #14100a, #080605);
+  --wd-topbar-bg: rgba(13, 11, 8, 0.72);
+  --wd-glow-1: rgba(212, 162, 78, 0.13);
+  --wd-glow-2: rgba(240, 217, 165, 0.06);
+  --wd-glow-3: rgba(168, 123, 46, 0.09);
+  --wd-nav-active: linear-gradient(
+    90deg,
+    rgba(212, 162, 78, 0.22),
+    rgba(240, 217, 165, 0.06)
+  );
+  --wd-nav-ring: rgba(212, 162, 78, 0.28);
+  --wd-selection: rgba(212, 162, 78, 0.4);
+}
+
+/* 月夜暖棕：Gruvbox 暖暗基调，低蓝光护眼 */
+html[data-theme='moonlight'] {
+  --wd-bg-root: #121110;
+  --wd-bg: #1a1816;
+  --wd-surface: #24201c;
+  --wd-surface-2: #2e2924;
+  --wd-surface-3: #3a332c;
+  --wd-mask: rgba(18, 17, 16, 0.74);
+  --wd-glass: rgba(30, 27, 24, 0.72);
+
+  --wd-border: #3a332c;
+  --wd-border-strong: #50463c;
+
+  --wd-brand: #d98e4a;
+  --wd-brand-hover: #e8a96b;
+  --wd-brand-deep: #b06c30;
+  --wd-brand-cyan: #8fc0a9;
+  --wd-brand-cyan-soft: rgba(143, 192, 169, 0.1);
+  --wd-brand-cyan-ring: rgba(143, 192, 169, 0.24);
+  --wd-brand-soft: rgba(217, 142, 74, 0.15);
+  --wd-brand-glow: rgba(217, 142, 74, 0.3);
+  --wd-brand-ring: rgba(217, 142, 74, 0.42);
+
+  --wd-text-1: #ece0c8;
+  --wd-text-2: #b3a58f;
+  --wd-text-3: #857868;
+
+  /* 暖暗主题下语义色同步降饱和，避免高亮色跳脱 */
+  --wd-success: #8ec07c;
+  --wd-success-soft: rgba(142, 192, 124, 0.14);
+  --wd-success-border: rgba(142, 192, 124, 0.32);
+  --wd-warning: #e8b04a;
+  --wd-warning-soft: rgba(232, 176, 74, 0.12);
+  --wd-warning-soft-strong: rgba(232, 176, 74, 0.18);
+  --wd-warning-border: rgba(232, 176, 74, 0.32);
+  --wd-danger: #e07a6a;
+  --wd-danger-soft: rgba(224, 122, 106, 0.14);
+  --wd-danger-soft-strong: rgba(224, 122, 106, 0.2);
+  --wd-danger-border: rgba(224, 122, 106, 0.34);
+  --wd-info: #9aa8a2;
+  --wd-info-soft: rgba(154, 168, 162, 0.14);
+  --wd-info-border: rgba(154, 168, 162, 0.32);
+  --wd-purple: #c9a7c4;
+  --wd-purple-soft: rgba(201, 167, 196, 0.12);
+  --wd-purple-border: rgba(201, 167, 196, 0.32);
+
+  --wd-aside-bg: linear-gradient(180deg, #211d19, #12100e);
+  --wd-topbar-bg: rgba(26, 24, 22, 0.72);
+  --wd-glow-1: rgba(217, 142, 74, 0.13);
+  --wd-glow-2: rgba(143, 192, 169, 0.07);
+  --wd-glow-3: rgba(180, 108, 48, 0.09);
+  --wd-nav-active: linear-gradient(
+    90deg,
+    rgba(217, 142, 74, 0.22),
+    rgba(143, 192, 169, 0.06)
+  );
+  --wd-nav-ring: rgba(217, 142, 74, 0.28);
+  --wd-selection: rgba(217, 142, 74, 0.4);
+}
+
+/* ================================================================ 亮色主题 */
+
+/* 亮色主题统一改用更深的语义色，保证浅底上的文字对比度 */
+html[data-theme$='-light'] {
+  --wd-success: #047857;
+  --wd-success-soft: rgba(4, 120, 87, 0.1);
+  --wd-success-border: rgba(4, 120, 87, 0.3);
+  --wd-warning: #b45309;
+  --wd-warning-soft: rgba(180, 83, 9, 0.1);
+  --wd-warning-soft-strong: rgba(180, 83, 9, 0.14);
+  --wd-warning-border: rgba(180, 83, 9, 0.3);
+  --wd-danger: #dc2626;
+  --wd-danger-soft: rgba(220, 38, 38, 0.08);
+  --wd-danger-soft-strong: rgba(220, 38, 38, 0.14);
+  --wd-danger-border: rgba(220, 38, 38, 0.28);
+  --wd-info: #556275;
+  --wd-info-soft: rgba(85, 98, 117, 0.1);
+  --wd-info-border: rgba(85, 98, 117, 0.28);
+  --wd-purple: #6d4fc4;
+  --wd-purple-soft: rgba(109, 79, 196, 0.1);
+  --wd-purple-border: rgba(109, 79, 196, 0.28);
+
+  --wd-success-solid: #047857;
+  --wd-success-solid-hover: #065f46;
+  --wd-warning-solid: #b45309;
+  --wd-warning-solid-hover: #92400e;
+  --wd-danger-solid: #dc2626;
+  --wd-danger-solid-hover: #b91c1c;
+  --wd-on-success: #ffffff;
+  --wd-on-warning: #ffffff;
+  --wd-on-danger: #ffffff;
+
+  --wd-stage-dev: #2563c9;
+  --wd-stage-dev-soft: rgba(37, 99, 201, 0.1);
+  --wd-stage-dev-glow: rgba(37, 99, 201, 0.22);
+  --wd-stage-staging: #a16207;
+  --wd-stage-staging-soft: rgba(161, 98, 7, 0.1);
+  --wd-stage-staging-glow: rgba(161, 98, 7, 0.22);
+  --wd-stage-prod: #dc2626;
+  --wd-stage-prod-soft: rgba(220, 38, 38, 0.08);
+  --wd-stage-prod-glow: rgba(220, 38, 38, 0.22);
+}
+
+/* 极昼白：IntelliJ IDEA Light 风，白底冷灰 + 经典蓝 */
+html[data-theme='intellij-light'] {
+  --wd-bg-root: #eef1f5;
+  --wd-bg: #f6f8fa;
+  --wd-surface: #ffffff;
+  --wd-surface-2: #f3f5f8;
+  --wd-surface-3: #e9edf2;
+  --wd-mask: rgba(246, 248, 250, 0.75);
+  --wd-glass: rgba(255, 255, 255, 0.78);
+
+  --wd-border: #dde3ea;
+  --wd-border-strong: #c3ccd7;
+
+  --wd-brand: #3574f0;
+  --wd-brand-hover: #2b63d9;
+  --wd-brand-deep: #1e50b5;
+  --wd-brand-cyan: #0ea5e9;
+  --wd-brand-cyan-soft: rgba(14, 165, 233, 0.1);
+  --wd-brand-cyan-ring: rgba(14, 165, 233, 0.3);
+  --wd-brand-soft: rgba(53, 116, 240, 0.1);
+  --wd-brand-glow: rgba(53, 116, 240, 0.25);
+  --wd-brand-ring: rgba(53, 116, 240, 0.35);
+
+  --wd-text-1: #1f2328;
+  --wd-text-2: #59636e;
+  --wd-text-3: #87909b;
+
+  --wd-aside-bg: linear-gradient(180deg, #ffffff, #f2f4f7);
+  --wd-topbar-bg: rgba(255, 255, 255, 0.82);
+  --wd-glow-1: rgba(53, 116, 240, 0.07);
+  --wd-glow-2: rgba(14, 165, 233, 0.05);
+  --wd-glow-3: rgba(99, 102, 241, 0.05);
+  --wd-nav-active: linear-gradient(
+    90deg,
+    rgba(53, 116, 240, 0.12),
+    rgba(14, 165, 233, 0.05)
+  );
+  --wd-nav-ring: rgba(53, 116, 240, 0.22);
+  --wd-nav-active-text: #1d4ed8;
+  --wd-selection: rgba(53, 116, 240, 0.18);
+  --wd-selection-text: #1f2328;
+
+  --wd-overlay: rgba(15, 23, 42, 0.03);
+  --wd-overlay-hover: rgba(15, 23, 42, 0.05);
+  --wd-inset-ring: rgba(15, 23, 42, 0.08);
+  --wd-grid-line: rgba(15, 23, 42, 0.045);
+  --wd-glass-border: rgba(15, 23, 42, 0.08);
+
+  --wd-shadow: 0 1px 2px rgba(16, 24, 40, 0.06), 0 12px 24px -16px rgba(16, 24, 40, 0.28);
+  --wd-shadow-pop: 0 12px 28px -8px rgba(16, 24, 40, 0.22);
+}
+
+/* 黑白配：Monochrome 极简，纯白 + 黑色品牌，企业级克制 */
+html[data-theme='mono-light'] {
+  --wd-bg-root: #ececee;
+  --wd-bg: #f5f5f6;
+  --wd-surface: #ffffff;
+  --wd-surface-2: #f4f4f5;
+  --wd-surface-3: #e8e8ea;
+  --wd-mask: rgba(245, 245, 246, 0.75);
+  --wd-glass: rgba(255, 255, 255, 0.8);
+
+  --wd-border: #e0e0e3;
+  --wd-border-strong: #c6c6cc;
+
+  --wd-brand: #18181b;
+  --wd-brand-hover: #09090b;
+  --wd-brand-deep: #000000;
+  --wd-brand-cyan: #71717a;
+  --wd-brand-cyan-soft: rgba(113, 113, 122, 0.1);
+  --wd-brand-cyan-ring: rgba(113, 113, 122, 0.28);
+  --wd-brand-soft: rgba(24, 24, 27, 0.07);
+  --wd-brand-glow: rgba(24, 24, 27, 0.2);
+  --wd-brand-ring: rgba(24, 24, 27, 0.28);
+
+  --wd-text-1: #18181b;
+  --wd-text-2: #52525b;
+  --wd-text-3: #8b8b93;
+
+  --wd-aside-bg: linear-gradient(180deg, #fbfbfc, #f2f2f4);
+  --wd-topbar-bg: rgba(255, 255, 255, 0.82);
+  --wd-glow-1: rgba(24, 24, 27, 0.05);
+  --wd-glow-2: rgba(113, 113, 122, 0.04);
+  --wd-glow-3: rgba(24, 24, 27, 0.03);
+  --wd-nav-active: linear-gradient(
+    90deg,
+    rgba(24, 24, 27, 0.09),
+    rgba(24, 24, 27, 0.03)
+  );
+  --wd-nav-ring: rgba(24, 24, 27, 0.14);
+  --wd-nav-active-text: #09090b;
+  --wd-selection: rgba(24, 24, 27, 0.15);
+  --wd-selection-text: #18181b;
+
+  --wd-overlay: rgba(24, 24, 27, 0.03);
+  --wd-overlay-hover: rgba(24, 24, 27, 0.05);
+  --wd-inset-ring: rgba(24, 24, 27, 0.08);
+  --wd-grid-line: rgba(24, 24, 27, 0.05);
+  --wd-glass-border: rgba(24, 24, 27, 0.08);
+
+  --wd-shadow: 0 1px 2px rgba(24, 24, 27, 0.05), 0 12px 24px -16px rgba(24, 24, 27, 0.25);
+  --wd-shadow-pop: 0 12px 28px -8px rgba(24, 24, 27, 0.2);
+}
+
+/* 暖沙纸感：Solarized Light 风，米白纸面 + 琥珀棕 */
+html[data-theme='paper-light'] {
+  --wd-bg-root: #f3ecda;
+  --wd-bg: #faf5e9;
+  --wd-surface: #fffdf7;
+  --wd-surface-2: #f6f0e1;
+  --wd-surface-3: #ece4d1;
+  --wd-mask: rgba(250, 245, 233, 0.78);
+  --wd-glass: rgba(255, 253, 247, 0.8);
+
+  --wd-border: #e8dfca;
+  --wd-border-strong: #d3c7ab;
+
+  --wd-brand: #b45309;
+  --wd-brand-hover: #92400e;
+  --wd-brand-deep: #78350f;
+  --wd-brand-cyan: #268bd2;
+  --wd-brand-cyan-soft: rgba(38, 139, 210, 0.1);
+  --wd-brand-cyan-ring: rgba(38, 139, 210, 0.28);
+  --wd-brand-soft: rgba(180, 83, 9, 0.1);
+  --wd-brand-glow: rgba(180, 83, 9, 0.24);
+  --wd-brand-ring: rgba(180, 83, 9, 0.32);
+
+  --wd-text-1: #3f3a30;
+  --wd-text-2: #6b6252;
+  --wd-text-3: #978e7c;
+
+  --wd-aside-bg: linear-gradient(180deg, #fdf9ef, #f3ecda);
+  --wd-topbar-bg: rgba(253, 249, 239, 0.82);
+  --wd-glow-1: rgba(180, 83, 9, 0.07);
+  --wd-glow-2: rgba(38, 139, 210, 0.05);
+  --wd-glow-3: rgba(181, 137, 0, 0.06);
+  --wd-nav-active: linear-gradient(
+    90deg,
+    rgba(180, 83, 9, 0.12),
+    rgba(38, 139, 210, 0.04)
+  );
+  --wd-nav-ring: rgba(180, 83, 9, 0.22);
+  --wd-nav-active-text: #92400e;
+  --wd-selection: rgba(180, 83, 9, 0.16);
+  --wd-selection-text: #3f3a30;
+
+  --wd-overlay: rgba(63, 58, 48, 0.035);
+  --wd-overlay-hover: rgba(63, 58, 48, 0.06);
+  --wd-inset-ring: rgba(63, 58, 48, 0.1);
+  --wd-grid-line: rgba(63, 58, 48, 0.05);
+  --wd-glass-border: rgba(63, 58, 48, 0.1);
+
+  --wd-shadow: 0 1px 2px rgba(90, 78, 55, 0.07), 0 12px 24px -16px rgba(90, 78, 55, 0.3);
+  --wd-shadow-pop: 0 12px 28px -8px rgba(90, 78, 55, 0.24);
+}
+
+/* 晨曦莫兰迪：Rosé Pine Dawn 暖调低饱和，柔和护眼 */
+html[data-theme='dawn-light'] {
+  --wd-bg-root: #efe7de;
+  --wd-bg: #faf4ed;
+  --wd-surface: #fffaf3;
+  --wd-surface-2: #f4ede8;
+  --wd-surface-3: #ece3da;
+  --wd-mask: rgba(250, 244, 237, 0.76);
+  --wd-glass: rgba(255, 250, 243, 0.8);
+
+  --wd-border: #e6dbd1;
+  --wd-border-strong: #d8c9bd;
+
+  --wd-brand: #286983;
+  --wd-brand-hover: #1f546a;
+  --wd-brand-deep: #1b4759;
+  --wd-brand-cyan: #907aa9;
+  --wd-brand-cyan-soft: rgba(144, 122, 169, 0.1);
+  --wd-brand-cyan-ring: rgba(144, 122, 169, 0.28);
+  --wd-brand-soft: rgba(40, 105, 131, 0.1);
+  --wd-brand-glow: rgba(40, 105, 131, 0.24);
+  --wd-brand-ring: rgba(40, 105, 131, 0.34);
+
+  --wd-text-1: #575279;
+  --wd-text-2: #797593;
+  --wd-text-3: #9893a5;
+
+  /* 低饱和且加深后的语义色，替换亮色统一的高饱和语义色，保证浅底可读 */
+  --wd-success: #3f6b52;
+  --wd-success-soft: rgba(63, 107, 82, 0.1);
+  --wd-success-border: rgba(63, 107, 82, 0.28);
+  --wd-warning: #96601a;
+  --wd-warning-soft: rgba(150, 96, 26, 0.1);
+  --wd-warning-soft-strong: rgba(150, 96, 26, 0.14);
+  --wd-warning-border: rgba(150, 96, 26, 0.28);
+  --wd-danger: #9c4560;
+  --wd-danger-soft: rgba(156, 69, 96, 0.1);
+  --wd-danger-soft-strong: rgba(156, 69, 96, 0.15);
+  --wd-danger-border: rgba(156, 69, 96, 0.28);
+  --wd-info: #3c6a7a;
+  --wd-info-soft: rgba(60, 106, 122, 0.1);
+  --wd-info-border: rgba(60, 106, 122, 0.28);
+  --wd-purple: #6f5a8a;
+  --wd-purple-soft: rgba(111, 90, 138, 0.1);
+  --wd-purple-border: rgba(111, 90, 138, 0.28);
+
+  --wd-success-solid: #3f6b52;
+  --wd-success-solid-hover: #345b45;
+  --wd-warning-solid: #8a5715;
+  --wd-warning-solid-hover: #73470f;
+  --wd-danger-solid: #9c4560;
+  --wd-danger-solid-hover: #83374f;
+  --wd-on-success: #ffffff;
+  --wd-on-warning: #ffffff;
+  --wd-on-danger: #ffffff;
+
+  --wd-stage-dev: #286983;
+  --wd-stage-dev-soft: rgba(40, 105, 131, 0.1);
+  --wd-stage-dev-glow: rgba(40, 105, 131, 0.22);
+  --wd-stage-staging: #8f5c12;
+  --wd-stage-staging-soft: rgba(143, 92, 18, 0.1);
+  --wd-stage-staging-glow: rgba(143, 92, 18, 0.22);
+  --wd-stage-prod: #9c4560;
+  --wd-stage-prod-soft: rgba(156, 69, 96, 0.1);
+  --wd-stage-prod-glow: rgba(156, 69, 96, 0.22);
+
+  --wd-aside-bg: linear-gradient(180deg, #fffaf3, #f1e8e0);
+  --wd-topbar-bg: rgba(255, 250, 243, 0.82);
+  --wd-glow-1: rgba(40, 105, 131, 0.07);
+  --wd-glow-2: rgba(144, 122, 169, 0.05);
+  --wd-glow-3: rgba(180, 99, 122, 0.05);
+  --wd-nav-active: linear-gradient(
+    90deg,
+    rgba(40, 105, 131, 0.13),
+    rgba(144, 122, 169, 0.05)
+  );
+  --wd-nav-ring: rgba(40, 105, 131, 0.22);
+  --wd-nav-active-text: #1f546a;
+  --wd-selection: rgba(40, 105, 131, 0.18);
+  --wd-selection-text: #575279;
+
+  --wd-overlay: rgba(87, 82, 121, 0.035);
+  --wd-overlay-hover: rgba(87, 82, 121, 0.055);
+  --wd-inset-ring: rgba(87, 82, 121, 0.08);
+  --wd-grid-line: rgba(87, 82, 121, 0.05);
+  --wd-glass-border: rgba(87, 82, 121, 0.09);
+
+  --wd-shadow: 0 1px 2px rgba(87, 82, 121, 0.06), 0 12px 24px -16px rgba(87, 82, 121, 0.25);
+  --wd-shadow-pop: 0 12px 28px -8px rgba(87, 82, 121, 0.2);
+}
